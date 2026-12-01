@@ -5,7 +5,6 @@ import { useTranslation, LANGUAGES, type LanguageOption } from '../i18n/Language
 import {
   ChevronDown,
   ChevronLeft,
-  Cpu,
   Eye,
   Globe,
   HelpCircle,
@@ -18,7 +17,6 @@ import {
   Scale,
   GitPullRequest,
   Settings,
-  Radio,
   Lock,
   KeyRound,
   ShieldCheck,
@@ -89,7 +87,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenUpdates,
   onOpenSettings,
   onOpenCoinSelector,
-  onOpenRadar,
+  onOpenRadar: _onOpenRadar,
   onLogout,
   isAdmin = false,
   onOpenAdminLogin,
@@ -172,22 +170,11 @@ export const Header: React.FC<HeaderProps> = ({
     .map((mode) => getScanModeLabel(mode, language))
     .join(' + ');
 
-  const watchlistButton = (
-    <button
-      type="button"
-      onClick={onOpenWatchlistModal}
-      className="inline-flex max-w-[120px] lg:max-w-[160px] items-center gap-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 px-2 py-1 text-xs font-bold text-slate-950 shadow-md shadow-amber-500/15 transition hover:from-amber-400 hover:to-amber-500 active:scale-95 shrink-0"
-      title={t('select_coins_to_scan')}
-    >
-      <Target className="h-3.5 w-3.5 shrink-0 stroke-[2.5]" />
-      <span className="hidden sm:inline truncate whitespace-nowrap text-[11px] font-mono font-bold uppercase">
-        {scanLabel}
-      </span>
-    </button>
-  );
+  const langShortLabel =
+    language === 'zh' ? '中文' : language === 'ko' ? '한국어' : currentLangObj.code.toUpperCase();
 
   return (
-    <header className="sticky top-0 z-50 border-b border-slate-800/90 bg-slate-950/95 px-3 py-2 backdrop-blur-md">
+    <header className="sticky top-0 z-50 border-b border-slate-800/80 bg-slate-950/95 px-3 py-1.5 backdrop-blur-md">
       <div className="mx-auto flex max-w-[1750px] flex-col gap-2">
         {/* =========================================================
             1. MOBILE VIEW (under md)
@@ -319,16 +306,23 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              {watchlistButton}
+              <button
+                type="button"
+                onClick={onOpenWatchlistModal}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 active:scale-95"
+                title={t('select_coins_to_scan')}
+              >
+                <Target className="h-3.5 w-3.5 text-amber-400" />
+              </button>
               {/* Language Selector */}
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setLangDropdownOpen((o) => !o)}
-                  className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-amber-500/30 bg-slate-800 px-2 text-xs font-bold text-amber-300 active:scale-95"
+                  className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-2 text-[11px] font-mono font-semibold text-slate-300 active:scale-95"
                   title={t('language_toggle')}
                 >
-                  <span className="text-sm leading-none">{currentLangObj.flag}</span>
+                  <span>{langShortLabel}</span>
                 </button>
                 {langDropdownOpen && (
                   <>
@@ -415,29 +409,26 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={onOpenCoinSelector}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-slate-900/90 hover:bg-slate-800 hover:border-amber-400 px-2.5 py-1 text-xs font-bold text-slate-100 shadow-md active:scale-95 transition group cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/90 hover:bg-slate-800 hover:border-amber-500/40 px-2.5 py-1 text-xs font-bold text-slate-100 active:scale-95 transition group cursor-pointer shrink-0"
                 title={t('coin_selector_title')}
               >
                 <div className="flex items-center gap-1">
-                  <span className="font-black text-amber-400 font-mono text-sm tracking-tight group-hover:text-amber-300">
+                  <span className="font-bold text-amber-300 font-mono text-xs tracking-tight group-hover:text-amber-200">
                     {activeCoinSymbol}
                   </span>
-                  <span className="hidden xl:inline text-[9px] px-1 py-0.2 rounded bg-slate-800 text-slate-400 font-mono">
-                    {t('coin_badge_perpetual')}
-                  </span>
-                  <ChevronDown className="w-3.5 h-3.5 text-amber-400 group-hover:translate-y-0.5 transition" />
+                  <ChevronDown className="w-3 h-3 text-slate-400 group-hover:text-amber-300 transition" />
                 </div>
-                <div className="h-3.5 w-px bg-slate-700 mx-0.5" />
-                <span className="font-mono text-xs font-bold text-white">
+                <div className="h-3 w-px bg-slate-800 mx-0.5" />
+                <span className="font-mono text-xs font-semibold text-slate-200">
                   ${formatPrice(activeCoinPrice)}
                 </span>
                 {probPct !== null && (
                   <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold font-mono border ${
                     probPct >= 70
-                      ? 'bg-red-950 text-red-300 border-red-800'
+                      ? 'bg-red-950/70 text-red-300 border-red-800/70'
                       : probPct >= 50
-                      ? 'bg-amber-950 text-amber-300 border-amber-800'
-                      : 'bg-slate-800 text-slate-300 border-slate-700'
+                      ? 'bg-amber-950/70 text-amber-300 border-amber-800/70'
+                      : 'bg-slate-800/80 text-slate-400 border-slate-700'
                   }`}>
                     {probPct.toFixed(0)}%
                   </span>
@@ -445,67 +436,32 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {/* AI Model Selector */}
-            <div className="relative shrink-0">
-              <div
-                className="inline-flex max-w-[140px] lg:max-w-[195px] items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[11px] font-bold text-emerald-300 cursor-default shadow-sm"
-                title={language === 'en' ? 'Official 2-Tier Engine: Fibo Short v4.0.21 (Primary Actionable & Telegram) + V3.1 ML (Early UI Radar)' : language === 'zh' ? '双层引擎：Fibo Short v4.0.21（主交易信号）+ V3.1（早期雷达）' : language === 'ko' ? '2계층 엔진: Fibo Short v4.0.21 (공식 신호) + V3.1 (조기 레이더)' : 'Kiến trúc 2 tầng: Fibo Short v4.0.21 (Tín hiệu hành động & Telegram chính thức) + V3.1 ML (Radar quét sớm trên UI)'}
-              >
-                <Cpu className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                <span className="truncate">Fibo v4.0 · Radar V3.1</span>
-                <span className="text-emerald-400 animate-pulse" title={t('online_247')}>●</span>
-              </div>
-            </div>
-
-            {/* Target Scan Watchlist Button */}
-            {watchlistButton}
-          </div>
-
-          {/* Quick Search Trigger Button (Opens CoinSelectorModal) */}
-          <div className="hidden xl:flex items-center justify-center min-w-0 shrink">
+            {/* Quick Search Trigger Button (Opens CoinSelectorModal) */}
             <button
               type="button"
               onClick={onOpenCoinSelector}
-              className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 border border-slate-800 hover:border-amber-500/40 text-slate-400 hover:text-slate-200 text-xs font-mono transition cursor-pointer"
+              className="hidden lg:inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900/60 hover:bg-slate-800 border border-slate-800/90 hover:border-slate-700 text-slate-400 hover:text-slate-200 text-xs font-mono transition cursor-pointer shrink-0"
               title={t('search_placeholder')}
             >
-              <Search className="w-3.5 h-3.5 text-amber-400" />
-              <span className="truncate max-w-[140px]">{t('search_placeholder')}</span>
-              <kbd className="px-1.5 py-0.2 text-[9px] bg-slate-800 border border-slate-700 rounded text-slate-400 font-sans font-semibold">
+              <Search className="w-3.5 h-3.5 text-slate-400" />
+              <span className="truncate max-w-[130px]">{t('search_placeholder')}</span>
+              <kbd className="px-1 py-0.2 text-[9px] bg-slate-800/90 border border-slate-700 rounded text-slate-400 font-sans font-semibold">
                 /
               </kbd>
             </button>
           </div>
 
-          {/* Right Zone: Primary Actions + More Tools Menu + Language */}
+          {/* Right Zone: Quiet Status + Tracking + Tools + Language + Admin */}
           <div className="flex items-center gap-1.5 shrink-0">
             {/* Live 24/7 Status Badge */}
             {(status?.scanner_status === 'ONLINE' || status?.scanner_status === 'ACTIVE') && (
-              <span className="hidden 2xl:inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
-                <span className="relative flex h-1.5 w-1.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                </span>
+              <span
+                className="hidden xl:inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 h-8 text-[11px] font-medium text-slate-300"
+                title={t('online_247')}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                 <span>Live 24/7</span>
               </span>
-            )}
-
-            {/* Radar Tab Quick Button */}
-            {onOpenRadar && (
-              <button
-                type="button"
-                onClick={onOpenRadar}
-                className="relative inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/15 px-2.5 text-xs font-bold text-red-300 shadow-sm transition hover:bg-red-500/25 active:scale-95 shrink-0"
-                title={t('ws_tab_radar')}
-              >
-                <Radio className="h-3.5 w-3.5 text-red-400" />
-                <span className="hidden xl:inline">{t('ws_tab_radar')}</span>
-                {signalCount > 0 && (
-                  <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-black text-white animate-pulse">
-                    {signalCount}
-                  </span>
-                )}
-              </button>
             )}
 
             {/* Tracking Watchlist Quick Button */}
@@ -513,13 +469,13 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={onOpenTracking}
               data-testid="open-tracking"
-              className="relative inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-violet-500/40 bg-violet-950/40 px-2.5 text-xs font-bold text-violet-300 shadow-sm transition hover:bg-violet-900/60 hover:border-violet-500 active:scale-95 shrink-0"
+              className="relative inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800 hover:border-slate-700 hover:text-white active:scale-95 shrink-0 cursor-pointer"
               title="Xem danh sách vị thế đang mở và quản lý PnL / SL / TP"
             >
-              <Eye className="h-3.5 w-3.5 text-violet-400" />
+              <Eye className="h-3.5 w-3.5 text-slate-400" />
               <span>{t('ws_tab_tracking')}</span>
               {trackingCount > 0 && (
-                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-violet-600 px-1 text-[10px] font-black text-white shadow-sm">
+                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500/20 border border-amber-500/40 px-1 text-[10px] font-mono font-bold text-amber-300">
                   {trackingCount}
                 </span>
               )}
@@ -529,7 +485,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={onRefresh}
               disabled={isRefreshing}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-slate-300 transition hover:bg-slate-700 active:scale-95 disabled:opacity-50 shrink-0"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/80 text-slate-300 transition hover:bg-slate-800 hover:text-white active:scale-95 disabled:opacity-50 shrink-0 cursor-pointer"
               title={t('refresh')}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-amber-400' : ''}`} />
@@ -626,6 +582,25 @@ export const Header: React.FC<HeaderProps> = ({
                           </span>
                         </button>
                       )}
+
+                      {/* Watchlist / Scan Preset (Moved from crowded top bar) */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onOpenWatchlistModal();
+                          setMoreToolsDropdownOpen(false);
+                        }}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800 hover:text-white transition"
+                        title={t('select_coins_to_scan')}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Target className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          <span className="truncate">{t('select_coins_to_scan')}</span>
+                        </div>
+                        <span className="text-[9px] font-mono text-slate-400 truncate max-w-[78px]">
+                          {scanLabel}
+                        </span>
+                      </button>
 
                       {/* Glossary */}
                       <button
@@ -790,13 +765,12 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={() => setLangDropdownOpen((o) => !o)}
-                className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-amber-500/30 bg-slate-800 px-2 text-xs font-bold text-amber-300 shadow-sm transition hover:border-amber-400 hover:bg-slate-700 active:scale-95"
+                className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 text-xs font-semibold text-slate-300 transition hover:border-slate-700 hover:bg-slate-800 hover:text-white active:scale-95 cursor-pointer"
                 title={t('language_toggle')}
               >
-                <Globe className="h-3 w-3 text-amber-400" />
-                <span className="text-xs">{currentLangObj.flag}</span>
-                <span className="font-mono text-[10px] uppercase font-bold">{currentLangObj.code}</span>
-                <ChevronDown className="h-2.5 w-2.5 text-slate-400" />
+                <Globe className="h-3.5 w-3.5 text-slate-400" />
+                <span className="font-mono text-[11px] font-semibold">{langShortLabel}</span>
+                <ChevronDown className="h-2.5 w-2.5 text-slate-500" />
               </button>
 
               {langDropdownOpen && (

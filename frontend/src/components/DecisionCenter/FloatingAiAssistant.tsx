@@ -628,19 +628,15 @@ export const FloatingAiAssistant = ({
             }}
             aria-expanded={false}
             aria-label={isEn ? 'Open Đảo Vàng AI Radar assistant' : 'Mở Trợ lý Đảo Vàng AI Radar'}
-            className="group relative flex h-14 w-14 items-center justify-center rounded-full border border-amber-300/70 bg-gradient-to-br from-amber-300 via-amber-500 to-orange-600 text-slate-950 shadow-xl shadow-amber-950/50 transition hover:scale-105 hover:shadow-amber-500/30 focus:outline-none focus:ring-2 focus:ring-amber-300 focus:ring-offset-2 focus:ring-offset-slate-950 cursor-pointer"
+            className="group relative inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-slate-700/90 bg-slate-900/90 px-3 text-xs font-semibold text-slate-200 shadow-lg backdrop-blur-md transition hover:border-amber-500/60 hover:bg-slate-800 hover:text-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-400/50 cursor-pointer"
           >
-            {isAdmin && <span className="absolute inset-0 rounded-full bg-amber-400/30 animate-ping" />}
-            <span className="relative flex h-full w-full items-center justify-center rounded-full">
-              <MessageCircle className="h-6 w-6" />
-              {isAdmin ? (
-                <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-orange-500 bg-emerald-400" />
-              ) : (
-                <span className="absolute -right-0.5 -top-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-amber-400/80 bg-slate-950 text-amber-300 shadow">
-                  <Lock className="h-2.5 w-2.5" />
-                </span>
-              )}
-            </span>
+            <MessageCircle className="h-3.5 w-3.5 text-amber-400" />
+            <span>AI</span>
+            {isAdmin ? (
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            ) : (
+              <Lock className="h-3 w-3 text-slate-400" />
+            )}
             <span className="pointer-events-none absolute bottom-full right-0 mb-2 w-max max-w-[240px] translate-y-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[10px] font-medium text-slate-200 opacity-0 shadow-xl transition group-hover:translate-y-0 group-hover:opacity-100">
               {!isAdmin
                 ? isEn

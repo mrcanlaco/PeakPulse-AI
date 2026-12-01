@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useState, Suspense } from 'react';
 import {
   TrendingDown,
-  Target,
-  ShieldAlert,
   CheckCircle2,
   XCircle,
   RefreshCw,
@@ -1089,28 +1087,28 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
       });
   }, [backtest, auditWindow, auditScenario, POLICY_META]);
 
+  const showFiboLiveStrip = viewMode === 'LIVE' || !hideModeSwitcher;
+
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto pr-1 pb-8 space-y-4">
-      {/* Top Banner: Branch Overview & 3-Tab Switcher */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950/70 to-slate-900 border border-amber-500/30 rounded-xl p-4 shadow-lg">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <div>
+    <div className="flex-1 min-h-0 overflow-y-auto pr-1 pb-16 space-y-3.5">
+      {/* Compact Context Strip (shown in Live Fibo Radar; hidden in Paper OOS / Shadow Compare when top nav controls the view) */}
+      {showFiboLiveStrip && (
+      <div className="bg-slate-900/80 border border-slate-800/90 rounded-xl px-4 py-3">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1">
-                <Sparkles className="w-3 h-3" />{' '}
+              <h2 className="text-sm sm:text-base font-bold text-slate-100 flex items-center gap-1.5">
+                <TrendingDown className="w-4 h-4 text-amber-400 shrink-0" />
                 {tr(
-                  'Chuẩn v4.0.21 · 4-Factor Orthogonal Alpha',
-                  'v4.0.21 Standard · 4-Factor Orthogonal Alpha',
-                  'v4.0.21 标准 · 四因子正交 Alpha',
-                  'v4.0.21 표준 · 4팩터 직교 알파'
+                  'Fibo Short · Top-50 (v4.0.21)',
+                  'Fibo Short · Top-50 (v4.0.21)',
+                  'Fibo 做空 · Top-50 (v4.0.21)',
+                  'Fibo 숏 · Top-50 (v4.0.21)'
                 )}
-              </span>
-              <span className="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
-                <Lock className="w-3 h-3" /> Backtest Locked ≤ 2025 • Paper OOS v1 (N1–N6)
-              </span>
+              </h2>
               {snapshot?.pit_universe?.month && (
-                <span className="px-2.5 py-0.5 text-[11px] font-mono font-semibold rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                  PIT Top-50 ({snapshot.pit_universe.month}): {snapshot.pit_universe.member_count} coin · Wick p90 ≤ 3.2%
+                <span className="px-2 py-0.5 text-[10px] font-mono rounded-full bg-slate-950 text-slate-300 border border-slate-800">
+                  PIT Top-50 ({snapshot.pit_universe.month}): {snapshot.pit_universe.member_count} coin
                 </span>
               )}
               {snapshot?.btc_context?.by_tf && (snapshot.btc_context.by_tf['4h'] || snapshot.btc_context.by_tf['1d']) && (() => {
@@ -1127,10 +1125,10 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                       'BTC 宏观状态 (ewmac_16_64 ≤ 0 为弱势 -> 1.0x 仓位；> 0 为防御模式 0.5x 仅接 Elite)',
                       'BTC 매크로 레짐 (ewmac_16_64 ≤ 0 약세 -> 1.0x; > 0 방어 모드 0.5x Elite 전용)'
                     )}
-                    className={`px-2.5 py-0.5 text-[11px] font-mono font-semibold rounded-full border ${
+                    className={`px-2 py-0.5 text-[10px] font-mono font-semibold rounded-full border ${
                       bothWeak
-                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                        : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                        ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                        : 'bg-amber-500/10 text-amber-300 border-amber-500/35'
                     }`}
                   >
                     {bothWeak
@@ -1140,50 +1138,47 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                 );
               })()}
             </div>
-            <h2 className="text-base sm:text-lg font-extrabold text-slate-100 mt-1.5 flex items-center gap-2">
-              <TrendingDown className="w-5 h-5 text-amber-400 shrink-0" />
-              {tr(
-                'Đảo Chiều Xác Nhận & Short Theo Xu Hướng Mới (Fibonacci H4/D1 → H1 · Nhánh N3 ★ Live)',
-                'Confirmed Reversal & Trend-Following Short (Fibonacci H4/D1 → H1 · Branch N3 ★ Live)',
-                '确认反转与顺势做空 (斐波那契 H4/D1 → H1 · 实盘分支 N3 ★)',
-                '반전 확인 & 추세 추종 숏 (피보나치 H4/D1 → H1 · 라이브 브랜치 N3 ★)'
-              )}
-            </h2>
-            <p className="text-xs text-slate-300 mt-0.5">
-              {language === 'en' ? (
-                <>
-                  4 Orthogonal Gates: <b>F1A Prior Move ≥5%</b> + <b>F1B Carver EWMAC/Accel &amp; Wave KER</b> +{' '}
-                  <b>F2 Impulse KER ≥0.50</b> + <b>F3/F4 H1 Low Break &amp; Fibo 0.886 SL (0.5% NAV Risk · Branch N3 ★ Live)</b>.
-                </>
-              ) : language === 'zh' ? (
-                <>
-                  四层独立门禁：<b>F1A 前置波段 ≥5%</b> + <b>F1B Carver EWMAC/Accel 与 Wave KER</b> +{' '}
-                  <b>F2 Impulse KER ≥0.50</b> + <b>F3/F4 H1 破前低与 Fibo 0.886 止损 (0.5% NAV 风险 · N3 ★ 实盘)</b>。
-                </>
-              ) : language === 'ko' ? (
-                <>
-                  4단계 독립 필터: <b>F1A 사전 파동 ≥5%</b> + <b>F1B Carver EWMAC/Accel &amp; Wave KER</b> +{' '}
-                  <b>F2 Impulse KER ≥0.50</b> + <b>F3/F4 H1 저점 이탈 &amp; Fibo 0.886 SL (0.5% NAV 리스크 · N3 ★ 라이브)</b>.
-                </>
-              ) : (
-                <>
-                  Hội tụ 4 tầng độc lập: <b>F1A Sóng bơm/hồi ≥5%</b> + <b>F1B Carver EWMAC/Accel &amp; Wave KER</b> +{' '}
-                  <b>F2 Impulse KER ≥0.50</b> + <b>F3/F4 H1 Phá Đáy &amp; SL Mốc 6 Fibo 0.886 (Đi vốn rủi ro 0.5% NAV · Nhánh N3 ★ Live)</b>.
-                </>
-              )}
-            </p>
+
+            {/* Single-line Compact Telemetry Strip */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-[11px] font-mono text-slate-400">
+              <span>
+                {tr('Đủ chuẩn (N3+):', 'Actionable (N3+):', '达标 (N3+):', '진입 가능 (N3+):')}{' '}
+                <strong className={actionableCount > 0 ? 'text-emerald-400' : 'text-slate-200'}>{actionableCount}</strong>
+              </span>
+              <span>
+                {tr('Chờ Fibo:', 'Fibo Zone:', '待命:', '대기:')}{' '}
+                <strong className="text-amber-300">{snapshot?.armed_count ?? 0}</strong>
+                {filteredOutFiredCount > 0 && (
+                  <span className="text-slate-500"> · {tr(`lọc ${filteredOutFiredCount}`, `filtered ${filteredOutFiredCount}`, `拦截 ${filteredOutFiredCount}`, `차단 ${filteredOutFiredCount}`)}</span>
+                )}
+              </span>
+              <span>
+                N3/N4:{' '}
+                <strong className="text-slate-200">{snapshot?.policy_counts?.sniper_risk ?? 0}</strong>
+                <span className="text-slate-500">/{snapshot?.policy_counts?.elite_sniper_risk ?? 0}</span>
+              </span>
+              <span>
+                N6/N2:{' '}
+                <strong className="text-slate-200">{snapshot?.policy_counts?.sniper_rr1_horizon24 ?? 0}</strong>
+                <span className="text-slate-500">/{snapshot?.policy_counts?.m6_risk ?? 0}</span>
+              </span>
+              <span className="hidden md:inline text-slate-500">
+                {tr('Backtest 24–25:', '24–25 Audit:', '24–25 回测:', '24–25 검증:')}{' '}
+                <strong className="text-emerald-400">+61.2%</strong> · DD 10.7%
+              </span>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {!hideModeSwitcher && (
               <div className="inline-flex flex-wrap rounded-lg bg-slate-950 p-1 border border-slate-800 gap-1">
                 <button
                   type="button"
                   onClick={() => setViewMode('LIVE')}
-                  className={`px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1.5 ${
                     viewMode === 'LIVE'
-                      ? 'bg-amber-500 text-slate-950 shadow'
-                      : 'text-slate-300 hover:text-white'
+                      ? 'bg-slate-800 text-amber-300 border border-slate-700'
+                      : 'text-slate-400 hover:text-white'
                   }`}
                 >
                   <Activity className="w-3.5 h-3.5" />
@@ -1192,48 +1187,38 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setViewMode('SHADOW_COMPARE')}
-                  className={`px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1.5 ${
                     viewMode === 'SHADOW_COMPARE'
-                      ? 'bg-cyan-500 text-slate-950 shadow'
-                      : 'text-cyan-300 hover:text-white'
+                      ? 'bg-slate-800 text-amber-300 border border-slate-700'
+                      : 'text-slate-400 hover:text-white'
                   }`}
                 >
                   <Gauge className="w-3.5 h-3.5" />
-                  {tr(
-                    'Đối Chiếu Nhánh (M1 Cũ vs N1–N6)',
-                    'Branch Compare (M1 vs N1–N6)',
-                    '分支对比 (旧M1 vs N1–N6)',
-                    '브랜치 비교 (구M1 vs N1–N6)'
-                  )}
-                  {(snapshot?.shadow_comparison?.total_fired_signals ?? 0) > 0 && (
-                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-950/80 text-cyan-300 border border-cyan-500/40">
-                      {snapshot?.shadow_comparison?.total_fired_signals}
-                    </span>
-                  )}
+                  {tr('Đối Chiếu Nhánh', 'Branch Compare', '分支对比', '브랜치 비교')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewMode('PAPER_OOS')}
-                  className={`px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1.5 ${
                     viewMode === 'PAPER_OOS'
-                      ? 'bg-emerald-500 text-slate-950 shadow'
-                      : 'text-emerald-300 hover:text-white'
+                      ? 'bg-slate-800 text-amber-300 border border-slate-700'
+                      : 'text-slate-400 hover:text-white'
                   }`}
                 >
                   <Cpu className="w-3.5 h-3.5" />
-                  {tr('Paper OOS (12 TK · N1–N6)', 'Paper OOS (12 Acc · N1–N6)', 'Paper OOS (12账户 · N1–N6)', 'Paper OOS (12계좌 · N1–N6)')}
+                  Paper OOS (12+2)
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewMode('BACKTEST')}
-                  className={`px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1.5 ${
                     viewMode === 'BACKTEST'
-                      ? 'bg-amber-500 text-slate-950 shadow'
-                      : 'text-slate-300 hover:text-white'
+                      ? 'bg-slate-800 text-amber-300 border border-slate-700'
+                      : 'text-slate-400 hover:text-white'
                   }`}
                 >
                   <BarChart3 className="w-3.5 h-3.5" />
-                  {tr('Kiểm Định v4.0.21 (≤ 2025)', 'v4.0.21 Audit (≤ 2025)', 'v4.0.21 审计 (≤ 2025)', 'v4.0.21 감사 (≤ 2025)')}
+                  {tr('Kiểm Định ≤ 2025', 'Audit ≤ 2025', '回测 ≤ 2025', '검증 ≤ 2025')}
                 </button>
               </div>
             )}
@@ -1241,101 +1226,37 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => setShowBranchesGuide((prev) => !prev)}
-              className={`px-3 py-2 rounded-lg text-xs font-bold border flex items-center gap-1.5 shadow transition cursor-pointer ${
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-1.5 transition cursor-pointer ${
                 showBranchesGuide
-                  ? 'bg-cyan-500 text-slate-950 border-cyan-400'
-                  : 'bg-slate-950 hover:bg-slate-800 text-cyan-300 border-cyan-500/40'
+                  ? 'bg-slate-800 text-amber-300 border-amber-500/40'
+                  : 'bg-slate-950/80 hover:bg-slate-800 text-slate-300 border-slate-800'
               }`}
             >
-              <Layers className="w-3.5 h-3.5" />
+              <Layers className="w-3.5 h-3.5 text-slate-400" />
               {showBranchesGuide
-                ? tr('Ẩn Bảng Mã N1–N6', 'Hide N1–N6 Guide', '隐藏 N1–N6 指南', 'N1–N6 가이드 숨기기')
-                : tr('Bảng Mã 6 Nhánh (N1–N6)', 'N1–N6 Branch Guide', 'N1–N6 六大分支指南', 'N1–N6 6개 브랜치 가이드')}
+                ? tr('Ẩn mã N1–N6', 'Hide N1–N6', '隐藏 N1–N6', 'N1–N6 숨기기')
+                : tr('Mã 6 nhánh', 'N1–N6 Guide', 'N1–N6 指南', 'N1–N6 가이드')}
             </button>
 
             <button
               type="button"
               onClick={triggerManualScan}
               disabled={scanning}
-              className="px-3 py-2 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white flex items-center gap-1.5 shadow transition cursor-pointer"
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 disabled:opacity-50 text-amber-300 flex items-center gap-1.5 transition cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${scanning ? 'animate-spin' : ''}`} />
               {scanning
                 ? tr('Đang quét...', 'Scanning...', '扫描中...', '스캔 중...')
-                : tr('Quét Fibo Ngay', 'Scan Fibo Now', '立即扫描 Fibo', 'Fibo 즉시 스캔')}
+                : tr('Quét Fibo', 'Scan Fibo', '扫描 Fibo', 'Fibo 스캔')}
             </button>
           </div>
         </div>
+      </div>
+      )}
 
-        {/* Summary Counters */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mt-3.5 pt-3 border-t border-slate-800/80">
-          <div className="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
-            <div className="text-[11px] text-slate-400">
-              {tr('Vũ Trụ Quét Chọn Lọc', 'Screened Universe', '筛选扫描池', '선별 스캔 유니버스')}
-            </div>
-            <div className="text-xl font-black font-mono text-slate-100 mt-0.5">
-              {snapshot?.scanned_symbols_count ?? 0}
-              <span className="text-xs font-normal text-slate-400 ml-1.5">
-                {tr('cặp (Blacklist ON)', 'pairs (Blacklist ON)', '交易对 (黑名单开启)', '페어 (블랙리스트 ON)')}
-              </span>
-            </div>
-          </div>
-          <div className="bg-slate-950/80 border border-emerald-500/30 rounded-lg p-2.5">
-            <div className="text-[11px] text-emerald-300 font-semibold flex items-center gap-1">
-              <Target className="w-3.5 h-3.5" />{' '}
-              {tr('ĐỦ CHUẨN VÀO SHORT (N3+)', 'ACTIONABLE SHORT (N3+)', '达标可做空 (N3+)', '진입 가능 숏 (N3+)')}
-            </div>
-            <div className="text-xl font-black font-mono text-emerald-400 mt-0.5">
-              {actionableCount}
-              <span className="text-xs font-normal text-slate-400 ml-1.5">
-                {tr(
-                  `(H1 đỏ bị lọc: ${filteredOutFiredCount} · Chờ Fibo: ${snapshot?.armed_count ?? 0})`,
-                  `(Filtered: ${filteredOutFiredCount} · Fibo Zone: ${snapshot?.armed_count ?? 0})`,
-                  `(已拦截: ${filteredOutFiredCount} · Fibo区: ${snapshot?.armed_count ?? 0})`,
-                  `(차단됨: ${filteredOutFiredCount} · Fibo존: ${snapshot?.armed_count ?? 0})`
-                )}
-              </span>
-            </div>
-          </div>
-          <div className="bg-slate-950/80 border border-amber-500/30 rounded-lg p-2.5">
-            <div className="text-[11px] text-amber-300 font-semibold flex items-center gap-1">
-              <ShieldAlert className="w-3.5 h-3.5" /> N3 SNIPER (LIVE) / N4 ELITE
-            </div>
-            <div className="text-xl font-black font-mono text-amber-300 mt-0.5">
-              {snapshot?.policy_counts?.sniper_risk ?? 0}
-              <span className="text-xs font-normal text-cyan-300 ml-1.5">
-                (N4 Elite: {snapshot?.policy_counts?.elite_sniper_risk ?? 0})
-              </span>
-            </div>
-          </div>
-          <div className="bg-slate-950/80 border border-emerald-500/30 rounded-lg p-2.5">
-            <div className="text-[11px] text-emerald-300 font-semibold flex items-center gap-1">
-              <Gauge className="w-3.5 h-3.5" /> N6 (RR≥1·24H) / N2 (M6)
-            </div>
-            <div className="text-xl font-black font-mono text-emerald-300 mt-0.5">
-              {snapshot?.policy_counts?.sniper_rr1_horizon24 ?? 0}
-              <span className="text-xs font-normal text-slate-400 ml-1.5">
-                (N2 M6: {snapshot?.policy_counts?.m6_risk ?? 0})
-              </span>
-            </div>
-          </div>
-          <div className="bg-slate-950/80 border border-cyan-500/30 rounded-lg p-2.5">
-            <div className="text-[11px] text-cyan-300 font-semibold flex items-center gap-1">
-              <Award className="w-3.5 h-3.5" />{' '}
-              {tr('HIỆU SUẤT v4.0.21 (24–25)', 'v4.0.21 EDGE (24–25)', 'v4.0.21 表现 (24–25)', 'v4.0.21 성과 (24–25)')}
-            </div>
-            <div className="text-xl font-black font-mono text-emerald-300 mt-0.5">
-              +61.2%
-              <span className="text-xs font-normal text-cyan-300 ml-1.5">
-                (MaxDD 10.7% · 5.74x)
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Collapsible 6 Shadow Branches & 2 Cost Scenarios Reference Guide */}
-        {showBranchesGuide && (
-          <div className="mt-4 pt-3.5 border-t border-cyan-500/30 bg-slate-950/95 rounded-xl p-4 border space-y-3">
+      {/* Collapsible 6 Shadow Branches & 2 Cost Scenarios Reference Guide (works from both Live & Paper OOS) */}
+      {showBranchesGuide && (
+        <div className="bg-slate-950/95 rounded-xl p-4 border border-slate-800 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-xs font-extrabold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
@@ -1644,7 +1565,6 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
             </div>
           </div>
         )}
-      </div>
 
       {viewMode === 'LIVE' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -1792,33 +1712,33 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-sm font-black font-mono text-slate-100">
+                          <span className="text-sm font-bold font-mono text-slate-100">
                             {item.symbol}
                           </span>
-                          <span className="px-1.5 py-0.5 text-[10px] font-bold font-mono rounded bg-indigo-950 text-indigo-300 border border-indigo-700/50">
-                            {item.higher_timeframe.toUpperCase()} → H1
+                          <span className="px-1.5 py-0.2 text-[10px] font-semibold font-mono rounded bg-slate-800/90 text-slate-300">
+                            {item.higher_timeframe.toUpperCase()}→H1
                           </span>
                           <span
-                            className={`px-1.5 py-0.5 text-[10px] font-black font-mono rounded border ${
+                            className={`px-1.5 py-0.2 text-[10px] font-mono font-semibold rounded border ${
                               tier === 'S'
-                                ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                                ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
                                 : tier === 'A'
-                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
-                                : 'bg-slate-900 text-slate-300 border-slate-700'
+                                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                                : 'bg-slate-900 text-slate-400 border-slate-800'
                             }`}
                           >
-                            {item.score.toFixed(0)}đ · Hạng {tier}
+                            {item.score.toFixed(0)}đ · {tier}
                           </span>
                           {univTier === 'PIT_TOP50' && (
                             <span
                               title={isTailTier ? tr('Nhóm đuôi PIT (Rank > 35 hoặc Wick p90 ≥ 2.4%) · Thực thi v4.0.27 giảm 0.5x rủi ro', 'PIT tail tier (Rank > 35 or Wick p90 ≥ 2.4%) · v4.0.27 applies 0.5x risk', 'PIT 尾部层级 (排名 > 35 或影线 ≥ 2.4%) · v4.0.27 减半仓位 0.5x', 'PIT 하위 계층 (순위 > 35 또는 꼬리 ≥ 2.4%) · v4.0.27 리스크 0.5x') : undefined}
-                              className={`px-1.5 py-0.5 text-[9px] font-mono font-bold rounded border ${
+                              className={`px-1.5 py-0.2 text-[9px] font-mono font-semibold rounded border ${
                                 isTailTier
-                                  ? 'bg-amber-950/70 text-amber-300 border-amber-700/50'
-                                  : 'bg-cyan-950/80 text-cyan-300 border-cyan-700/50'
+                                  ? 'bg-amber-950/50 text-amber-300 border-amber-700/40'
+                                  : 'bg-slate-900 text-cyan-300/90 border-slate-800'
                               }`}
                             >
-                              PIT #{pitRank}{isTailTier ? ' · 0.5x' : ''}
+                              #{pitRank}{isTailTier ? ' · 0.5x' : ''}
                             </span>
                           )}
                           {fundingBps !== null && (
@@ -1828,96 +1748,93 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                                   ? tr('Funding âm · Chốt chặn G2 tự động chặn Short để tránh short-squeeze', 'Negative funding · G2 guard blocks Short entry to avoid short-squeeze', '负资金费率 · G2 过滤器自动拦截做空以防轧空', '음수 펀딩 · 숏 스퀴즈 방지를 위해 G2 가드가 숏 진입을 차단합니다')
                                   : tr('Funding không âm (≥ 0) · Đạt chuẩn G2', 'Non-negative funding (≥ 0) · Passes G2 guard', '非负资金费率 (≥ 0) · 通过 G2 检查', '비음수 펀딩 (≥ 0) · G2 가드 통과')
                               }
-                              className={`px-1.5 py-0.5 text-[9px] font-mono font-bold rounded border ${
+                              className={`px-1.5 py-0.2 text-[9px] font-mono rounded border ${
                                 fundingBps < 0
-                                  ? 'bg-rose-950/70 text-rose-300 border-rose-700/50'
-                                  : 'bg-slate-900 text-slate-300 border-slate-700/70'
+                                  ? 'bg-rose-950/60 text-rose-300 border-rose-700/50 font-semibold'
+                                  : 'bg-slate-900/70 text-slate-400 border-slate-800'
                               }`}
                             >
                               FR {fundingBps >= 0 ? '+' : ''}{fundingBps.toFixed(2)}bps{fundingBps < 0 ? ' · G2' : ''}
                             </span>
                           )}
                         </div>
-                        <span className="text-xs font-mono font-bold text-amber-400 shrink-0">
-                          R:R 1:{rrM6.toFixed(1)}
+                        <span className="text-xs font-mono font-semibold text-amber-300 shrink-0">
+                          1:{rrM6.toFixed(1)}
                         </span>
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-1.5 mt-1.5">
+                      {/* Single Status Pill + Compact Unclipped 4-Gate Chips */}
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 mt-2">
                         {isFired && gateEval.isActionable ? (
-                          <span className="px-2 py-0.5 text-[10px] font-extrabold rounded bg-emerald-950 text-emerald-300 border border-emerald-500/70">
-                            ✅ ĐỦ CHUẨN VÀO SHORT
+                          <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-950/80 text-emerald-300 border border-emerald-500/50">
+                            ✓ {tr('Đủ chuẩn', 'Actionable', '达标入场', '진입 가능')} · {polMeta.label}
                           </span>
                         ) : isFired ? (
-                          <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-900 text-amber-300/90 border border-amber-500/40">
-                            ⚠️ H1 ĐỎ NHƯNG BỊ LỌC (KHÔNG VÀO)
+                          <span className="px-2 py-0.5 text-[10px] font-semibold rounded bg-amber-950/50 text-amber-300 border border-amber-700/40">
+                            {tr('H1 đỏ · Bị lọc (đứng ngoài)', 'Red H1 · Filtered', 'H1 收阴 · 已拦截', 'H1 음봉 · 차단됨')}
                           </span>
                         ) : isArmed ? (
-                          <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-amber-950 text-amber-300 border border-amber-700/60">
-                            ⏳ ĐANG CHỜ TRONG VÙNG FIBO
+                          <span className="px-2 py-0.5 text-[10px] font-medium rounded bg-slate-900 text-amber-300/90 border border-slate-800">
+                            {tr('Chờ nến H1 trong vùng Fibo', 'Armed in Fibo zone', 'Fibo 区待命', 'Fibo 구간 대기')}
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 text-[10px] font-semibold rounded bg-slate-900 text-slate-400 border border-slate-700">
-                            CHỜ HỒI FIBO
+                          <span className="px-2 py-0.5 text-[10px] font-medium rounded bg-slate-900 text-slate-400 border border-slate-800">
+                            {tr('Chờ hồi Fibo', 'Watching pullback', '等待回撤', '되돌림 대기')}
                           </span>
                         )}
-                        <span className={`px-2 py-0.5 text-[10px] font-bold font-mono rounded border ${polMeta.badgeCls}`}>
-                          {gateEval.isActionable ? polMeta.label : '⛔ CHỈ QUAN SÁT (CHƯA ĐỦ 4 CỔNG)'}
-                        </span>
+
+                        <div className="flex items-center gap-1">
+                          {gateEval.gates.map((g, idx) => (
+                            <span
+                              key={g.step}
+                              title={`${g.title}: ${g.detail}`}
+                              className={`px-1.5 py-0.2 rounded text-[9px] font-mono font-semibold border whitespace-nowrap ${
+                                g.passed
+                                  ? 'bg-emerald-950/50 text-emerald-300 border-emerald-800/50'
+                                  : 'bg-slate-900/90 text-rose-300/80 border-slate-800'
+                              }`}
+                            >
+                              {idx === 3 ? 'H1' : `F${idx + 1}`} {g.passed ? '✓' : '✗'}
+                            </span>
+                          ))}
+                        </div>
                       </div>
 
-                      {/* 4-Gate Visual Progress Bar right on card */}
-                      <div className="grid grid-cols-4 gap-1 mt-2">
-                        {gateEval.gates.map((g) => (
-                          <div
-                            key={g.step}
-                            title={`${g.title}: ${g.detail}`}
-                            className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold truncate border text-center ${
-                              g.passed
-                                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-700/50'
-                                : 'bg-rose-950/40 text-rose-300/90 border-rose-800/50'
-                            }`}
-                          >
-                            {g.passed ? '✓' : '✗'} {g.shortLabel}
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="grid grid-cols-4 gap-1.5 mt-2 text-[11px] font-mono">
+                      <div className="grid grid-cols-4 gap-1.5 mt-2 pt-2 border-t border-slate-800/60 text-[11px] font-mono">
                         <div>
                           <span className="text-slate-500 block text-[10px]">Sóng sập</span>
-                          <span className="text-red-400 font-bold">
+                          <span className="text-rose-300 font-semibold">
                             -{(item.wave.impulse_drop_pct * 100).toFixed(1)}%
                           </span>
                         </div>
                         <div>
                           <span className="text-slate-500 block text-[10px]">Mốc Fibo</span>
-                          <span className="text-amber-300 font-bold">
+                          <span className="text-slate-200 font-semibold">
                             {item.h1_confirmation.current_fibo_ratio.toFixed(3)}
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-500 block text-[10px]">SL Mốc 6</span>
-                          <span className="text-rose-300 font-bold">+{slM6Pct.toFixed(2)}%</span>
+                          <span className="text-slate-500 block text-[10px]">SL 0.886</span>
+                          <span className="text-rose-300/90 font-semibold">+{slM6Pct.toFixed(2)}%</span>
                         </div>
                         <div>
-                          <span className="text-slate-500 block text-[10px]">Đi vốn (0.5%R)</span>
+                          <span className="text-slate-500 block text-[10px]">Đi vốn</span>
                           {gateEval.isActionable ? (
-                            <span className="text-emerald-300 font-bold">{notionalPct.toFixed(1)}% NAV</span>
+                            <span className="text-emerald-300 font-semibold">{notionalPct.toFixed(1)}% NAV</span>
                           ) : (
-                            <span className="text-slate-400 font-bold">0% (Đứng ngoài)</span>
+                            <span className="text-slate-500">0%</span>
                           )}
                         </div>
                       </div>
 
                       {isFired && !gateEval.isActionable && gateEval.failReasonsVi.length > 0 ? (
-                        <div className="mt-2 pt-1.5 border-t border-slate-800/80 text-[10px] font-mono text-rose-300/90">
-                          <span className="font-bold text-amber-300">Lý do lọc:</span>{' '}
+                        <div className="mt-1.5 text-[10px] text-rose-300/80 truncate" title={gateEval.failReasonsVi.join(' · ')}>
+                          <span className="text-slate-500">{tr('Lọc:', 'Blocked:', '拦截:', '차단:')}</span>{' '}
                           {gateEval.failReasonsVi.slice(0, 2).join(' · ')}
                         </div>
                       ) : (
-                        <div className="mt-2 pt-1.5 border-t border-slate-900 text-[11px] text-slate-300 flex items-center justify-between">
-                          <span className="truncate">{item.h1_confirmation.reason_vi}</span>
+                        <div className="mt-1.5 text-[10px] text-slate-400 truncate">
+                          {item.h1_confirmation.reason_vi}
                         </div>
                       )}
                     </div>
@@ -2038,13 +1955,13 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
 
                   {/* v4.0.21 4-Factor Physics & Risk-Based Position Sizing Panel */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                    <div className="bg-slate-950/90 border border-amber-500/30 rounded-xl p-3 space-y-2">
-                      <div className="flex items-center justify-between">
+                    <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5" /> Điểm Hội Tụ 4 Tầng Độc Lập
+                          <Sparkles className="w-3.5 h-3.5 shrink-0" /> Điểm Hội Tụ 4 Tầng
                         </span>
-                        <span className="text-sm font-black font-mono text-amber-300">
-                          {selectedSignal.score.toFixed(1)} / 100 (Hạng {selectedSignal.conviction_tier || 'B'})
+                        <span className="text-xs font-bold font-mono text-amber-300 shrink-0">
+                          {selectedSignal.score.toFixed(1)}/100 (Hạng {selectedSignal.conviction_tier || 'B'})
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
@@ -2075,13 +1992,13 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                       </div>
                     </div>
 
-                    <div className="bg-slate-950/90 border border-emerald-500/30 rounded-xl p-3 space-y-2">
-                      <div className="flex items-center justify-between">
+                    <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <span className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
-                          <Gauge className="w-3.5 h-3.5" /> Quản Trị Rủi Ro & Đi Vốn v4.0.21
+                          <Gauge className="w-3.5 h-3.5 shrink-0" /> Quản Trị Rủi Ro v4.0.21
                         </span>
-                        <span className="px-2 py-0.5 text-[10px] font-mono font-bold rounded bg-emerald-950 text-emerald-300 border border-emerald-600/50">
-                          Rủi ro 0.5% NAV / lệnh
+                        <span className="px-2 py-0.5 text-[10px] font-mono font-semibold rounded bg-emerald-950/80 text-emerald-300 border border-emerald-700/40 shrink-0 whitespace-nowrap">
+                          0.5% NAV/lệnh
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
@@ -3263,53 +3180,55 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                         }`}
                       >
                         <td className="py-2 px-2.5">
-                          <span className="mr-1.5 px-1.5 py-0.5 text-[10px] font-black rounded bg-slate-950 text-white border border-slate-700">
-                            {shortAccCode}
-                          </span>
-                          <span className={`px-2 py-0.5 text-[10px] font-bold rounded border ${pm.badgeCls}`}>
-                            {pm.label}
-                          </span>
-                          {acc.open_positions && acc.open_positions.length > 0 && (
-                            <span className="ml-1.5 text-[10px] text-amber-300 font-bold">
-                              ({acc.open_positions.map((p) => `${p.symbol} ${String(p.tf || '').toUpperCase()}`).join(', ')})
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-slate-950 text-white border border-slate-700 whitespace-nowrap">
+                              {shortAccCode}
                             </span>
+                            <span className={`px-2 py-0.5 text-[10px] font-semibold rounded border whitespace-nowrap ${pm.badgeCls}`}>
+                              {pm.label}
+                            </span>
+                          </div>
+                          {acc.open_positions && acc.open_positions.length > 0 && (
+                            <div className="mt-1 text-[10px] text-amber-300/85 truncate max-w-[290px]" title={acc.open_positions.map((p) => `${p.symbol} ${String(p.tf || '').toUpperCase()}`).join(', ')}>
+                              {acc.open_positions.map((p) => `${p.symbol.replace(/USDT$/i, '')} ${String(p.tf || '').toUpperCase()}`).join(' · ')}
+                            </div>
                           )}
                         </td>
-                        <td className="py-2 px-2.5">
+                        <td className="py-2 px-2.5 whitespace-nowrap">
                           <span
-                            className={`px-2 py-0.5 text-[10px] rounded ${
+                            className={`px-2 py-0.5 text-[10px] rounded whitespace-nowrap ${
                               acc.scenario_id === 'standard_vip6'
-                                ? 'bg-emerald-950 text-emerald-300 border border-emerald-700/50'
-                                : 'bg-rose-950 text-rose-300 border border-rose-700/50'
+                                ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-700/40'
+                                : 'bg-rose-950/70 text-rose-300 border border-rose-700/40'
                             }`}
                           >
                             {acc.scenario_id === 'standard_vip6' ? 'VIP6 (2.5+10bps)' : 'Stress (5+50bps)'}
                           </span>
                         </td>
-                        <td className="py-2 px-2.5 text-right font-black text-slate-100">
+                        <td className="py-2 px-2.5 text-right font-bold text-slate-100 whitespace-nowrap">
                           <div>${(acc.equity * 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-                          <div className="text-[10px] font-normal text-slate-400">NAV {acc.equity.toFixed(2)}</div>
+                          <div className="text-[10px] font-normal text-slate-500">NAV {acc.equity.toFixed(2)}</div>
                         </td>
                         <td
-                          className={`py-2 px-2.5 text-right font-bold ${
+                          className={`py-2 px-2.5 text-right font-bold whitespace-nowrap ${
                             acc.net_return_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'
                           }`}
                         >
                           {acc.net_return_pct >= 0 ? `+${acc.net_return_pct.toFixed(3)}%` : `${acc.net_return_pct.toFixed(3)}%`}
                         </td>
-                        <td className="py-2 px-2.5 text-right text-rose-300">{acc.max_dd_pct.toFixed(3)}%</td>
-                        <td className="py-2 px-2.5 text-right">
-                          <span className={acc.open_positions_count > 0 ? 'px-1.5 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-500/40 font-bold' : 'text-slate-500'}>
+                        <td className="py-2 px-2.5 text-right text-rose-300 whitespace-nowrap">{acc.max_dd_pct.toFixed(3)}%</td>
+                        <td className="py-2 px-2.5 text-right whitespace-nowrap">
+                          <span className={acc.open_positions_count > 0 ? 'px-2 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-500/35 font-semibold whitespace-nowrap' : 'text-slate-500'}>
                             {acc.open_positions_count} lệnh
                           </span>
                         </td>
-                        <td className="py-2 px-2.5 text-right text-[11px]">
+                        <td className="py-2 px-2.5 text-right text-[11px] whitespace-nowrap">
                           <span className="text-emerald-300">{acc.accepted_trades_count ?? acc.open_positions_count} khớp</span>
-                          <span className="text-slate-500"> / </span>
+                          <span className="text-slate-600"> / </span>
                           <span className="text-slate-400">{filteredCount} lọc</span>
                         </td>
-                        <td className="py-2 px-2.5 text-right text-slate-200">{acc.closed_trades_count}</td>
-                        <td className="py-2 px-2.5 text-right text-slate-400">
+                        <td className="py-2 px-2.5 text-right text-slate-200 whitespace-nowrap">{acc.closed_trades_count}</td>
+                        <td className="py-2 px-2.5 text-right text-slate-400 whitespace-nowrap">
                           {(acc.fees_pct + acc.slippage_pct - acc.funding_pct).toFixed(3)}%
                         </td>
                       </tr>
@@ -3342,54 +3261,56 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                             }`}
                           >
                             <td className="py-2 px-2.5">
-                              <span className="mr-1.5 px-1.5 py-0.5 text-[10px] font-black rounded bg-fuchsia-950 text-fuchsia-200 border border-fuchsia-600/50">
-                                {shortAccCode}
-                              </span>
-                              <span className={`px-2 py-0.5 text-[10px] font-bold rounded border ${pm.badgeCls}`}>
-                                {pm.label}
-                              </span>
-                              {acc.open_positions && acc.open_positions.length > 0 && (
-                                <span className="ml-1.5 text-[10px] text-amber-300 font-bold">
-                                  ({acc.open_positions.map((p) => `${p.symbol} ${String(p.tf || '').toUpperCase()}`).join(', ')})
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-fuchsia-950 text-fuchsia-200 border border-fuchsia-600/50 whitespace-nowrap">
+                                  {shortAccCode}
                                 </span>
+                                <span className={`px-2 py-0.5 text-[10px] font-semibold rounded border whitespace-nowrap ${pm.badgeCls}`}>
+                                  {pm.label}
+                                </span>
+                              </div>
+                              {acc.open_positions && acc.open_positions.length > 0 && (
+                                <div className="mt-1 text-[10px] text-amber-300/85 truncate max-w-[290px]" title={acc.open_positions.map((p) => `${p.symbol} ${String(p.tf || '').toUpperCase()}`).join(', ')}>
+                                  {acc.open_positions.map((p) => `${p.symbol.replace(/USDT$/i, '')} ${String(p.tf || '').toUpperCase()}`).join(' · ')}
+                                </div>
                               )}
                             </td>
-                            <td className="py-2 px-2.5">
+                            <td className="py-2 px-2.5 whitespace-nowrap">
                               <span
-                                className={`px-2 py-0.5 text-[10px] rounded ${
+                                className={`px-2 py-0.5 text-[10px] rounded whitespace-nowrap ${
                                   acc.scenario_id === 'standard_vip6'
-                                    ? 'bg-emerald-950 text-emerald-300 border border-emerald-700/50'
-                                    : 'bg-rose-950 text-rose-300 border border-rose-700/50'
+                                    ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-700/40'
+                                    : 'bg-rose-950/70 text-rose-300 border border-rose-700/40'
                                 }`}
                               >
                                 {acc.scenario_id === 'standard_vip6' ? 'VIP6 (2.5+10bps · Maker TP)' : 'Stress (5+50bps · Maker TP)'}
                               </span>
                             </td>
-                            <td className="py-2 px-2.5 text-right font-black text-slate-100">
+                            <td className="py-2 px-2.5 text-right font-bold text-slate-100 whitespace-nowrap">
                               <div>${(acc.equity * 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-                              <div className="text-[10px] font-normal text-slate-400">NAV {acc.equity.toFixed(2)}</div>
+                              <div className="text-[10px] font-normal text-slate-500">NAV {acc.equity.toFixed(2)}</div>
                             </td>
                             <td
-                              className={`py-2 px-2.5 text-right font-bold ${
+                              className={`py-2 px-2.5 text-right font-bold whitespace-nowrap ${
                                 acc.net_return_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'
                               }`}
                             >
                               {acc.net_return_pct >= 0 ? `+${acc.net_return_pct.toFixed(3)}%` : `${acc.net_return_pct.toFixed(3)}%`}
                             </td>
-                            <td className="py-2 px-2.5 text-right text-rose-300">{acc.max_dd_pct.toFixed(3)}%</td>
-                            <td className="py-2 px-2.5 text-right">
-                              <span className={acc.open_positions_count > 0 ? 'px-1.5 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-500/40 font-bold' : 'text-slate-500'}>
+                            <td className="py-2 px-2.5 text-right text-rose-300 whitespace-nowrap">{acc.max_dd_pct.toFixed(3)}%</td>
+                            <td className="py-2 px-2.5 text-right whitespace-nowrap">
+                              <span className={acc.open_positions_count > 0 ? 'px-2 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-500/35 font-semibold whitespace-nowrap' : 'text-slate-500'}>
                                 {acc.open_positions_count} lệnh
                               </span>
                             </td>
-                            <td className="py-2 px-2.5 text-right text-[11px]" title={g2Blocked > 0 ? `G2 chặn Funding âm: ${g2Blocked}` : undefined}>
+                            <td className="py-2 px-2.5 text-right text-[11px] whitespace-nowrap" title={g2Blocked > 0 ? `G2 chặn Funding âm: ${g2Blocked}` : undefined}>
                               <span className="text-emerald-300">{acc.open_positions_count + acc.closed_trades_count} khớp</span>
-                              <span className="text-slate-500"> / </span>
+                              <span className="text-slate-600"> / </span>
                               <span className="text-slate-400">{totalRej} lọc</span>
                               {g2Blocked > 0 && <span className="ml-1 text-[10px] text-rose-300">(G2:{g2Blocked})</span>}
                             </td>
-                            <td className="py-2 px-2.5 text-right text-slate-200">{acc.closed_trades_count}</td>
-                            <td className="py-2 px-2.5 text-right text-slate-400">
+                            <td className="py-2 px-2.5 text-right text-slate-200 whitespace-nowrap">{acc.closed_trades_count}</td>
+                            <td className="py-2 px-2.5 text-right text-slate-400 whitespace-nowrap">
                               {(acc.fees_pct + acc.slippage_pct).toFixed(3)}%
                             </td>
                           </tr>

@@ -19,7 +19,6 @@ import {
   BookOpen,
   Gauge,
 } from 'lucide-react';
-import { CoinLink } from './CoinLink';
 import { useTranslation } from '../i18n/LanguageContext';
 import type { SignalItem } from '../types';
 import type { MobileTabType } from './v2/MobileBottomNav';
@@ -129,9 +128,7 @@ export function getCategoryForTab(tab: WorkspaceTab): TabCategory {
 export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
   activeTab,
   setActiveTab,
-  selectedSignal,
   activeCoinSymbol = null,
-  onSelectCandidate,
   trackingCount,
   candidateCount,
   fiboActionableCount = 0,
@@ -264,7 +261,6 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
         labelKey: 'ws_tab_live_account',
         descKey: 'ws_tab_live_account_desc',
         icon: Wallet,
-        badge: 'Binance',
         category: 'LIVE',
       },
       {
@@ -353,10 +349,10 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
               : null,
         badgeCls:
           fiboActionableCount > 0
-            ? 'bg-emerald-500 text-slate-950 font-black'
-            : 'bg-amber-500/20 text-amber-300 border border-amber-500/40',
+            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold'
+            : 'bg-slate-800 text-slate-300 border border-slate-700/80',
         activeCls:
-          'bg-gradient-to-r from-amber-500 to-amber-400 text-slate-950 shadow-md shadow-amber-500/20 border-amber-400',
+          'bg-slate-800/95 text-amber-300 border-amber-500/45 shadow-sm',
       },
       {
         id: 'SHADOW_LIVE',
@@ -365,35 +361,35 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
         labelEn: 'Shadow Live',
         labelZh: '影子实盘 (OOS)',
         labelKo: '섀도우 라이브',
-        subVi: '6 Nhánh N1–N6 · 12 TK',
-        subEn: '6 Branches N1–N6 · 12 Acc',
-        subZh: '6大分支 N1–N6 · 12账户',
-        subKo: '6개 브랜치 N1–N6 · 12계좌',
+        subVi: '6 Nhánh N1–N6 · 12+2 TK OOS',
+        subEn: '6 Branches N1–N6 · 12+2 OOS',
+        subZh: '6大分支 N1–N6 · 12+2账户',
+        subKo: '6개 브랜치 N1–N6 · 12+2계좌',
         icon: FlaskConical,
         defaultTab: 'PAPER_OOS',
-        badge: '12 OOS',
-        badgeCls: 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40',
+        badge: '12+2',
+        badgeCls: 'bg-slate-800 text-slate-300 border border-slate-700/80',
         pulseDot: true,
         activeCls:
-          'bg-gradient-to-r from-cyan-500 to-sky-400 text-slate-950 shadow-md shadow-cyan-500/20 border-cyan-400',
+          'bg-slate-800/95 text-amber-300 border-amber-500/45 shadow-sm',
       },
       {
         id: 'LIVE',
         testId: 'workspace-pillar-live',
-        labelVi: 'Live',
-        labelEn: 'Live',
-        labelZh: '实盘账户',
-        labelKo: '라이브 계좌',
-        subVi: 'Tài khoản Thực & Vị thế',
-        subEn: 'Real Account & Positions',
-        subZh: '币安实盘账户与持仓',
-        subKo: '바이낸스 실계좌 & 포지션',
+        labelVi: 'Thực thi',
+        labelEn: 'Execution',
+        labelZh: '模拟执行',
+        labelKo: '실행 계좌',
+        subVi: 'Paper $10k (v4.0.27) & Vị thế',
+        subEn: 'Paper $10k (v4.0.27) & Positions',
+        subZh: 'Paper $10k (v4.0.27) 与持仓',
+        subKo: '페이퍼 $10k (v4.0.27) & 포지션',
         icon: Wallet,
         defaultTab: 'LIVE_ACCOUNT',
         badge: trackingCount > 0 ? trackingCount : null,
-        badgeCls: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40',
+        badgeCls: 'bg-slate-800 text-slate-300 border border-slate-700/80',
         activeCls:
-          'bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 shadow-md shadow-emerald-500/20 border-emerald-400',
+          'bg-slate-800/95 text-amber-300 border-amber-500/45 shadow-sm',
       },
       {
         id: 'SYSTEM',
@@ -402,15 +398,15 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
         labelEn: 'System',
         labelZh: '系统管理',
         labelKo: '시스템',
-        subVi: 'Cài đặt · Hạ tầng · Log',
-        subEn: 'Settings · Telemetry · Logs',
-        subZh: '系统设置 · 监控 · 日志',
-        subKo: '설정 · 텔레메트리 · 로그',
+        subVi: 'Cài đặt · Hạ tầng · Cập nhật',
+        subEn: 'Settings · Telemetry · Roadmap',
+        subZh: '系统设置 · 监控 · 路线图',
+        subKo: '설정 · 텔레메트리 · 로드맵',
         icon: Cpu,
         defaultTab: 'SETTINGS',
         pulseDot: isTelemetryActive,
         activeCls:
-          'bg-gradient-to-r from-slate-200 to-slate-300 text-slate-950 shadow-md border-slate-300',
+          'bg-slate-800/95 text-amber-300 border-amber-500/45 shadow-sm',
       },
     ],
     [fiboActionableCount, fiboArmedCount, trackingCount, isTelemetryActive, language]
@@ -434,79 +430,63 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
     setActiveTab(pillar.defaultTab);
   };
 
-  const currentSymbol = selectedSignal?.symbol || activeCoinSymbol;
-
   return (
-    <div className="border-b border-slate-800 pb-2.5 mb-3 min-w-0 space-y-2">
+    <div className="border-b border-slate-800/80 pb-2 mb-3 min-w-0 space-y-1.5">
       {/* ─────────────────────────────────────────────────────────────
-          ROW 1: 4 TOP-LEVEL PILLARS (Tín hiệu | Shadow Live | Live | Hệ thống)
+          ROW 1: 4 COMPACT TOP-LEVEL PILLARS (Quiet Terminal Segmented Bar)
       ───────────────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between gap-2 min-w-0">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 flex-1 min-w-0 bg-slate-950/90 p-1.5 rounded-xl border border-slate-800/90 shadow-inner">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 flex-1 min-w-0 bg-slate-950/80 p-1 rounded-xl border border-slate-800/80">
           {pillars.map((pillar) => {
             const Icon = pillar.icon;
             const isActive = activeCategory === pillar.id;
+            const label =
+              language === 'en'
+                ? pillar.labelEn
+                : language === 'zh'
+                  ? pillar.labelZh
+                  : language === 'ko'
+                    ? pillar.labelKo
+                    : pillar.labelVi;
+            const sub =
+              language === 'en'
+                ? pillar.subEn
+                : language === 'zh'
+                  ? pillar.subZh
+                  : language === 'ko'
+                    ? pillar.subKo
+                    : pillar.subVi;
             return (
               <button
                 key={pillar.id}
                 data-testid={pillar.testId}
                 type="button"
+                title={sub}
                 onClick={() => handleSelectPillar(pillar)}
-                className={`px-2.5 py-2 rounded-lg text-left transition-all duration-150 border flex items-center justify-between gap-2 min-w-0 cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-left transition-colors duration-150 border flex items-center justify-between gap-2 min-w-0 cursor-pointer ${
                   isActive
-                    ? `${pillar.activeCls} font-extrabold`
-                    : 'bg-slate-900/60 hover:bg-slate-900 text-slate-300 hover:text-white border-slate-800/80'
+                    ? `${pillar.activeCls} font-bold`
+                    : 'bg-transparent hover:bg-slate-900/80 text-slate-400 hover:text-slate-200 border-transparent'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <div
-                    className={`p-1.5 rounded-md shrink-0 ${
-                      isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-slate-950 text-amber-400'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs sm:text-[13px] font-bold truncate flex items-center gap-1.5">
-                      <span>
-                        {language === 'en'
-                          ? pillar.labelEn
-                          : language === 'zh'
-                            ? pillar.labelZh
-                            : language === 'ko'
-                              ? pillar.labelKo
-                              : pillar.labelVi}
-                      </span>
-                      {pillar.pulseDot && (
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full shrink-0 animate-pulse ${
-                            isActive ? 'bg-slate-950' : 'bg-emerald-400'
-                          }`}
-                        />
-                      )}
-                    </div>
-                    <div
-                      className={`hidden lg:block text-[10px] truncate font-medium ${
-                        isActive ? 'text-slate-900/85' : 'text-slate-400'
+                  <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-amber-400' : 'text-slate-500'}`} />
+                  <span className="text-xs sm:text-[13px] truncate">{label}</span>
+                  {pillar.pulseDot && (
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        isActive ? 'bg-emerald-400' : 'bg-emerald-500/70'
                       }`}
-                    >
-                      {language === 'en'
-                        ? pillar.subEn
-                        : language === 'zh'
-                          ? pillar.subZh
-                          : language === 'ko'
-                            ? pillar.subKo
-                            : pillar.subVi}
-                    </div>
-                  </div>
+                    />
+                  )}
                 </div>
 
                 {pillar.badge !== undefined && pillar.badge !== null && (
                   <span
-                    className={`hidden sm:inline-flex text-[10px] px-1.5 py-0.5 rounded-full font-mono shrink-0 ${
+                    className={`hidden sm:inline-flex text-[10px] px-1.5 py-0.2 rounded-full font-mono shrink-0 ${
                       isActive
-                        ? 'bg-slate-950/85 text-amber-300 font-bold'
-                        : pillar.badgeCls || 'bg-slate-800 text-slate-300'
+                        ? 'bg-amber-500/15 text-amber-300 border border-amber-500/35 font-semibold'
+                        : pillar.badgeCls || 'bg-slate-800 text-slate-400'
                     }`}
                   >
                     {pillar.badge}
@@ -517,42 +497,41 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
           })}
         </div>
 
-        {/* Right Controls: Active Coin Quick Pill + Tab Help */}
-        <div className="hidden md:flex items-center gap-2 shrink-0">
-          {currentSymbol && (
-            <CoinLink
-              symbol={currentSymbol}
-              onClick={() => onSelectCandidate(currentSymbol)}
-              className="bg-amber-950/60 px-2.5 py-1.5 rounded-lg border border-amber-500/30 text-amber-300 text-xs font-mono font-bold hover:bg-amber-900/60 transition"
-            />
-          )}
-          {onOpenTabHelp && (
-            <button
-              type="button"
-              onClick={() => onOpenTabHelp(activeTab)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 bg-slate-900/90 border border-slate-700/80 hover:border-violet-500/80 hover:text-violet-200 hover:bg-violet-950/40 transition shrink-0 shadow-sm cursor-pointer"
-              title="Xem mô tả chi tiết & cơ chế hoạt động của mục này"
-            >
-              <HelpCircle className="w-3.5 h-3.5 text-violet-400" />
-              <span className="hidden xl:inline">
-                {language === 'en'
-                  ? 'Guide'
-                  : language === 'zh'
-                    ? '指南'
-                    : language === 'ko'
-                      ? '가이드'
-                      : 'Hướng dẫn'}
-              </span>
-            </button>
-          )}
-        </div>
+        {/* Right Control: Compact Tab Help */}
+        {onOpenTabHelp && (
+          <button
+            type="button"
+            onClick={() => onOpenTabHelp(activeTab)}
+            className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 bg-slate-900/70 border border-slate-800 hover:border-slate-700 hover:text-slate-200 transition shrink-0 cursor-pointer"
+            title={
+              language === 'en'
+                ? 'Guide for this view'
+                : language === 'zh'
+                  ? '查看当前页面说明'
+                  : language === 'ko'
+                    ? '현재 화면 가이드'
+                    : 'Xem hướng dẫn cho mục này'
+            }
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+            <span className="hidden xl:inline">
+              {language === 'en'
+                ? 'Guide'
+                : language === 'zh'
+                  ? '指南'
+                  : language === 'ko'
+                    ? '가이드'
+                    : 'Hướng dẫn'}
+            </span>
+          </button>
+        )}
       </div>
 
       {/* ─────────────────────────────────────────────────────────────
           ROW 2: SUB-TABS FOR THE ACTIVE PILLAR
       ───────────────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between gap-2 min-w-0">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 min-w-0 flex-1 [&::-webkit-scrollbar]:hidden">
+        <div className="flex items-center gap-1 overflow-x-auto pb-0.5 min-w-0 flex-1 [&::-webkit-scrollbar]:hidden">
           {visibleSubTabs
             .filter((tab) => !tab.legacy || showLegacyTabs || activeTab === tab.id)
             .map((tab) => {
@@ -565,10 +544,10 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
                 title={tab.descKey ? t(tab.descKey) : undefined}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-all duration-150 border cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors duration-150 border cursor-pointer ${
                   isSelected
-                    ? 'bg-slate-800 text-amber-300 border-amber-500/50 shadow-sm shadow-amber-500/10 font-bold'
-                    : 'bg-slate-950/70 text-slate-400 hover:text-slate-200 hover:bg-slate-900 border-slate-800/80'
+                    ? 'bg-slate-800/90 text-amber-300 border-slate-700 font-semibold'
+                    : 'bg-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900/60 border-transparent font-medium'
                 }`}
               >
                 <Icon
@@ -576,8 +555,8 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
                     isSelected
                       ? 'text-amber-400'
                       : tab.pulse
-                        ? 'text-emerald-400 animate-pulse'
-                        : 'text-slate-400'
+                        ? 'text-emerald-400/80'
+                        : 'text-slate-500'
                   }`}
                 />
                 <span>{t(tab.labelKey)}</span>
@@ -585,10 +564,10 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
                 tab.badge !== null &&
                 (typeof tab.badge === 'number' ? tab.badge > 0 : Boolean(tab.badge)) ? (
                   <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold ${
+                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
                       isSelected
-                        ? 'bg-amber-500/20 text-amber-200 border border-amber-400/40'
-                        : 'bg-slate-800 text-slate-300'
+                        ? 'bg-amber-500/15 text-amber-200 border border-amber-500/30 font-semibold'
+                        : 'bg-slate-800/90 text-slate-400'
                     }`}
                   >
                     {tab.badge}

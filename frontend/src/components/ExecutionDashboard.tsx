@@ -86,34 +86,44 @@ export function ExecutionDashboard({
       <p role="status">Đang tải dữ liệu tài khoản…</p>
     </section>;
   }
-  return <section aria-label="Giao dịch tự động" data-testid="trading-dashboard" className="min-w-0 space-y-5 p-3 sm:p-5 text-sm text-slate-300">
-    <header className="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        {onClose && <button onClick={onClose} className="mb-3 flex items-center gap-1.5 text-xs text-slate-400 hover:text-white"><ArrowLeft size={14} /> Về ứng dụng</button>}
-        <div className="flex items-center gap-3"><span className="rounded-xl bg-amber-400/10 p-2.5 text-amber-300"><Wallet size={24} /></span><div><p className="text-[10px] tracking-[.2em] text-slate-500 uppercase">Đảo Vàng · Binance USDⓈ-M</p><h1 className="text-xl sm:text-2xl font-semibold text-white">{data?.environment === 'simulation' ? 'Tài khoản Paper Test & Giao dịch' : 'Tài khoản & giao dịch'}</h1></div></div>
-        <p className="mt-3 text-xs text-slate-400">{data?.read_only ? 'Chỉ đọc Binance thật · Không đặt/hủy lệnh · Không đổi ký quỹ hoặc đòn bẩy' : `Vốn cấu hình ${money(data?.config.capital ?? 10000)} · ${data?.config.margin_type ?? 'Cross'} x${data?.config.leverage ?? 5} · chỉ Short (${data?.config.signal_source === 'fibo_short' ? (data?.config.execution_policy_version === 'v4.0.27' ? 'Fibo Short v4.0.21 → Thực thi v4.0.27' : 'Fibo Short v4.0.21') : 'Scanner'}) · ${money(data?.config.margin ?? 200)} ký quỹ/vị thế`}</p>
-        {!data?.read_only && data?.config.execution_policy_version === 'v4.0.27' && (
-          <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
-            <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 font-semibold text-emerald-300">Thực thi v4.0.27</span>
-            {data.config.risk_based_sizing && <span className="rounded-full border border-slate-700 bg-slate-900/80 px-2 py-0.5 text-slate-300">Đi vốn theo rủi ro ATR</span>}
-            {data.config.enable_staged_tp && <span className="rounded-full border border-slate-700 bg-slate-900/80 px-2 py-0.5 text-slate-300">Limit TP 50/30/20 + BE</span>}
-            {data.config.prioritize_d1 && <span className="rounded-full border border-slate-700 bg-slate-900/80 px-2 py-0.5 text-slate-300">Ưu tiên khung 1D</span>}
-            {data.config.first_attempt_only_wave && <span className="rounded-full border border-slate-700 bg-slate-900/80 px-2 py-0.5 text-slate-300">Chống vào muộn sóng</span>}
-            {data.config.adaptive_regime_sizing && <span className="rounded-full border border-slate-700 bg-slate-900/80 px-2 py-0.5 text-slate-300">Phòng thủ theo BTC 0.5x</span>}
-            {data.config.tiered_pit_sizing && <span className="rounded-full border border-slate-700 bg-slate-900/80 px-2 py-0.5 text-slate-300">Phân tầng Top-35 · 0.5x</span>}
-            {data.config.require_nonnegative_funding && <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-emerald-200">Chặn Funding Âm (≥ 0)</span>}
-            {data.config.entry_order_mode === 'limit_pullback' && <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-sky-200">Vào lệnh Limit Pullback</span>}
+  return <section aria-label="Giao dịch tự động" data-testid="trading-dashboard" className="min-w-0 space-y-4 p-2 sm:p-4 pb-16 text-sm text-slate-300">
+    <header className="flex flex-col md:flex-row md:items-start md:justify-between gap-3 rounded-xl border border-slate-800/90 bg-slate-900/60 px-4 py-3">
+      <div className="min-w-0 flex-1">
+        {onClose && <button onClick={onClose} className="mb-2 flex items-center gap-1.5 text-xs text-slate-400 hover:text-white"><ArrowLeft size={14} /> Về ứng dụng</button>}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="rounded-lg bg-amber-400/10 p-2 text-amber-300 shrink-0"><Wallet size={18} /></span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-base sm:text-lg font-bold text-white">{data?.environment === 'simulation' ? 'Tài khoản Paper $10k & Thực thi' : 'Tài khoản & giao dịch'}</h1>
+              <span data-testid="trading-environment" className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wider ${data?.environment === 'live' ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-amber-500/40 bg-amber-500/10 text-amber-300'}`}>{environment}{data?.read_only ? ' · CHỈ ĐỌC' : ''}</span>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-400">{data?.read_only ? 'Chỉ đọc Binance thật · Không đặt/hủy lệnh · Không đổi ký quỹ hoặc đòn bẩy' : `Vốn ${money(data?.config.capital ?? 10000)} · ${data?.config.margin_type ?? 'Cross'} x${data?.config.leverage ?? 5} · chỉ Short (${data?.config.signal_source === 'fibo_short' ? (data?.config.execution_policy_version === 'v4.0.27' ? 'Fibo v4.0.21 → Thực thi v4.0.27' : 'Fibo v4.0.21') : 'Scanner'}) · ${money(data?.config.margin ?? 200)} ký quỹ/vị thế`}</p>
           </div>
+        </div>
+        {!data?.read_only && data?.config.execution_policy_version === 'v4.0.27' && (
+          <p className="mt-2 text-[11px] text-slate-400">
+            <span className="font-semibold text-emerald-300">v4.0.27:</span>{' '}
+            {[
+              data.config.risk_based_sizing && 'ATR sizing',
+              data.config.enable_staged_tp && 'Limit TP 50/30/20 + BE',
+              data.config.prioritize_d1 && 'Ưu tiên 1D',
+              data.config.first_attempt_only_wave && 'Chống vào muộn',
+              data.config.adaptive_regime_sizing && 'BTC 0.5x',
+              data.config.tiered_pit_sizing && 'Top-35 · 0.5x',
+              data.config.require_nonnegative_funding && 'G2 Funding ≥ 0',
+              data.config.entry_order_mode === 'limit_pullback' && 'Limit Pullback',
+            ].filter(Boolean).join(' · ')}
+          </p>
         )}
         {!data?.read_only && (data?.microstructure_summary?.samples ?? 0) > 0 && (
-          <p className="mt-1.5 text-[11px] text-slate-500">
-            Đo lường sổ lệnh L1/L2 ({data?.microstructure_summary?.samples} mẫu): Spread trung vị {data?.microstructure_summary?.median_spread_bps?.toFixed(2) ?? '—'} bps · Trượt giá L2 {data?.microstructure_summary?.median_l2_impact_bps?.toFixed(2) ?? '—'} bps · Độ trễ quote {data?.microstructure_summary?.median_quote_latency_ms?.toFixed(0) ?? '—'} ms
+          <p className="mt-1 text-[11px] font-mono text-slate-500">
+            L1/L2 ({data?.microstructure_summary?.samples} mẫu): Spread {data?.microstructure_summary?.median_spread_bps?.toFixed(2) ?? '—'} bps · Trượt L2 {data?.microstructure_summary?.median_l2_impact_bps?.toFixed(2) ?? '—'} bps · Độ trễ {data?.microstructure_summary?.median_quote_latency_ms?.toFixed(0) ?? '—'} ms
           </p>
         )}
       </div>
-      <div className="space-y-2 sm:text-right"><span data-testid="trading-environment" className={`inline-flex rounded-full border px-3 py-1 text-[10px] font-bold tracking-wider ${data?.environment === 'live' ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-amber-500/40 bg-amber-500/10 text-amber-300'}`}>{environment}{data?.read_only ? ' · CHỈ ĐỌC' : ''}</span>
-        <p className="text-xs text-slate-400">{!data?.account ? 'Chưa kết nối dữ liệu tài khoản' : stale ? 'Dữ liệu cũ · cần đối soát' : 'Dữ liệu tài khoản đang cập nhật'}</p>
-        <button onClick={() => void refresh()} disabled={loading} className={`${button} inline-flex items-center gap-2`}><RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Làm mới</button>
+      <div className="flex md:flex-col items-center md:items-end justify-between gap-2 shrink-0">
+        <p className="text-[11px] text-slate-400">{!data?.account ? 'Chưa kết nối tài khoản' : stale ? 'Dữ liệu cũ · cần đối soát' : 'Đang cập nhật mỗi 10s'}</p>
+        <button onClick={() => void refresh()} disabled={loading} className={`${button} inline-flex items-center gap-1.5 whitespace-nowrap`}><RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Làm mới</button>
       </div>
     </header>
     {error && <p role="alert" className="rounded-xl border border-rose-800/50 bg-rose-950/30 p-3 text-rose-300">{error} Dữ liệu còn hiển thị là lần nhận trước; các thao tác đóng/bật lại bị khóa.</p>}
