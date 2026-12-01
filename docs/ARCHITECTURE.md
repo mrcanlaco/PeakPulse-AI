@@ -16,9 +16,9 @@ Welcome to the **DAO VANG (PeakPulse AI)** architectural documentation. This doc
 4. **Human-in-the-Loop (Analytical Radar, No Auto-Trading):**
    - The platform serves as an early-warning signal radar. It does not execute automatic market orders.
 
-5. **Two-Tier Production Signal Architecture (`V3.1 Radar` + `Fibo Short v4.0.21`):**
-   - **Tier 1 (Early Overheating Radar — UI Only):** The Frozen LightGBM V3.1 model + `DistributionScorer` scans 5m derivatives data to surface overheated pumps and funding exhaustion on the `RADAR` / `WATCHLIST` tabs (`shadow_telegram_enabled: false`).
-   - **Tier 2 (Primary Actionable Signal Engine — Telegram & `FIBO_SHORT` Tab):** `dao_vang.fibo_short` (`v4.0.21`) evaluates closed `H4/D1 -> H1` structural reversals across the monthly `rolling_pit_top50` universe and dispatches official Telegram setups (`elite_sniper_risk` and `sniper_rr1_horizon24`) with hard structural stop-loss (`Fibo 0.886`), 3-stage ratcheted exits, and `0.5% NAV` risk sizing. See [`docs/PRODUCTION_DEPLOYMENT_GUIDE.md`](PRODUCTION_DEPLOYMENT_GUIDE.md).
+5. **Modular Monolith — Two Independent Strategy Tracks (Shared Infrastructure):**
+   - **Track A — `Fibo Short` (`dao_vang.fibo_short`, `v4.0.21 → v4.0.27 + G2` — Primary Live & Telegram Engine):** Trend-following short after confirmed `H4/D1 → H1` structural breakdown across liquid `rolling_pit_top50` (`wick_p90 <= 3.2%`), with hard `Fibo 0.886` SL, Maker Limit TP `50/30/20` + BE/TP1 ratchet, `0.5% NAV` risk sizing, non-negative funding guard (`G2`), 12 frozen `paper_oos_v1` accounts, 2 isolated `challenger_v427` accounts, and live paper `ExecutionEngine` (`live_activated: false`).
+   - **Track B — `Pump-Dump Micro-Cap` (`dao_vang.pump_microcap`, `$10M–$500M` — Independent Research & PIT Observer):** Strictly isolated scanner & SQLite PIT recorder (`data_live/pump_microcap/pit_snapshots.sqlite3`) for overheated `$10M–$500M` circulating market-cap futures pumps, using price-verified market cap/FDV, contract-quantity OI (`oi_qty`), live L1/L2 spread/depth, funding carry warnings, and closed-candle H1 weakness (`orders_allowed: false`, `telegram_enabled: false`). Legacy V3.1 ML Radar (`frozen_20260906`) is demoted to read-only archive due to distribution drift. See [`docs/PRODUCTION_DEPLOYMENT_GUIDE.md`](PRODUCTION_DEPLOYMENT_GUIDE.md).
 ---
 
 ## 🔄 2. End-to-End Dataflow & Pipeline

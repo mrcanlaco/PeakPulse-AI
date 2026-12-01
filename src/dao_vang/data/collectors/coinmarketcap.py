@@ -59,6 +59,38 @@ class CoinMarketCapData:
     price_usd: float | None
     cmc_rank: int | None
     cmc_url: str
+    fdv_usd: float | None = None
+    circulating_supply: float | None = None
+
+
+def symbol_price_multiplier(symbol: str) -> float:
+    """Return the Futures contract unit multiplier (e.g. 1000 for 1000PEPEUSDT)."""
+    s = str(symbol or "").upper().strip()
+    for settlement in _SETTLEMENTS:
+        if s.endswith(settlement):
+            s = s[: -len(settlement)]
+            break
+    if s.startswith("1M") and s in _SYMBOL_ALIASES:
+        return 1_000_000.0
+    for mult in _MULTIPLIERS:
+        if s.startswith(mult):
+            return float(mult)
+    return 1.0
+
+
+def _price_matches_reference(
+    candidate_price: float | None,
+    unit_ref_price: float | None,
+    max_ratio: float = 2.0,
+) -> bool:
+    """Verify candidate token price matches Binance Futures unit price within bounds."""
+    if unit_ref_price is None or unit_ref_price <= 0:
+        return True
+    if candidate_price is None or candidate_price <= 0:
+        return False
+    hi = max(candidate_price, unit_ref_price)
+    lo = min(candidate_price, unit_ref_price)
+    return (hi / lo) <= max_ratio
 
 
 def clean_symbol(symbol: str) -> str:
@@ -122,25 +154,87 @@ def resolve_token_meta(symbol: str) -> dict[str, Any]:
     }
 
 
-def _select_best_token(tokens: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """Select the best matching token among multiple CMC results."""
+def _select_best_token(
+    tokens: list[dict[str, Any]],
+    unit_ref_price: float | None = None,
+) -> dict[str, Any] | None:
+    """Select the best matching token among multiple CMC results (price-verified when ref given)."""
     if not tokens:
         return None
 
-    def _rank_key(it: dict[str, Any]) -> tuple[int, bool, int, float]:
+    filtered = tokens
+    if unit_ref_price is not None and unit_ref_price > 0:
+        matched: list[dict[str, Any]] = []
+        for it in tokens:
+            quote_usd = (
+                it.get("quote", {}).get("USD", {})
+                if isinstance(it.get("quote"), dict)
+                else {}
+            )
+            raw_px = quote_usd.get("price")
+            try:
+                cand_px = float(raw_px) if raw_px is not None else None
+            except (TypeError, ValueError):
+                cand_px = None
+            if _price_matches_reference(cand_px, unit_ref_price):
+                matched.append(it)
+        if not matched:
+            return None
+        filtered = matched
+
+    def _rank_key(it: dict[str, Any]) -> tuple[int, bool, float, int, float]:
         active = 1 if it.get("is_active") == 1 else 0
         quote_usd = it.get("quote", {}).get("USD", {}) if isinstance(it.get("quote"), dict) else {}
         mcap = float(quote_usd.get("market_cap") or 0.0)
         cmc_rank = it.get("cmc_rank")
         rank_score = -cmc_rank if cmc_rank is not None else -999999999
-        return (active, mcap > 0, rank_score, mcap)
+        closeness = 0.0
+        if unit_ref_price is not None and unit_ref_price > 0:
+            try:
+                px = float(quote_usd.get("price") or 0.0)
+                if px > 0:
+                    closeness = -abs(px - unit_ref_price) / unit_ref_price
+            except (TypeError, ValueError):
+                closeness = -999.0
+        return (active, mcap > 0, closeness, rank_score, mcap)
 
-    return max(tokens, key=_rank_key)
+    return max(filtered, key=_rank_key)
+
+
+def _extract_cmc_data(
+    orig_symbol: str,
+    cleaned: str,
+    best: dict[str, Any],
+) -> CoinMarketCapData:
+    slug = best.get("slug") or cleaned.lower()
+    quote_usd = best.get("quote", {}).get("USD", {}) if isinstance(best.get("quote"), dict) else {}
+    mcap = quote_usd.get("market_cap")
+    mcap_usd = float(mcap) if mcap is not None and float(mcap) > 0 else None
+    fdv = quote_usd.get("fully_diluted_market_cap")
+    fdv_usd = float(fdv) if fdv is not None and float(fdv) > 0 else None
+    circ = best.get("circulating_supply")
+    circ_supply = float(circ) if circ is not None and float(circ) > 0 else None
+    price = quote_usd.get("price")
+    price_usd = float(price) if price is not None and float(price) > 0 else None
+    return CoinMarketCapData(
+        symbol=orig_symbol,
+        clean_symbol=cleaned,
+        name=best.get("name") or cleaned,
+        slug=slug,
+        market_cap_usd=mcap_usd,
+        price_usd=price_usd,
+        cmc_rank=best.get("cmc_rank"),
+        cmc_url=f"https://coinmarketcap.com/currencies/{slug}/",
+        fdv_usd=fdv_usd,
+        circulating_supply=circ_supply,
+    )
 
 
 def fetch_market_data(
     symbol: str,
     config: Any = None,
+    *,
+    reference_price: float | None = None,
 ) -> CoinMarketCapData | None:
     """Fetch market data for a symbol from Binance CMC endpoint."""
     cleaned = clean_symbol(symbol)
@@ -179,7 +273,12 @@ def fetch_market_data(
 
     body_data = payload.get("data", {}).get("body", {}).get("data", {})
     tokens = body_data.get(cleaned, [])
-    best = _select_best_token(tokens)
+    unit_ref = (
+        reference_price / symbol_price_multiplier(symbol)
+        if reference_price is not None and reference_price > 0
+        else None
+    )
+    best = _select_best_token(tokens, unit_ref_price=unit_ref)
 
     if not best:
         meta = resolve_token_meta(symbol)
@@ -195,36 +294,23 @@ def fetch_market_data(
             cmc_url=meta.get("cmc_url") or f"https://coinmarketcap.com/currencies/{slug}/",
         )
 
-    slug = best.get("slug") or cleaned.lower()
-    quote_usd = best.get("quote", {}).get("USD", {}) if isinstance(best.get("quote"), dict) else {}
-    mcap = quote_usd.get("market_cap")
-    mcap_usd = float(mcap) if mcap is not None and float(mcap) > 0 else None
-    price = quote_usd.get("price")
-    price_usd = float(price) if price is not None and float(price) > 0 else None
-
-    return CoinMarketCapData(
-        symbol=symbol,
-        clean_symbol=cleaned,
-        name=best.get("name") or cleaned,
-        slug=slug,
-        market_cap_usd=mcap_usd,
-        price_usd=price_usd,
-        cmc_rank=best.get("cmc_rank"),
-        cmc_url=f"https://coinmarketcap.com/currencies/{slug}/",
-    )
+    return _extract_cmc_data(symbol, cleaned, best)
 
 
 def batch_fetch_market_data(
     symbols: list[str],
     config: Any = None,
     chunk_size: int = 30,
+    *,
+    reference_prices: dict[str, float] | None = None,
 ) -> dict[str, CoinMarketCapData]:
-    """Fetch market data for multiple symbols in batch."""
+    """Fetch market data for multiple symbols in batch (price-verified when reference_prices supplied)."""
     if not symbols:
         return {}
 
     base_url = getattr(config, "base_url", _DEFAULT_BASE_URL) if config else _DEFAULT_BASE_URL
     timeout = getattr(config, "timeout_seconds", _DEFAULT_TIMEOUT_SECONDS) if config else _DEFAULT_TIMEOUT_SECONDS
+    ref_map = {str(k).upper(): float(v) for k, v in (reference_prices or {}).items() if v and float(v) > 0}
 
     cleaned_to_orig: dict[str, list[str]] = {}
     for s in symbols:
@@ -256,46 +342,40 @@ def batch_fetch_market_data(
             for clean_sym in chunk:
                 orig_symbols = cleaned_to_orig.get(clean_sym, [])
                 tokens = body_data.get(clean_sym, [])
-                best = _select_best_token(tokens)
-
-                if best:
-                    slug = best.get("slug") or clean_sym.lower()
-                    quote_usd = best.get("quote", {}).get("USD", {}) if isinstance(best.get("quote"), dict) else {}
-                    mcap = quote_usd.get("market_cap")
-                    mcap_usd = float(mcap) if mcap is not None and float(mcap) > 0 else None
-                    price = quote_usd.get("price")
-                    price_usd = float(price) if price is not None and float(price) > 0 else None
-                    data = CoinMarketCapData(
-                        symbol=orig_symbols[0] if orig_symbols else clean_sym,
-                        clean_symbol=clean_sym,
-                        name=best.get("name") or clean_sym,
-                        slug=slug,
-                        market_cap_usd=mcap_usd,
-                        price_usd=price_usd,
-                        cmc_rank=best.get("cmc_rank"),
-                        cmc_url=f"https://coinmarketcap.com/currencies/{slug}/",
-                    )
-                else:
-                    meta = resolve_token_meta(clean_sym)
-                    slug = meta.get("slug") or clean_sym.lower()
-                    data = CoinMarketCapData(
-                        symbol=orig_symbols[0] if orig_symbols else clean_sym,
-                        clean_symbol=clean_sym,
-                        name=meta.get("name") or clean_sym,
-                        slug=slug,
-                        market_cap_usd=None,
-                        price_usd=None,
-                        cmc_rank=meta.get("rank"),
-                        cmc_url=meta.get("cmc_url") or f"https://coinmarketcap.com/currencies/{slug}/",
-                    )
-
                 for orig in orig_symbols:
+                    raw_ref = ref_map.get(orig.upper())
+                    unit_ref = (
+                        raw_ref / symbol_price_multiplier(orig)
+                        if raw_ref is not None and raw_ref > 0
+                        else None
+                    )
+                    best = _select_best_token(tokens, unit_ref_price=unit_ref)
+                    if best:
+                        data = _extract_cmc_data(orig, clean_sym, best)
+                    else:
+                        meta = resolve_token_meta(orig)
+                        slug = meta.get("slug") or clean_sym.lower()
+                        data = CoinMarketCapData(
+                            symbol=orig,
+                            clean_symbol=clean_sym,
+                            name=meta.get("name") or clean_sym,
+                            slug=slug,
+                            market_cap_usd=None,
+                            price_usd=None,
+                            cmc_rank=meta.get("rank"),
+                            cmc_url=meta.get("cmc_url") or f"https://coinmarketcap.com/currencies/{slug}/",
+                        )
                     results[orig] = data
 
     return results
 
 
-def fetch_market_cap(symbol: str, config: Any = None) -> float | None:
+def fetch_market_cap(
+    symbol: str,
+    config: Any = None,
+    *,
+    reference_price: float | None = None,
+) -> float | None:
     """Fetch market cap in USD for a token."""
-    data = fetch_market_data(symbol, config)
+    data = fetch_market_data(symbol, config, reference_price=reference_price)
     return data.market_cap_usd if data else None

@@ -67,6 +67,9 @@ const FiboShortWorkspace = lazy(() =>
 const ExecutionDashboard = lazy(() =>
   import('./ExecutionDashboard').then(({ ExecutionDashboard: component }) => ({ default: component }))
 );
+const PumpMicrocapPanel = lazy(() =>
+  import('./PumpMicrocapPanel').then(({ PumpMicrocapPanel: component }) => ({ default: component }))
+);
 
 interface MainWorkspaceProps {
   signals: SignalItem[];
@@ -692,33 +695,56 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
           </div>
         )}
       >
-      {/* TAB: RADAR SIGNAL FEED */}
+      {/* TAB: INDEPENDENT TRACK B — PUMP-DUMP MICRO-CAP ($10M-$500M) */}
       {activeTab === 'RADAR' && (
-        <div className="flex-1 overflow-hidden h-full min-h-[500px]">
-          <SignalFeed
-            signals={filteredSignals || signals}
-            allSignals={signals}
-            selectedSignalId={selectedSignal?.id || null}
-            onSelectSignal={onSelectSignal || ((sig: SignalItem) => onSelectCandidate(sig.symbol))}
-            onGoToDecision={(sig: SignalItem) => {
-              if (onSelectSignal) onSelectSignal(sig);
-              else onSelectCandidate(sig.symbol);
-              setActiveTab('DECISION');
-            }}
-            onOpenOrderModal={onOpenOrderModal}
-            onPushTelegram={onPushTelegram}
-            onTrackSignal={onTrackSignal}
-            onUntrackSignal={onUntrackSignal}
-            isSignalTracked={isSignalTracked}
-            audioAlertEnabled={audioAlertEnabled}
-            onDismissSignal={onDismissSignal}
-            activeFilterTag={activeFilterTag}
-            setActiveFilterTag={setActiveFilterTag || (() => {})}
-            signalSort={signalSort}
-            setSignalSort={setSignalSort || (() => {})}
-            telegramFilter={telegramFilter}
-            setTelegramFilter={setTelegramFilter || (() => {})}
-          />
+        <div className="flex-1 overflow-y-auto h-full min-h-[500px] space-y-4">
+          <ErrorBoundary fallbackTitle="Lỗi hiển thị Pump-Dump Micro-Cap">
+            <PumpMicrocapPanel
+              onSelectSymbol={(sym: string) => {
+                onSelectCandidate(sym);
+                setActiveTab('DECISION');
+              }}
+            />
+          </ErrorBoundary>
+          <details className="rounded-xl border border-slate-800/80 bg-slate-950/50">
+            <summary className="cursor-pointer select-none px-4 py-2.5 text-xs font-medium text-slate-400 hover:text-slate-200 flex items-center justify-between">
+              <span>
+                {language === 'en'
+                  ? `Legacy V3.1 ML Radar Archive (${signals.length} signals · Model Drift CRITICAL · Reference Only)`
+                  : language === 'zh'
+                    ? `旧版 V3.1 ML 雷达历史 (${signals.length} 条信号 · 模型漂移 CRITICAL · 仅供参考)`
+                    : language === 'ko'
+                      ? `기존 V3.1 ML 레이더 기록 (${signals.length}건 · 모델 드리프트 CRITICAL · 참고용)`
+                      : `Lịch sử Radar ML V3.1 cũ (${signals.length} tín hiệu · Model Drift CRITICAL · Chỉ tham khảo)`}
+              </span>
+            </summary>
+            <div className="p-2 pt-0">
+              <SignalFeed
+                signals={filteredSignals || signals}
+                allSignals={signals}
+                selectedSignalId={selectedSignal?.id || null}
+                onSelectSignal={onSelectSignal || ((sig: SignalItem) => onSelectCandidate(sig.symbol))}
+                onGoToDecision={(sig: SignalItem) => {
+                  if (onSelectSignal) onSelectSignal(sig);
+                  else onSelectCandidate(sig.symbol);
+                  setActiveTab('DECISION');
+                }}
+                onOpenOrderModal={onOpenOrderModal}
+                onPushTelegram={onPushTelegram}
+                onTrackSignal={onTrackSignal}
+                onUntrackSignal={onUntrackSignal}
+                isSignalTracked={isSignalTracked}
+                audioAlertEnabled={audioAlertEnabled}
+                onDismissSignal={onDismissSignal}
+                activeFilterTag={activeFilterTag}
+                setActiveFilterTag={setActiveFilterTag || (() => {})}
+                signalSort={signalSort}
+                setSignalSort={setSignalSort || (() => {})}
+                telegramFilter={telegramFilter}
+                setTelegramFilter={setTelegramFilter || (() => {})}
+              />
+            </div>
+          </details>
         </div>
       )}
 

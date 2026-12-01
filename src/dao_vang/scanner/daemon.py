@@ -831,6 +831,25 @@ class ScannerDaemon:
             )
             self._write_heartbeat("running")
 
+        # Independent Strategy Track B: Pump-Dump Micro-Cap ($10M-$500M) PIT recorder.
+        # Isolated from Track A (`fibo_trend_short`) and never affects readiness or Telegram.
+        try:
+            phase_start = time.perf_counter()
+            from dao_vang.pump_microcap.scanner_lane import (
+                run_cycle as run_pump_microcap_cycle,
+            )
+
+            pump_payload = run_pump_microcap_cycle(self._settings)
+            logger.info(
+                "scanner_phase_done",
+                phase="pump_microcap",
+                elapsed_s=round(time.perf_counter() - phase_start, 3),
+                in_band=pump_payload.get("counts", {}).get("in_band_10m_500m", 0),
+                weakness=pump_payload.get("counts", {}).get("weakness_observed", 0),
+            )
+        except Exception as exc:
+            logger.warning("pump_microcap_cycle_failed", error=str(exc))
+
         phase_start = time.perf_counter()
         self._publish_system_stats(db)
         logger.info("scanner_phase_done", phase="system_stats", elapsed_s=round(time.perf_counter()-phase_start, 3))

@@ -439,6 +439,7 @@ def _resolve_market_cap_info(
     volume_24h_usd: float | None = None,
     *,
     fetch_remote: bool = False,
+    reference_price: float | None = None,
 ) -> dict[str, Any]:
     """Return cached CoinMarketCap data or an unavailable payload."""
     fallback = _build_market_cap_info(symbol, volume_24h_usd)
@@ -465,7 +466,7 @@ def _resolve_market_cap_info(
         try:
             from dao_vang.data.collectors.coinmarketcap import fetch_market_data
 
-            cmc_data = fetch_market_data(symbol, cmc_cfg)
+            cmc_data = fetch_market_data(symbol, cmc_cfg, reference_price=reference_price)
             if cmc_data and cmc_data.market_cap_usd and cmc_data.market_cap_usd > 0:
                 info = _build_market_cap_info(
                     symbol,
@@ -497,7 +498,9 @@ def _resolve_market_cap_info(
         try:
             from dao_vang.data.collectors.binance_agent_os import fetch_market_cap
 
-            market_cap_usd = fetch_market_cap(symbol, agent_os_cfg)
+            market_cap_usd = fetch_market_cap(
+                symbol, agent_os_cfg, reference_price=reference_price
+            )
             if market_cap_usd is not None and market_cap_usd > 0:
                 info = _build_market_cap_info(
                     symbol,
@@ -1822,6 +1825,45 @@ class APIHandler(BaseHTTPRequestHandler):
             self._set_headers(200, content_length=len(err))
             self.wfile.write(err)
 
+    def get_pump_microcap_snapshot(self):
+        """Serve Independent Track B (Pump-Dump $10M-$500M) PIT snapshot & ledger stats."""
+        snapshot_path = _settings.paths.data_dir / "pump_microcap" / "snapshot.json"
+        payload: dict[str, Any]
+        if snapshot_path.is_file():
+            try:
+                raw = json.loads(snapshot_path.read_text(encoding="utf-8"))
+                payload = raw if isinstance(raw, dict) else {"status": "waiting", "items": []}
+            except Exception as exc:
+                logger.warning("pump_microcap_snapshot_read_failed error=%s", exc)
+                payload = {"status": "error", "error": str(exc), "items": []}
+        else:
+            payload = {
+                "status": "waiting",
+                "track": "pump_microcap",
+                "track_label": "Pump-Dump Micro-Cap ($10M-$500M · Independent Track B)",
+                "mode": "research_pit_observer",
+                "orders_allowed": False,
+                "telegram_enabled": False,
+                "updated_at": None,
+                "target_mcap_band_usd": [10_000_000.0, 500_000_000.0],
+                "counts": {
+                    "gainers_scanned": 0,
+                    "in_band_10m_500m": 0,
+                    "weakness_observed": 0,
+                    "unknown_mcap": 0,
+                },
+                "pit_ledger": {
+                    "total_pit_records": 0,
+                    "in_band_pit_records": 0,
+                    "weakness_pit_records": 0,
+                    "unique_symbols": 0,
+                },
+                "items": [],
+            }
+        body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+        self._set_headers(200, content_length=len(body))
+        self.wfile.write(body)
+
     def post_fibo_short_scan(self, data: dict[str, Any]):
         try:
             from dao_vang.fibo_short.scanner_lane import run_cycle as run_fibo_cycle
@@ -1887,6 +1929,8 @@ class APIHandler(BaseHTTPRequestHandler):
                 self.get_fibo_short_backtest()
             elif path in ('/api/fibo-short/paper-oos', '/api/fibo-short/paper'):
                 self.get_fibo_short_paper_oos()
+            elif path in ('/api/pump-microcap/snapshot', '/api/pump-microcap'):
+                self.get_pump_microcap_snapshot()
             elif path == '/api/signals':
                 self.get_signals()
             elif path == '/api/candidates':

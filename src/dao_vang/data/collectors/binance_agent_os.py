@@ -59,20 +59,36 @@ def _search_rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
     return []
 
 
-def fetch_market_cap(symbol: str, config: BinanceAgentOSConfig) -> float | None:
-    """Fetch a token's Binance Agent OS market cap in USD.
+def fetch_market_cap(
+    symbol: str,
+    config: BinanceAgentOSConfig,
+    *,
+    reference_price: float | None = None,
+) -> float | None:
+    """Fetch a token's Binance Agent OS market cap in USD (price-verified & anti-impersonator).
 
-    Search results encode numeric market fields as strings.  Exact symbol
-    matches are preferred because a keyword search can return similarly named
-    tokens from multiple supported chains.  ``None`` means that Binance did
-    not return a positive market cap or the public endpoint was unavailable.
+    Search results encode numeric market fields as strings and can return
+    impersonator contracts with inflated supply/marketCap. When ``reference_price``
+    is supplied, candidates must match the Binance Futures unit price within 2x;
+    otherwise candidates are ranked by real 24h trading volume rather than raw
+    ``max(marketCap)``.
     """
     if not config.enabled:
         return None
 
+    from dao_vang.data.collectors.coinmarketcap import (
+        _price_matches_reference,
+        symbol_price_multiplier,
+    )
+
     clean_symbol = _clean_symbol(symbol)
     if not clean_symbol:
         return None
+    unit_ref = (
+        reference_price / symbol_price_multiplier(symbol)
+        if reference_price is not None and reference_price > 0
+        else None
+    )
 
     try:
         with httpx.Client(
@@ -119,7 +135,7 @@ def fetch_market_cap(symbol: str, config: BinanceAgentOSConfig) -> float | None:
         return None
 
     rows = _search_rows(payload)
-    exact_matches: list[float] = []
+    candidates: list[tuple[float, float | None, float, float | None]] = []
     for row in rows:
         market_cap = _positive_float(
             row.get("marketCap", row.get("market_cap"))
@@ -127,13 +143,34 @@ def fetch_market_cap(symbol: str, config: BinanceAgentOSConfig) -> float | None:
         if market_cap is None:
             continue
         row_symbol = _clean_symbol(str(row.get("symbol", "")))
-        if row_symbol == clean_symbol:
-            exact_matches.append(market_cap)
+        if row_symbol != clean_symbol:
+            continue
+        cand_price = _positive_float(row.get("price", row.get("priceUsd")))
+        vol_24h = _positive_float(row.get("volume24h", row.get("volume_24h"))) or 0.0
+        liq_usd = _positive_float(row.get("liquidity", row.get("liquidityUsd")))
+        if unit_ref is not None and not _price_matches_reference(cand_price, unit_ref):
+            continue
+        candidates.append((market_cap, cand_price, vol_24h, liq_usd))
 
-    # Never assign a similarly named token's market cap to the requested
-    # symbol. The search can contain many same-symbol contracts, including
-    # tiny impersonators. The largest exact match is the safest proxy for the
-    # Binance-listed asset; no exact match remains explicitly unavailable.
-    if exact_matches:
-        return max(exact_matches)
-    return None
+    if not candidates:
+        return None
+
+    if unit_ref is not None:
+        # Pick the exact-symbol match whose unit price is closest to Binance Futures
+        best = max(
+            candidates,
+            key=lambda c: (
+                -abs((c[1] or 0.0) - unit_ref) / unit_ref,
+                c[2],
+                c[3] or 0.0,
+            ),
+        )
+        return best[0]
+
+    # Without reference_price: prefer highest real trading volume/liquidity over inflated supply
+    with_vol = [c for c in candidates if c[2] > 0]
+    if with_vol:
+        liquid = [c for c in with_vol if c[3] is None or c[3] >= 10_000.0]
+        pool = liquid if liquid else with_vol
+        return max(pool, key=lambda c: (c[2], c[3] or 0.0))[0]
+    return max(c[0] for c in candidates)
