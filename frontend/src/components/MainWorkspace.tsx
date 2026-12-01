@@ -70,6 +70,12 @@ const ExecutionDashboard = lazy(() =>
 const PumpMicrocapPanel = lazy(() =>
   import('./PumpMicrocapPanel').then(({ PumpMicrocapPanel: component }) => ({ default: component }))
 );
+const PumpMicrocapShadowTab = lazy(() =>
+  import('./PumpMicrocapShadowTab').then(({ PumpMicrocapShadowTab: component }) => ({ default: component }))
+);
+const PumpMicrocapDocPanel = lazy(() =>
+  import('./PumpMicrocapDocPanel').then(({ PumpMicrocapDocPanel: component }) => ({ default: component }))
+);
 
 interface MainWorkspaceProps {
   signals: SignalItem[];
@@ -218,7 +224,7 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
   const [decisionSubTab, setDecisionSubTab] = useState<'TRADE' | 'AI'>('TRADE');
   const [isChartHidden, setIsChartHidden] = useState(false);
   const [localCountdown, setLocalCountdown] = useState<number | null>(telemetryData?.next_scan_in_seconds ?? null);
-  const [methodologySubView, setMethodologySubView] = useState<'FIBO_AUDIT' | 'ARCH_DOCS'>('FIBO_AUDIT');
+  const [methodologySubView, setMethodologySubView] = useState<'FIBO_AUDIT' | 'PUMP_DOC' | 'ARCH_DOCS'>('FIBO_AUDIT');
   const [fiboCounts, setFiboCounts] = useState<{
     actionableCount: number;
     armedCount: number;
@@ -781,9 +787,22 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
         </ErrorBoundary>
       )}
 
+      {activeTab === 'PUMP_SHADOW' && (
+        <ErrorBoundary fallbackTitle="Lỗi hiển thị Shadow Paper Nhánh B (Pump-Dump)">
+          <PumpMicrocapShadowTab
+            onSelectCoin={onSelectCandidate}
+            onOpenScanner={() => setActiveTab('RADAR')}
+          />
+        </ErrorBoundary>
+      )}
+
       {activeTab === 'LIVE_ACCOUNT' && (
         <ErrorBoundary fallbackTitle="Lỗi hiển thị Tài khoản Thực & Giao dịch Live">
-          <ExecutionDashboard isAdmin={isAdmin} onRequireAdmin={onRequireAdmin} />
+          <ExecutionDashboard
+            isAdmin={isAdmin}
+            onRequireAdmin={onRequireAdmin}
+            onOpenTrackBShadow={() => setActiveTab('PUMP_SHADOW')}
+          />
         </ErrorBoundary>
       )}
 
@@ -1890,55 +1909,72 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
         </ErrorBoundary>
       )}
 
-      {/* TAB: TRADING METHODOLOGY, 6-YEAR AUDIT & 2-TIER ARCHITECTURE */}
+      {/* TAB: TRADING METHODOLOGY, 2-TRACK DOCS & RESEARCH LIBRARY */}
       {activeTab === 'MODELS' && (
         <ErrorBoundary fallbackTitle="Lỗi hiển thị Phương pháp Giao dịch & Tài liệu">
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/90 border border-slate-800 rounded-xl p-2">
-              <div className="inline-flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/90 border border-slate-800 rounded-xl p-1.5">
+              <div className="inline-flex flex-wrap gap-1">
                 <button
                   type="button"
                   onClick={() => setMethodologySubView('FIBO_AUDIT')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer border ${
                     methodologySubView === 'FIBO_AUDIT'
-                      ? 'bg-amber-500 text-slate-950 shadow'
-                      : 'text-slate-300 hover:bg-slate-900'
+                      ? 'bg-slate-800 text-amber-300 border-amber-500/40'
+                      : 'text-slate-400 border-transparent hover:text-slate-200 hover:bg-slate-900'
                   }`}
                 >
                   {language === 'en'
-                    ? '1. 4-Factor Trading Method & 6-Year Audit (≤ 2025)'
+                    ? 'A · Fibo Short (6-Year Audit)'
                     : language === 'zh'
-                      ? '1. 四因子交易方法与 6 年回测审计 (v4.0.21)'
+                      ? 'A · Fibo 做空 (6年回测审计)'
                       : language === 'ko'
-                        ? '1. 4팩터 매매 기법 및 6년 감사 (v4.0.21)'
-                        : '1. Phương Pháp 4 Nhân Tố & Kiểm Toán 6 Năm (v4.0.21)'}
+                        ? 'A · Fibo 숏 (6년 감사)'
+                        : 'A · Fibo Short (Kiểm toán 6 năm)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMethodologySubView('PUMP_DOC')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer border ${
+                    methodologySubView === 'PUMP_DOC'
+                      ? 'bg-slate-800 text-orange-300 border-orange-500/40'
+                      : 'text-slate-400 border-transparent hover:text-slate-200 hover:bg-slate-900'
+                  }`}
+                >
+                  {language === 'en'
+                    ? 'B · Pump-Dump ($10M–$500M)'
+                    : language === 'zh'
+                      ? 'B · 小市值拉砸 ($10M–$500M)'
+                      : language === 'ko'
+                        ? 'B · 펌프덤프 ($10M–$500M)'
+                        : 'B · Pump-Dump ($10M–$500M)'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setMethodologySubView('ARCH_DOCS')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer border ${
                     methodologySubView === 'ARCH_DOCS'
-                      ? 'bg-emerald-500 text-slate-950 shadow'
-                      : 'text-slate-300 hover:bg-slate-900'
+                      ? 'bg-slate-800 text-emerald-300 border-emerald-500/40'
+                      : 'text-slate-400 border-transparent hover:text-slate-200 hover:bg-slate-900'
                   }`}
                 >
                   {language === 'en'
-                    ? '2. 2-Tier System Architecture & Research Papers'
+                    ? '2-Track Architecture & Papers'
                     : language === 'zh'
-                      ? '2. 双层系统架构与量化研究文库'
+                      ? '双分支架构与研究文库'
                       : language === 'ko'
-                        ? '2. 2계층 시스템 아키텍처 및 리서치 라이브러리'
-                        : '2. Kiến Trúc Hệ Thống 2 Tầng & Thư Viện Nghiên Cứu'}
+                        ? '2트랙 아키텍처 & 논문'
+                        : 'Kiến trúc 2 Nhánh & Thư viện'}
                 </button>
               </div>
-              <span className="text-[11px] text-slate-400 font-mono px-2">
+              <span className="text-[11px] text-slate-500 font-mono px-2">
                 {language === 'en'
-                  ? 'Fibo Short v4.0.21 Primary · V3.1 UI Radar'
+                  ? 'Track A: Fibo Top-50 · Track B: Pump $10M–$500M'
                   : language === 'zh'
-                    ? '生产标准：Fibo Short v4.0.21 主引擎 + V3.1 早期雷达'
+                    ? '分支 A：Fibo Top-50 · 分支 B：小市值 $10M–$500M'
                     : language === 'ko'
-                      ? '프로덕션 표준: Fibo Short v4.0.21 메인 + V3.1 조기 레이더'
-                      : 'Chuẩn Production: Fibo Short v4.0.21 + Radar Sớm V3.1'}
+                      ? '트랙 A: Fibo Top-50 · 트랙 B: 펌프 $10M–$500M'
+                      : 'Nhánh A: Fibo Top-50 · Nhánh B: Pump $10M–$500M'}
               </span>
             </div>
 
@@ -1949,6 +1985,8 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
                 onSelectCoin={onSelectCandidate}
                 onSummaryChange={setFiboCounts}
               />
+            ) : methodologySubView === 'PUMP_DOC' ? (
+              <PumpMicrocapDocPanel />
             ) : (
               <ModelsDocTab />
             )}

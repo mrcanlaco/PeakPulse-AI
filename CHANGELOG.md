@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — Tách Bạch Xuyên Suốt 2 Nhánh (A · Fibo Short vs B · Pump-Dump) Ở Doc, Shadow Live & Thực Thi
+- **Tách rạch ròi `Shadow Live` (`PumpMicrocapShadowTab.tsx`, `WorkspaceTabBar.tsx`, `translations.ts` 4 ngôn ngữ):** Đưa sổ Shadow Paper của Nhánh B lên thẳng khu vực `Shadow Live` dưới tab **`B · Pump-Dump Shadow (2 TK)`** ngay cạnh **`A · Fibo Paper OOS (12+2)`** và **`A · Đối chiếu Nhánh`**, hiển thị đầy đủ 2 tài khoản VIP6/Stress, bảng vị thế mở, lịch sử đóng lệnh và thống kê chốt chặn sinh tồn.
+- **Tách bạch `Phương pháp & Kiểm toán` (`PumpMicrocapDocPanel.tsx`, `MainWorkspace.tsx`, `ModelsDocTab.tsx`):** Chia thành 3 mục ngang hàng **`A · Fibo Short (Kiểm toán 6 năm)`**, **`B · Pump-Dump ($10M–$500M)`** (tóm tắt kiểm định 3 tháng VPS `1,025` sự kiện, bộ quy tắc sinh tồn Pha 2 & bảng so sánh A vs B) và **`Kiến trúc 2 Nhánh & Thư viện`** (thay khung 3 tầng cũ bằng kiến trúc 2 nhánh độc lập, gập di sản V1–V3.1 cũ vào khung đóng/mở).
+- **Làm rõ ranh giới ở `Thực thi` (`ExecutionDashboard.tsx`):** Gắn huy hiệu **`Nhánh A · Fibo Short`** trên sổ `Paper $10k` và bổ sung dải trạng thái khóa an toàn cho **Nhánh B** (`orders_allowed: false`, liên kết 1 bấm sang `B · Pump-Dump Shadow`).
+
 ### Changed — Tinh Gọn Giao Diện Theo Phong Cách Quiet Financial Terminal (4 Ngôn Ngữ)
 - **Làm sạch thanh Header & sửa lỗi đè chữ (`Header.tsx`):** Gỡ nút cam `TOP TĂNG GIÁ` V3.1 (chuyển gọn vào menu `⚙️`) và nút đỏ nhấp nháy `Radar [90]` vốn đè chồng lên nhau ở màn hình laptop; bỏ cờ emoji lặp `VN VI` trên Windows; thống nhất bảng màu trầm gọn cho nút `Vị thế Theo dõi` và thanh tìm kiếm coin.
 - **Thu mỏng thanh điều hướng 2 tầng & hạ tông màu (`WorkspaceTabBar.tsx`, `translations.ts`):** Đổi 4 trụ cột từ 2 dòng cao + 4 màu nền sáng chói sang 1 dòng thanh lịch với 1 tông nhấn duy nhất; bỏ pill coin bị lặp lần 2; đồng bộ tên trụ cột/tab `Thực thi` (`Paper $10k & Thực thi`) đủ 4 ngôn ngữ `vi/en/zh/ko` để khớp với trạng thái `MÔ PHỎNG` bên trong.

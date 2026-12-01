@@ -18,6 +18,7 @@ import {
   Wallet,
   BookOpen,
   Gauge,
+  Flame,
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import type { SignalItem } from '../types';
@@ -34,6 +35,7 @@ export type WorkspaceTab =
   // 2. Shadow Live (SHADOW_LIVE) — Các version & các bản cải tiến giả lập thời gian thực
   | 'PAPER_OOS'
   | 'SHADOW_COMPARE'
+  | 'PUMP_SHADOW'
   | 'FORWARD'
   | 'BACKTEST'
   | 'MULTISCAN'
@@ -109,6 +111,7 @@ export function getCategoryForTab(tab: WorkspaceTab): TabCategory {
       return 'SIGNALS';
     case 'PAPER_OOS':
     case 'SHADOW_COMPARE':
+    case 'PUMP_SHADOW':
     case 'FORWARD':
     case 'BACKTEST':
     case 'MULTISCAN':
@@ -220,6 +223,14 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
         descKey: 'ws_tab_shadow_compare_desc',
         icon: Gauge,
         badge: fiboShadowCount > 0 ? fiboShadowCount : null,
+        category: 'SHADOW_LIVE',
+      },
+      {
+        id: 'PUMP_SHADOW',
+        labelKey: 'ws_tab_pump_shadow',
+        descKey: 'ws_tab_pump_shadow_desc',
+        icon: Flame,
+        badge: '2 TK',
         category: 'SHADOW_LIVE',
       },
       {

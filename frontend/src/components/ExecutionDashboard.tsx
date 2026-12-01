@@ -10,10 +10,12 @@ export function ExecutionDashboard({
   onClose,
   isAdmin = false,
   onRequireAdmin,
+  onOpenTrackBShadow,
 }: {
   onClose?: () => void;
   isAdmin?: boolean;
   onRequireAdmin?: (reason?: string) => void;
+  onOpenTrackBShadow?: () => void;
 }) {
   const [data, setData] = useState<TradingSnapshot | null>(null);
   const [period, setPeriod] = useState('7d');
@@ -94,6 +96,9 @@ export function ExecutionDashboard({
           <span className="rounded-lg bg-amber-400/10 p-2 text-amber-300 shrink-0"><Wallet size={18} /></span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                Nhánh A · Fibo Short
+              </span>
               <h1 className="text-base sm:text-lg font-bold text-white">{data?.environment === 'simulation' ? 'Tài khoản Paper $10k & Thực thi' : 'Tài khoản & giao dịch'}</h1>
               <span data-testid="trading-environment" className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wider ${data?.environment === 'live' ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-amber-500/40 bg-amber-500/10 text-amber-300'}`}>{environment}{data?.read_only ? ' · CHỈ ĐỌC' : ''}</span>
             </div>
@@ -126,6 +131,25 @@ export function ExecutionDashboard({
         <button onClick={() => void refresh()} disabled={loading} className={`${button} inline-flex items-center gap-1.5 whitespace-nowrap`}><RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Làm mới</button>
       </div>
     </header>
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-slate-950/70 px-3.5 py-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2 min-w-0">
+        <span className="rounded-full border border-orange-500/35 bg-orange-500/10 px-2 py-0.5 text-[10px] font-bold text-orange-300">
+          Nhánh B · Pump-Dump ($10M–$500M)
+        </span>
+        <span className="text-slate-400">
+          Chưa nối Thực thi (<code className="text-slate-300">orders_allowed: false</code>) · Đang chạy tách biệt ở Shadow Paper Pha 2.
+        </span>
+      </div>
+      {onOpenTrackBShadow && (
+        <button
+          type="button"
+          onClick={onOpenTrackBShadow}
+          className="text-xs font-semibold text-orange-300 hover:text-orange-200 hover:underline shrink-0 cursor-pointer"
+        >
+          Mở Shadow Nhánh B →
+        </button>
+      )}
+    </div>
     {error && <p role="alert" className="rounded-xl border border-rose-800/50 bg-rose-950/30 p-3 text-rose-300">{error} Dữ liệu còn hiển thị là lần nhận trước; các thao tác đóng/bật lại bị khóa.</p>}
     {notice && <p role="status" className="rounded-xl bg-sky-950/40 p-3 text-sky-300">{notice}</p>}
     {!data?.account && <div className={`${panel} p-5`} data-testid="trading-empty"><h2 className="font-semibold text-white">Chưa có dữ liệu tài khoản</h2><p className="mt-2 text-sm text-slate-400">Số dư sẽ xuất hiện sau khi kết nối tài khoản được xác minh. Trang này không kích hoạt giao dịch hoặc tự đặt lệnh.</p><div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs">{data && [[data.read_only ? 'Chế độ theo dõi đã bật' : 'Dịch vụ đã bật', data.setup.worker_enabled], [data.read_only ? 'Chỉ đọc, không yêu cầu chiến lược' : 'Chiến lược đã nạp', data.read_only || data.setup.manifest_loaded], [data.environment === 'simulation' ? 'Mô phỏng không cần khóa API' : 'Khóa API đã cấu hình', data.setup.credentials_present]].map(([label, ok]) => <span key={String(label)} className={`flex items-center gap-1.5 ${ok ? 'text-emerald-400' : 'text-slate-500'}`}>{ok ? <CheckCircle2 size={14} /> : <Circle size={14} />}{label}</span>)}</div></div>}

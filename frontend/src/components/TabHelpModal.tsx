@@ -446,6 +446,26 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
             'Use this ledger to verify how N3 (Live Sniper) and N2–N6 outperform raw unfiltered M1 entries in live market conditions.'
           ]
         },
+        PUMP_SHADOW: {
+          id: 'PUMP_SHADOW',
+          name: 'Track B · Pump-Dump Shadow Paper',
+          nameEn: 'Track B · Pump-Dump Shadow Paper ($10M–$500M)',
+          icon: FlaskConical,
+          category: 'LAB',
+          badge: 'Track B · 2 Isolated Shadow Accounts',
+          purpose: 'Completely isolated 2-account Shadow Paper ledger (VIP6 & Stress) validating Phase 2 survival rules on $10M–$500M pump-dump candidates without touching Track A (Fibo Short).',
+          mechanism: [
+            'Survival Entry Gates: Enters only on WEAKNESS_OBSERVED (red 1H candle after peak) with Taker Sell ≥ 52%, Funding ≥ -5 bps, and Spread ≤ 35 bps.',
+            'Fixed Risk & Exits: 5% NAV per trade, max 4 open positions, hard +16% SL, Maker Limit TP1 -10% (50% + breakeven SL), TP2 -20% (50%), 48h horizon, real 8h funding settlements.'
+          ],
+          metrics: [
+            { label: 'VIP6 vs Stress', desc: 'Compares realistic execution (2.5+15 bps) against heavy slippage stress (5+50 bps).' },
+            { label: 'Survival Gate Rejections', desc: 'Counts how many squeeze traps were blocked by Taker Buy > 48% or deep negative funding.' }
+          ],
+          playbook: [
+            'Observe Track B over 4–8 weeks of clean PIT & Shadow Paper data before considering Phase 3 promotion; live orders remain strictly disabled (orders_allowed: false).'
+          ]
+        },
         LIVE_ACCOUNT: {
           id: 'LIVE_ACCOUNT',
           name: 'Paper $10,000 & Live Execution (v4.0.27)',
@@ -842,6 +862,26 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
         ],
         playbook: [
           'Kiểm tra sổ đối chứng này để thấy rõ hiệu quả thực tế của nhánh N3 ★ Live và các nhánh N1–N6 so với bản M1 gốc.'
+        ]
+      },
+      PUMP_SHADOW: {
+        id: 'PUMP_SHADOW',
+        name: 'Nhánh B · Pump-Dump Shadow Paper',
+        nameEn: 'Track B · Pump-Dump Shadow Paper ($10M–$500M)',
+        icon: FlaskConical,
+        category: 'LAB',
+        badge: 'Nhánh B · 2 TK Shadow Độc Lập',
+        purpose: 'Sổ Shadow Paper độc lập hoàn toàn với Nhánh A (Fibo Short), chạy song song 2 tài khoản (VIP6 & Stress) để kiểm chứng thực chiến bộ quy tắc sinh tồn trên coin vốn hóa $10M–$500M bơm xả.',
+        mechanism: [
+          'Cổng sinh tồn: Chỉ nhận mã ở trạng thái WEAKNESS_OBSERVED (nến 1H đỏ sau đỉnh) có Taker Sell ≥ 52%, Funding ≥ -5 bps và Spread ≤ 35 bps.',
+          'Quản trị vốn & Thoát lệnh: 5% NAV/lệnh, tối đa 4 vị thế, SL cứng +16%, Maker TP1 -10% (chốt 50% + kéo SL hòa vốn), TP2 -20% (50%), hạn 48h, cộng/trừ funding 8h thực tế.'
+        ],
+        metrics: [
+          { label: 'VIP6 vs Stress', desc: 'Đối chiếu khớp lệnh chuẩn (2.5+15 bps) với kịch bản trượt giá khắc nghiệt (5+50 bps).' },
+          { label: 'Chốt chặn đã lọc', desc: 'Đếm số bẫy kéo giật bị chặn bởi lực mua chủ động > 48% hoặc Funding âm sâu.' }
+        ],
+        playbook: [
+          'Quan sát Nhánh B tích lũy đủ 4–8 tuần dữ liệu sạch trước khi xem xét lên Pha 3; đặt lệnh thật đang khóa tuyệt đối (orders_allowed: false).'
         ]
       },
       LIVE_ACCOUNT: {
