@@ -33,6 +33,7 @@
   - 采用 **Walk-Forward Validation（前向走查验证）** 与回归检查来降低未来数据泄漏风险。
 - 📲 **Telegram 24/7 实时推送：** 将预警信号直接发送至个人/群组 Telegram，附带完整的分析指标与 Dashboard 直达链接。
 - 💻 **Web Dashboard 可视化界面 (React + Vite + TypeScript)：**
+  - 在手机 V2 界面中，通过底栏切换分区。在 **信号 → Fibo 做空 / 小市值拉砸** 查看扫描时间（UTC+7），在 **影子实盘 → 模拟 OOS** 查看实盘批准状态，在 **执行 → 账户** 查看账户环境和操作权限。
   - 专业级交互式 K 线图（TradingView 风格）。
   - 实时信号汇总表（Signal Feed）。
   - 系统健康状态监控、历史 Backtest 记录与灵活的 Watchlist 观察列表。

@@ -664,6 +664,7 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
 
       {/* Workspace Tab Bar (Grouped & Responsive for Desktop + Mobile) */}
       <WorkspaceTabBar
+        guiVersion={guiVersion}
         isDevMode={isDevMode}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -752,6 +753,8 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
         <ErrorBoundary fallbackTitle="Lỗi hiển thị Tín hiệu Fibo Short">
           <FiboShortWorkspace
             forcedViewMode="LIVE"
+            isAdmin={isAdmin}
+            onRequireAdmin={onRequireAdmin}
             hideModeSwitcher
             onSelectCoin={onSelectCandidate}
             onSummaryChange={setFiboCounts}

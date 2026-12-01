@@ -353,6 +353,7 @@ test('V1 candidate actions, stale analysis, and refresh feedback remain operable
   await mockApi(page, state);
   await page.goto('/');
 
+  await page.getByRole('button', { name: 'Mở rộng ▾' }).click();
   await page.getByTestId('workspace-tab-ranking').click();
   await expect(page.getByTestId('candidate-ranking')).toBeVisible();
   await expect(page.getByText('V1 · Bản chính duy nhất')).toBeVisible();
@@ -591,3 +592,75 @@ test('non-FIRED Fibo setup handoff renders ML probability as N/A without fabrica
   await expect(page.getByTestId('main-workspace')).not.toContainText('78%');
   await expect(page.getByText('SHORT SETUP')).toHaveCount(0);
 });
+
+test('guest switches mobile sections, reads snapshot and safety state, and opens guarded controls', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const protectedPosts: string[] = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'POST' && (path === '/api/fibo-short/scan' || path.startsWith('/api/execution/'))) {
+      protectedPosts.push(path);
+    }
+  });
+  await mockApi(page, { authenticated: false, scannerTriggers: 0 });
+  await page.goto('/');
+  const main = page.getByTestId('main-workspace');
+  const nav = page.getByTestId('mobile-bottom-nav');
+  await expect(nav).toBeVisible();
+  await expect(page.getByTestId('workspace-pillar-signals')).toBeHidden();
+  await expect(main.locator('time').first()).toHaveText('2026-11-01 13:28:05 UTC+7');
+  await main.getByRole('button', { name: 'Quét Fibo' }).click();
+  await expect(page.getByTestId('admin-login-modal')).toBeVisible();
+  await page.getByTestId('admin-login-close').click();
+
+  await nav.getByRole('button', { name: 'Shadow Live' }).click();
+  await expect(main.getByText('Phê duyệt live · NOT_GRANTED')).toBeInViewport();
+  await expect(main.getByText('Cho phép đặt lệnh · Không')).toBeInViewport();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await nav.getByRole('button', { name: 'Thực thi' }).click();
+  const dashboard = page.getByTestId('trading-dashboard');
+  await expect(dashboard.getByTestId('execution-admin-login')).toBeInViewport();
+  await expect(dashboard.getByRole('button', { name: 'Dừng mở mới' })).toHaveCount(0);
+  await dashboard.getByTestId('execution-admin-login').click();
+  await expect(page.getByTestId('admin-login-modal')).toBeVisible();
+  expect(protectedPosts).toEqual([]);
+});
+
+test('classic mobile keeps section navigation and the exchange read-only fixture has no execution controls', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem('dao_vang_gui_version', 'v1'));
+  await mockApi(page, { authenticated: true, scannerTriggers: 0 });
+  await page.route('**/api/execution/dashboard?*', route => route.fulfill({
+    json: { ...tradingFixture(), environment: 'live', read_only: true },
+  }));
+  await page.goto('/');
+  await expect(page.getByTestId('mobile-bottom-nav')).toHaveCount(0);
+  await page.getByTestId('workspace-pillar-live').click();
+  await expect(page.getByTestId('trading-environment')).toContainText('CHỈ ĐỌC');
+  await expect(page.getByTestId('readonly-connection')).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Dừng mở mới' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Bật lại mở mới' })).toHaveCount(0);
+});
+
+for (const [language, signoff] of [['en', 'Live sign-off'], ['zh', '实盘批准'], ['ko', '실거래 승인']]) {
+  test(`Paper OOS retains incoming safety status after localization in ${language}`, async ({ page }) => {
+    await page.addInitScript(lang => localStorage.setItem('dao_vang_app_language', lang), language);
+    await mockApi(page, { authenticated: false, scannerTriggers: 0 });
+    let pending: Route | undefined;
+    await page.route('**/api/fibo-short/paper-oos', route => { pending = route; });
+    await page.goto('/#paper-oos');
+    const gate = page.getByText(new RegExp(signoff));
+    await expect(gate).toHaveText(signoff + ' · —');
+    await expect.poll(() => Boolean(pending)).toBe(true);
+    const nextPaint = () => page.evaluate(() => new Promise<void>(done => {
+      requestAnimationFrame(() => requestAnimationFrame(() => done()));
+    }));
+    await nextPaint();
+    await pending!.fulfill({ json: {
+      health: { code: 'OBSERVING', headline: 'Paper OOS', orders_allowed: false, live_signoff: 'NOT_GRANTED' },
+    } });
+    await expect(page.getByText('OBSERVING', { exact: true })).toBeVisible();
+    await nextPaint();
+    await expect(gate).toHaveText(signoff + ' · NOT_GRANTED');
+  });
+}

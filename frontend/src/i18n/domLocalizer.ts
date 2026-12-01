@@ -595,10 +595,9 @@ const SUBSTRING_REPLACEMENTS: ReadonlyArray<readonly [vi: string, LangTuple]> = 
   ['vị thế bot', ['bot positions', '个机器人持仓', '개 봇 포지션']],
 ];
 
-interface AnnotatedText extends Text {
-  __origViText?: string;
-  __lastLang?: Language;
-}
+// Keep the source only while this node still shows our last translation.
+// React can reuse the node for a fresh API value or an explicitly localized label.
+const localizedText = new WeakMap<Text, { source: string; rendered: string }>();
 
 const EXACT_LOOKUP: Record<string, LangTuple> = {};
 for (const [vi, tuple] of PHRASE_MAP) {
@@ -633,28 +632,21 @@ function translateString(raw: string, lang: Exclude<Language, 'vi'>): string {
 
 export function applyDomLocalization(root: Node, lang: Language): void {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  let node = walker.nextNode() as AnnotatedText | null;
+  let node = walker.nextNode() as Text | null;
   while (node) {
     const parentTag = node.parentElement?.tagName;
     if (parentTag !== 'SCRIPT' && parentTag !== 'STYLE' && parentTag !== 'TEXTAREA') {
-      const currentVal = node.nodeValue || '';
-      if (lang === 'vi') {
-        if (node.__origViText !== undefined && currentVal !== node.__origViText) {
-          node.nodeValue = node.__origViText;
-        }
-        node.__lastLang = 'vi';
+      const current = node.data;
+      const previous = localizedText.get(node);
+      const source = previous?.rendered === current ? previous.source : current;
+      const rendered = lang === 'vi' ? source : translateString(source, lang);
+      if (rendered !== current) node.data = rendered;
+      if (rendered === source) {
+        localizedText.delete(node);
       } else {
-        if (node.__origViText === undefined || node.__lastLang === 'vi') {
-          node.__origViText = currentVal;
-        }
-        const sourceText = node.__origViText;
-        const translated = translateString(sourceText, lang);
-        if (translated !== currentVal) {
-          node.nodeValue = translated;
-        }
-        node.__lastLang = lang;
+        localizedText.set(node, { source, rendered });
       }
     }
-    node = walker.nextNode() as AnnotatedText | null;
+    node = walker.nextNode() as Text | null;
   }
 }

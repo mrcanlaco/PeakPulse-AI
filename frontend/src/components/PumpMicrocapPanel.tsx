@@ -1,3 +1,4 @@
+import { SnapshotTime } from './SnapshotTime';
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Database, Flame, RefreshCw, ShieldAlert } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
@@ -138,27 +139,28 @@ export const PumpMicrocapPanel: React.FC<{
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 rounded-full border border-orange-500/40 bg-orange-500/15 px-2.5 py-0.5 text-[11px] font-bold text-orange-300">
-              <Flame className="w-3 h-3" />
+            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-100 sm:text-base">
+              <Flame className="w-4 h-4 text-orange-300" />
               {tr(
                 'Nhánh B · Pump-Dump ($10M–$500M)',
                 'Track B · Pump-Dump ($10M–$500M)',
                 '独立分支 B · 小市值拉砸 ($10M–$500M)',
                 '독립 트랙 B · 펌프덤프 ($10M–$500M)'
               )}
-            </span>
+            </h2>
             <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] font-mono text-slate-300">
               {tr('Độc lập với Fibo Short', 'Isolated from Fibo Short', '独立于 Fibo 做空', 'Fibo 숏과 완전 분리')}
             </span>
             <span className="inline-flex items-center gap-1 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-mono text-cyan-300">
               <Database className="w-3 h-3" />
               {tr(
-                `Sổ PIT: ${snapshot?.pit_ledger?.total_pit_records ?? 0} mẫu (${snapshot?.pit_ledger?.in_band_pit_records ?? 0} trong dải)`,
-                `PIT Ledger: ${snapshot?.pit_ledger?.total_pit_records ?? 0} rows (${snapshot?.pit_ledger?.in_band_pit_records ?? 0} in-band)`,
-                `PIT 记录: ${snapshot?.pit_ledger?.total_pit_records ?? 0} 条 (${snapshot?.pit_ledger?.in_band_pit_records ?? 0} 区间内)`,
-                `PIT 원장: ${snapshot?.pit_ledger?.total_pit_records ?? 0}건 (${snapshot?.pit_ledger?.in_band_pit_records ?? 0}건 범위 내)`
+                `Sổ PIT: ${snapshot?.pit_ledger?.total_pit_records ?? '—'} mẫu (${snapshot?.pit_ledger?.in_band_pit_records ?? '—'} trong dải)`,
+                `PIT Ledger: ${snapshot?.pit_ledger?.total_pit_records ?? '—'} rows (${snapshot?.pit_ledger?.in_band_pit_records ?? '—'} in-band)`,
+                `PIT 记录: ${snapshot?.pit_ledger?.total_pit_records ?? '—'} 条 (${snapshot?.pit_ledger?.in_band_pit_records ?? '—'} 区间内)`,
+                `PIT 원장: ${snapshot?.pit_ledger?.total_pit_records ?? '—'}건 (${snapshot?.pit_ledger?.in_band_pit_records ?? '—'}건 범위 내)`
               )}
             </span>
+            <SnapshotTime value={snapshot?.updated_at} />
           </div>
           <p className="mt-1.5 text-xs text-slate-400">
             {tr(
@@ -173,6 +175,7 @@ export const PumpMicrocapPanel: React.FC<{
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
           <button
             type="button"
+            aria-pressed={onlyTargetBand}
             onClick={() => setOnlyTargetBand(true)}
             className={`px-2.5 py-1 rounded-lg border transition cursor-pointer ${
               onlyTargetBand
@@ -189,6 +192,7 @@ export const PumpMicrocapPanel: React.FC<{
           </button>
           <button
             type="button"
+            aria-pressed={!onlyTargetBand}
             onClick={() => setOnlyTargetBand(false)}
             className={`px-2.5 py-1 rounded-lg border transition cursor-pointer ${
               !onlyTargetBand
@@ -210,66 +214,71 @@ export const PumpMicrocapPanel: React.FC<{
       </div>
 
       {snapshot?.shadow_paper?.accounts && snapshot.shadow_paper.accounts.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-          {snapshot.shadow_paper.accounts.map((acc) => {
-            const isVip6 = acc.scenario_id === 'standard_vip6';
-            const totalRej = Object.values(acc.rejected || {}).reduce((s, v) => s + Number(v || 0), 0);
-            const rejTip = Object.entries(acc.rejected || {})
-              .map(([k, v]) => `${k}: ${v}`)
-              .join(' · ');
-            return (
-              <div
-                key={acc.account_id}
-                className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs font-mono space-y-1"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
-                        isVip6
-                          ? 'bg-emerald-950/70 text-emerald-300 border-emerald-700/50'
-                          : 'bg-rose-950/70 text-rose-300 border-rose-700/50'
-                      }`}
-                    >
-                      {isVip6
-                        ? tr('Shadow Paper · VIP6 (2.5+15bps)', 'Shadow Paper · VIP6 (2.5+15bps)', '模拟盘 · VIP6 (2.5+15bps)', '섀도우 페이퍼 · VIP6 (2.5+15bps)')
-                        : tr('Shadow Paper · Stress (5+50bps)', 'Shadow Paper · Stress (5+50bps)', '模拟盘 · 压力 (5+50bps)', '섀도우 페이퍼 · 스트레스 (5+50bps)')}
-                    </span>
-                    <span className="text-[11px] text-slate-300">NAV {acc.equity.toFixed(2)}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className={`font-bold ${acc.net_return_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                      {acc.net_return_pct >= 0 ? `+${acc.net_return_pct.toFixed(2)}%` : `${acc.net_return_pct.toFixed(2)}%`}
-                    </span>
-                    <span className="text-[10px] text-rose-300">DD {acc.max_dd_pct.toFixed(2)}%</span>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span>
-                      {tr(`Mở: ${acc.open_positions_count}/4`, `Open: ${acc.open_positions_count}/4`, `持仓: ${acc.open_positions_count}/4`, `보유: ${acc.open_positions_count}/4`)}
-                    </span>
-                    {(acc.open_positions || []).map((pos) => (
-                      <button
-                        key={pos.id}
-                        type="button"
-                        onClick={() => onSelectSymbol(pos.symbol)}
-                        className="px-1.5 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-700/40 hover:border-amber-400 cursor-pointer"
+        <details className="rounded-lg border border-slate-800 bg-slate-900/50">
+          <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-slate-300">
+            {tr('Tài khoản Shadow Paper', 'Shadow paper accounts', '影子模拟账户', '섀도우 페이퍼 계좌')} ({snapshot.shadow_paper.accounts.length})
+          </summary>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 px-2 pb-2">
+            {snapshot.shadow_paper.accounts.map((acc) => {
+              const isVip6 = acc.scenario_id === 'standard_vip6';
+              const totalRej = Object.values(acc.rejected || {}).reduce((s, v) => s + Number(v || 0), 0);
+              const rejTip = Object.entries(acc.rejected || {})
+                .map(([k, v]) => `${k}: ${v}`)
+                .join(' · ');
+              return (
+                <div
+                  key={acc.account_id}
+                  className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs font-mono space-y-1"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                          isVip6
+                            ? 'bg-emerald-950/70 text-emerald-300 border-emerald-700/50'
+                            : 'bg-rose-950/70 text-rose-300 border-rose-700/50'
+                        }`}
                       >
-                        {pos.symbol}{pos.tp1_hit ? ' ✓TP1' : ''}
-                      </button>
-                    ))}
+                        {isVip6
+                          ? tr('Shadow Paper · VIP6 (2.5+15bps)', 'Shadow Paper · VIP6 (2.5+15bps)', '模拟盘 · VIP6 (2.5+15bps)', '섀도우 페이퍼 · VIP6 (2.5+15bps)')
+                          : tr('Shadow Paper · Stress (5+50bps)', 'Shadow Paper · Stress (5+50bps)', '模拟盘 · 压力 (5+50bps)', '섀도우 페이퍼 · 스트레스 (5+50bps)')}
+                      </span>
+                      <span className="text-[11px] text-slate-300">NAV {acc.equity.toFixed(2)}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className={`font-bold ${acc.net_return_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {acc.net_return_pct >= 0 ? `+${acc.net_return_pct.toFixed(2)}%` : `${acc.net_return_pct.toFixed(2)}%`}
+                      </span>
+                      <span className="text-[10px] text-rose-300">DD {acc.max_dd_pct.toFixed(2)}%</span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2" title={rejTip || undefined}>
-                    <span>{tr(`Đóng: ${acc.closed_trades_count}`, `Closed: ${acc.closed_trades_count}`, `已平: ${acc.closed_trades_count}`, `종료: ${acc.closed_trades_count}`)}</span>
-                    <span>FR {acc.funding_pct >= 0 ? '+' : ''}{acc.funding_pct.toFixed(3)}%</span>
-                    <span>{tr(`Lọc: ${totalRej}`, `Filtered: ${totalRej}`, `拦截: ${totalRej}`, `차단: ${totalRej}`)}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>
+                        {tr(`Mở: ${acc.open_positions_count}/4`, `Open: ${acc.open_positions_count}/4`, `持仓: ${acc.open_positions_count}/4`, `보유: ${acc.open_positions_count}/4`)}
+                      </span>
+                      {(acc.open_positions || []).map((pos) => (
+                        <button
+                          key={pos.id}
+                          type="button"
+                          onClick={() => onSelectSymbol(pos.symbol)}
+                          className="px-1.5 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-700/40 hover:border-amber-400 cursor-pointer"
+                        >
+                          {pos.symbol}{pos.tp1_hit ? ' ✓TP1' : ''}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2" title={rejTip || undefined}>
+                      <span>{tr(`Đóng: ${acc.closed_trades_count}`, `Closed: ${acc.closed_trades_count}`, `已平: ${acc.closed_trades_count}`, `종료: ${acc.closed_trades_count}`)}</span>
+                      <span>FR {acc.funding_pct >= 0 ? '+' : ''}{acc.funding_pct.toFixed(3)}%</span>
+                      <span>{tr(`Lọc: ${totalRej}`, `Filtered: ${totalRej}`, `拦截: ${totalRej}`, `차단: ${totalRej}`)}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        </details>
       )}
 
       {visibleItems.length === 0 ? (
@@ -295,7 +304,7 @@ export const PumpMicrocapPanel: React.FC<{
           <table className="w-full text-xs font-mono text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-800 text-[11px] text-slate-400">
-                <th className="py-2 px-2">Coin</th>
+                <th scope="col" className="sticky left-0 bg-slate-950 py-2 px-2">Coin</th>
                 <th className="py-2 px-2 text-right">{tr('Vốn hóa', 'MCap', '流通市值', '시총')}</th>
                 <th className="py-2 px-2 text-right">{tr('Pump 5D / Từ đỉnh', '5D Pump / Off Peak', '5日涨幅 / 距顶', '5일 펌프 / 고점대비')}</th>
                 <th className="py-2 px-2 text-right">{tr('Nến 1H', '1H Bar', '1H 涨跌', '1H 캔들')}</th>
@@ -314,8 +323,8 @@ export const PumpMicrocapPanel: React.FC<{
                     onClick={() => onSelectSymbol(it.symbol)}
                     className="cursor-pointer hover:bg-slate-900/80 transition"
                   >
-                    <td className="py-2 px-2">
-                      <div className="font-bold text-slate-100">{it.symbol}</div>
+                    <td className="sticky left-0 bg-slate-950 py-2 px-2">
+                      <button type="button" className="font-bold text-slate-100 hover:underline">{it.symbol}</button>
                       <div className="text-[10px] text-slate-500">
                         ${fmtPrice(it.price)} · +{it.price_change_24h_pct.toFixed(1)}% 24h
                       </div>

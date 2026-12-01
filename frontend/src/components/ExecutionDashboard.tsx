@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, ArrowLeft, CheckCircle2, Circle, Clock3, Lock, RefreshCw, ShieldAlert, Wallet } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { useTranslation } from '../i18n/LanguageContext';
 import { explainTrading as explain, tradingMoney as money, tradingTime as date, type TradingSnapshot } from './tradingTypes';
 
 const panel = 'rounded-2xl border border-slate-800 bg-slate-950/80';
@@ -15,6 +16,7 @@ export function ExecutionDashboard({
   isAdmin?: boolean;
   onRequireAdmin?: (reason?: string) => void;
 }) {
+  const { t } = useTranslation();
   const [data, setData] = useState<TradingSnapshot | null>(null);
   const [period, setPeriod] = useState('7d');
   const [error, setError] = useState('');
@@ -94,10 +96,22 @@ export function ExecutionDashboard({
           <span className="rounded-lg bg-amber-400/10 p-2 text-amber-300 shrink-0"><Wallet size={18} /></span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-base sm:text-lg font-bold text-white">{data?.environment === 'simulation' ? 'Tài khoản Paper $10k & Thực thi' : 'Tài khoản & giao dịch'}</h1>
+              <h1 className="text-base sm:text-lg font-bold text-white">{t(data?.environment === 'simulation' ? 'execution_simulation' : 'execution_account')}</h1>
               <span data-testid="trading-environment" className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wider ${data?.environment === 'live' ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-amber-500/40 bg-amber-500/10 text-amber-300'}`}>{environment}{data?.read_only ? ' · CHỈ ĐỌC' : ''}</span>
             </div>
-            <p className="mt-0.5 text-xs text-slate-400">{data?.read_only ? 'Chỉ đọc Binance thật · Không đặt/hủy lệnh · Không đổi ký quỹ hoặc đòn bẩy' : `Vốn ${money(data?.config.capital ?? 10000)} · ${data?.config.margin_type ?? 'Cross'} x${data?.config.leverage ?? 5} · chỉ Short (${data?.config.signal_source === 'fibo_short' ? (data?.config.execution_policy_version === 'v4.0.27' ? 'Fibo v4.0.21 → Thực thi v4.0.27' : 'Fibo v4.0.21') : 'Scanner'}) · ${money(data?.config.margin ?? 200)} ký quỹ/vị thế`}</p>
+            {data?.read_only ? (
+              <p className="mt-0.5 text-xs text-slate-400">Chỉ đọc Binance thật · Không đặt/hủy lệnh · Không đổi ký quỹ hoặc đòn bẩy</p>
+            ) : (
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-400">
+                {data?.config.capital != null && <span>{t('execution_capital')} {money(data.config.capital)}</span>}
+                {data?.config.margin_type && <span>{data.config.margin_type}</span>}
+                {data?.config.leverage != null && <span>×{data.config.leverage}</span>}
+                {data?.config.signal_source && (
+                  <span>{t('execution_source_short')} · {data.config.signal_source === 'fibo_short' ? 'Fibo v4.0.21' : data.config.signal_source}</span>
+                )}
+                {data?.config.margin != null && <span>{t('execution_margin')} {money(data.config.margin)}</span>}
+              </div>
+            )}
           </div>
         </div>
         {!data?.read_only && data?.config.execution_policy_version === 'v4.0.27' && (
@@ -131,31 +145,8 @@ export function ExecutionDashboard({
     {!data?.account && <div className={`${panel} p-5`} data-testid="trading-empty"><h2 className="font-semibold text-white">Chưa có dữ liệu tài khoản</h2><p className="mt-2 text-sm text-slate-400">Số dư sẽ xuất hiện sau khi kết nối tài khoản được xác minh. Trang này không kích hoạt giao dịch hoặc tự đặt lệnh.</p><div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs">{data && [[data.read_only ? 'Chế độ theo dõi đã bật' : 'Dịch vụ đã bật', data.setup.worker_enabled], [data.read_only ? 'Chỉ đọc, không yêu cầu chiến lược' : 'Chiến lược đã nạp', data.read_only || data.setup.manifest_loaded], [data.environment === 'simulation' ? 'Mô phỏng không cần khóa API' : 'Khóa API đã cấu hình', data.setup.credentials_present]].map(([label, ok]) => <span key={String(label)} className={`flex items-center gap-1.5 ${ok ? 'text-emerald-400' : 'text-slate-500'}`}>{ok ? <CheckCircle2 size={14} /> : <Circle size={14} />}{label}</span>)}</div></div>}
     {data?.account && stale && !error && <p role="status" className="rounded-xl border border-amber-700/40 bg-amber-950/20 p-3 text-amber-200">Bản ghi tài khoản đã cũ hoặc chưa xác minh độ mới. Cập nhật gần nhất: {date(data.account.at)}. Đây không phải số dư thời gian thực.</p>}
     {data?.read_only && <div className="rounded-xl border border-sky-800/40 bg-sky-950/20 p-4 text-xs text-sky-200" data-testid="readonly-connection">{data.account_fresh && data.healthy ? "Đã kết nối tài khoản Binance thật · Giao dịch tự động TẮT." : explain(data.connection_error) !== "—" ? explain(data.connection_error) : "Đang chờ lần đọc tài khoản đầu tiên."}<p className="mt-2 text-slate-400">Chỉ theo dõi tài sản USDT. Giữ nguyên mọi lệnh/vị thế đang có trên sàn. Mốc đỉnh tính từ lúc bắt đầu theo dõi, không phải lịch sử toàn tài khoản.</p></div>}
-    <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">{metrics.map(m => <article key={m.label} className={`${panel} p-4 ${m.accent ? 'border-amber-700/40 bg-gradient-to-br from-amber-950/20 to-slate-950' : ''}`}><p className="text-xs text-slate-400">{m.label}</p><p className={`mt-2 break-words text-lg sm:text-2xl font-semibold tabular-nums ${m.signed != null ? m.signed < 0 ? 'text-rose-300' : 'text-emerald-300' : 'text-slate-100'}`}>{m.value}</p><p className="mt-2 text-[11px] text-slate-500">{m.hint}</p></article>)}</div>
-    <div className="grid xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)] gap-4">
-      <article className={`${panel} min-w-0 p-4`}>
-        <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold text-white">Đường tài sản</h2><p className="text-xs text-slate-500 mt-1">{data?.environment === 'live' ? 'Tài sản USDT từ Binance thật' : data?.environment === 'demo' ? 'Từ tài khoản Binance Demo' : 'Từ tài khoản mô phỏng'} · USDT</p></div><div className="flex gap-1">{[['24h', '24 giờ'], ['7d', '7 ngày'], ['30d', '30 ngày']].map(([key, label]) => <button key={key} aria-pressed={period === key} onClick={() => setPeriod(key)} className={`px-2.5 py-1.5 text-xs rounded-lg ${period === key ? 'bg-slate-700 text-white' : 'text-slate-400 hover:bg-slate-800'}`}>{label}</button>)}</div></div>
-        <div className="h-56 mt-4" data-testid="equity-chart">{data && data.equity_curve.length > 1 ? <ResponsiveContainer width="100%" height="100%"><LineChart data={data.equity_curve} margin={{ left: -10, right: 8, top: 5, bottom: 5 }}><CartesianGrid stroke="#1e293b" strokeDasharray="3 3" /><XAxis dataKey="at" tickFormatter={v => new Date(v).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} minTickGap={40} stroke="#64748b" fontSize={10} /><YAxis domain={['auto', 'auto']} stroke="#64748b" fontSize={10} /><Tooltip labelFormatter={v => date(String(v))} formatter={v => [money(Number(v)), 'Tổng tài sản']} contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 10, fontSize: 12 }} /><Line type="linear" dataKey="equity" stroke="#fbbf24" strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} /></LineChart></ResponsiveContainer> : <div className="h-full flex flex-col items-center justify-center gap-2 text-slate-500"><Activity size={30} className="text-slate-700" /><p>Chưa đủ điểm dữ liệu để vẽ biểu đồ</p></div>}</div>
-        <p className="text-[10px] text-slate-500">Điểm cuối mỗi khoảng quan sát; không tái dựng biến động giữa các lần ghi. Thời gian theo thiết bị.</p>
-        <div className="mt-4 grid grid-cols-3 gap-2 border-t border-slate-800 pt-4">{[['Lãi/lỗ lệnh đã đóng', money(data?.totals.closed_net_pnl)], ['Phí đã ghi nhận', money(data?.totals.recorded_fees)], ['Funding đã ghi nhận', money(data?.totals.recorded_funding)]].map(([label, value]) => <div key={label}><p className="text-[10px] text-slate-500">{label}</p><p className="mt-1 text-xs sm:text-sm text-slate-200 break-words">{value}</p></div>)}</div><p className="text-[10px] text-slate-500 mt-2">Tổng từ sổ của môi trường này, không chỉ khung biểu đồ. “—” nghĩa là chưa có bản ghi; chưa xác nhận toàn bộ lịch sử Binance.</p>
-      </article>
-      <article className={`${panel} p-4 space-y-4`}>
-        {data?.read_only ? <><h2 className="font-semibold text-white">Kết nối tài khoản thật</h2><p className="rounded-lg bg-sky-500/10 p-3 text-sky-200">CHỈ ĐỌC · Auto trading chưa bật</p><p className="text-xs text-slate-400">Đọc số dư, vị thế và lệnh chờ mỗi 15 giây. Không gửi lệnh vào/thoát, không hủy TP, không đổi chế độ tài khoản.</p><dl className="space-y-3 text-xs"><div><dt className="text-slate-500">Chế độ vị thế trên sàn</dt><dd className="mt-1 text-slate-200">{data.account_mode?.hedge == null ? "Chưa đọc được" : data.account_mode.hedge ? "Hedge" : "One-way"}</dd></div><div><dt className="text-slate-500">Chế độ tài sản trên sàn</dt><dd className="mt-1 text-slate-200">{data.account_mode?.multi_assets == null ? "Chưa đọc được" : data.account_mode.multi_assets ? "Multi-Assets · các thẻ chỉ hiển thị USDT" : "Single-Asset"}</dd></div><div><dt className="text-slate-500">Lần đọc thành công</dt><dd className="mt-1 text-slate-200">{date(data.account?.at)}</dd></div></dl><p className="text-xs text-slate-500">Dữ liệu tài khoản cá nhân không được tính thành bằng chứng hiệu quả của bot. Các điều kiện chạy thật chưa được mở khóa.</p></> : <>
-        <div className="flex justify-between items-center"><h2 className="font-semibold text-white">Tiến trình vận hành</h2><Clock3 size={16} className="text-slate-500" /></div>
-        <div className="flex gap-1 text-[10px]">{[['simulation', '1. Quan sát'], ['demo', '2. Demo'], ['live', '3. Tiền thật']].map(([key, label]) => <span key={key} className={`flex-1 rounded-lg p-2 text-center ${data?.environment === key ? 'bg-amber-500/15 text-amber-300 border border-amber-600/30' : 'bg-slate-900 text-slate-500'}`}>{label}</span>)}</div>
-        <p className="text-xs text-slate-400">Môi trường đang cấu hình; Demo và quan sát có thể chạy song song.</p>
-        {[
-          ['Thời gian có bản ghi', data?.progress.observed_days ?? 0, 28, 'ngày'],
-          ['Sự kiện độc lập', data?.progress.independent_events ?? 0, 100, 'tín hiệu'],
-          ['Cửa sổ thời gian', data?.progress.time_windows ?? 0, 3, 'cửa sổ'],
-        ].map(([label, current, required, unit]) => <div key={String(label)}><div className="flex justify-between text-xs mb-2 gap-2"><span className="text-slate-400">{label}</span><span className="text-slate-200">{Number(current).toFixed(unit === 'ngày' ? 1 : 0)}/{required} {unit}</span></div><div role="progressbar" aria-label={String(label)} aria-valuenow={Number(current)} aria-valuemin={0} aria-valuemax={Number(required)} className="h-1.5 overflow-hidden rounded-full bg-slate-800"><div className="h-full rounded-full bg-amber-400" style={{ width: `${Math.min(100, Number(current) / Number(required) * 100)}%` }} /></div></div>)}
-        <p className="text-[11px] text-slate-500">Theo phiên bản chiến lược hiện tại. Thời gian là khoảng giữa các bản ghi; chưa chứng nhận dữ liệu liên tục hoặc lợi nhuận.</p>
-        <div className="border-t border-slate-800 pt-3"><p className={`text-xs font-semibold ${data?.live_gate.eligible ? 'text-emerald-300' : 'text-amber-300'}`}>{data?.live_gate.eligible ? 'Báo cáo đã qua bộ kiểm tra' : 'Chưa đủ điều kiện tiền thật'}</p><ul className="mt-2 space-y-1 text-xs text-slate-400">{data?.live_gate.reasons.slice(0, 5).map(reason => <li key={reason}>• {explain(reason)}</li>)}</ul><p className="mt-2 text-[11px] text-slate-500">Cần nghiệm thu hiệu quả sau chi phí, mức giảm tài sản và cận dưới tin cậy 95% &gt; 0.</p></div>
-        </>}
-      </article>
-    </div>
-    {!data?.read_only && (
-      <div className={`${panel} p-4 flex flex-wrap justify-between items-center gap-4`}>
+    {data && !data.read_only && (
+      <div className={`${panel} px-4 py-3 flex flex-wrap justify-between items-center gap-2`}>
         <div>
           <p className="font-medium text-slate-100">
             Mở lệnh mới:{' '}
@@ -212,6 +203,29 @@ export function ExecutionDashboard({
         )}
       </div>
     )}
+    <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">{metrics.map(m => <article key={m.label} className={`${panel} p-4 ${m.accent ? 'border-amber-700/40 bg-gradient-to-br from-amber-950/20 to-slate-950' : ''}`}><p className="text-xs text-slate-400">{m.label}</p><p className={`mt-2 break-words text-lg sm:text-2xl font-semibold tabular-nums ${m.signed != null ? m.signed < 0 ? 'text-rose-300' : 'text-emerald-300' : 'text-slate-100'}`}>{m.value}</p><p className="mt-2 text-[11px] text-slate-500">{m.hint}</p></article>)}</div>
+    <div className="grid xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)] gap-4">
+      <article className={`${panel} min-w-0 p-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold text-white">Đường tài sản</h2><p className="text-xs text-slate-500 mt-1">{data?.environment === 'live' ? 'Tài sản USDT từ Binance thật' : data?.environment === 'demo' ? 'Từ tài khoản Binance Demo' : 'Từ tài khoản mô phỏng'} · USDT</p></div><div className="flex gap-1">{[['24h', '24 giờ'], ['7d', '7 ngày'], ['30d', '30 ngày']].map(([key, label]) => <button key={key} aria-pressed={period === key} onClick={() => setPeriod(key)} className={`px-2.5 py-1.5 text-xs rounded-lg ${period === key ? 'bg-slate-700 text-white' : 'text-slate-400 hover:bg-slate-800'}`}>{label}</button>)}</div></div>
+        <div className="h-56 mt-4" data-testid="equity-chart">{data && data.equity_curve.length > 1 ? <ResponsiveContainer width="100%" height="100%"><LineChart data={data.equity_curve} margin={{ left: -10, right: 8, top: 5, bottom: 5 }}><CartesianGrid stroke="#1e293b" strokeDasharray="3 3" /><XAxis dataKey="at" tickFormatter={v => new Date(v).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} minTickGap={40} stroke="#64748b" fontSize={10} /><YAxis domain={['auto', 'auto']} stroke="#64748b" fontSize={10} /><Tooltip labelFormatter={v => date(String(v))} formatter={v => [money(Number(v)), 'Tổng tài sản']} contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 10, fontSize: 12 }} /><Line type="linear" dataKey="equity" stroke="#fbbf24" strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} /></LineChart></ResponsiveContainer> : <div className="h-full flex flex-col items-center justify-center gap-2 text-slate-500"><Activity size={30} className="text-slate-700" /><p>Chưa đủ điểm dữ liệu để vẽ biểu đồ</p></div>}</div>
+        <p className="text-[10px] text-slate-500">Điểm cuối mỗi khoảng quan sát; không tái dựng biến động giữa các lần ghi. Thời gian theo thiết bị.</p>
+        <div className="mt-4 grid grid-cols-3 gap-2 border-t border-slate-800 pt-4">{[['Lãi/lỗ lệnh đã đóng', money(data?.totals.closed_net_pnl)], ['Phí đã ghi nhận', money(data?.totals.recorded_fees)], ['Funding đã ghi nhận', money(data?.totals.recorded_funding)]].map(([label, value]) => <div key={label}><p className="text-[10px] text-slate-500">{label}</p><p className="mt-1 text-xs sm:text-sm text-slate-200 break-words">{value}</p></div>)}</div><p className="text-[10px] text-slate-500 mt-2">Tổng từ sổ của môi trường này, không chỉ khung biểu đồ. “—” nghĩa là chưa có bản ghi; chưa xác nhận toàn bộ lịch sử Binance.</p>
+      </article>
+      <article className={`${panel} p-4 space-y-4`}>
+        {data?.read_only ? <><h2 className="font-semibold text-white">Kết nối tài khoản thật</h2><p className="rounded-lg bg-sky-500/10 p-3 text-sky-200">CHỈ ĐỌC · Auto trading chưa bật</p><p className="text-xs text-slate-400">Đọc số dư, vị thế và lệnh chờ mỗi 15 giây. Không gửi lệnh vào/thoát, không hủy TP, không đổi chế độ tài khoản.</p><dl className="space-y-3 text-xs"><div><dt className="text-slate-500">Chế độ vị thế trên sàn</dt><dd className="mt-1 text-slate-200">{data.account_mode?.hedge == null ? "Chưa đọc được" : data.account_mode.hedge ? "Hedge" : "One-way"}</dd></div><div><dt className="text-slate-500">Chế độ tài sản trên sàn</dt><dd className="mt-1 text-slate-200">{data.account_mode?.multi_assets == null ? "Chưa đọc được" : data.account_mode.multi_assets ? "Multi-Assets · các thẻ chỉ hiển thị USDT" : "Single-Asset"}</dd></div><div><dt className="text-slate-500">Lần đọc thành công</dt><dd className="mt-1 text-slate-200">{date(data.account?.at)}</dd></div></dl><p className="text-xs text-slate-500">Dữ liệu tài khoản cá nhân không được tính thành bằng chứng hiệu quả của bot. Các điều kiện chạy thật chưa được mở khóa.</p></> : <>
+        <div className="flex justify-between items-center"><h2 className="font-semibold text-white">Tiến trình vận hành</h2><Clock3 size={16} className="text-slate-500" /></div>
+        <div className="flex gap-1 text-[10px]">{[['simulation', '1. Quan sát'], ['demo', '2. Demo'], ['live', '3. Tiền thật']].map(([key, label]) => <span key={key} className={`flex-1 rounded-lg p-2 text-center ${data?.environment === key ? 'bg-amber-500/15 text-amber-300 border border-amber-600/30' : 'bg-slate-900 text-slate-500'}`}>{label}</span>)}</div>
+        <p className="text-xs text-slate-400">Môi trường đang cấu hình; Demo và quan sát có thể chạy song song.</p>
+        {[
+          ['Thời gian có bản ghi', data?.progress.observed_days ?? 0, 28, 'ngày'],
+          ['Sự kiện độc lập', data?.progress.independent_events ?? 0, 100, 'tín hiệu'],
+          ['Cửa sổ thời gian', data?.progress.time_windows ?? 0, 3, 'cửa sổ'],
+        ].map(([label, current, required, unit]) => <div key={String(label)}><div className="flex justify-between text-xs mb-2 gap-2"><span className="text-slate-400">{label}</span><span className="text-slate-200">{Number(current).toFixed(unit === 'ngày' ? 1 : 0)}/{required} {unit}</span></div><div role="progressbar" aria-label={String(label)} aria-valuenow={Number(current)} aria-valuemin={0} aria-valuemax={Number(required)} className="h-1.5 overflow-hidden rounded-full bg-slate-800"><div className="h-full rounded-full bg-amber-400" style={{ width: `${Math.min(100, Number(current) / Number(required) * 100)}%` }} /></div></div>)}
+        <p className="text-[11px] text-slate-500">Theo phiên bản chiến lược hiện tại. Thời gian là khoảng giữa các bản ghi; chưa chứng nhận dữ liệu liên tục hoặc lợi nhuận.</p>
+        <div className="border-t border-slate-800 pt-3"><p className={`text-xs font-semibold ${data?.live_gate.eligible ? 'text-emerald-300' : 'text-amber-300'}`}>{data?.live_gate.eligible ? 'Báo cáo đã qua bộ kiểm tra' : 'Chưa đủ điều kiện tiền thật'}</p><ul className="mt-2 space-y-1 text-xs text-slate-400">{data?.live_gate.reasons.slice(0, 5).map(reason => <li key={reason}>• {explain(reason)}</li>)}</ul><p className="mt-2 text-[11px] text-slate-500">Cần nghiệm thu hiệu quả sau chi phí, mức giảm tài sản và cận dưới tin cậy 95% &gt; 0.</p></div>
+        </>}
+      </article>
+    </div>
     <article className={`${panel} overflow-hidden`}>
       <div role="tablist" aria-label="Chi tiết giao dịch" className="flex overflow-x-auto border-b border-slate-800 px-2">{[['positions', `Vị thế (${data?.read_only ? data.unmanaged_positions.length : active.length})`], ['history', `Lịch sử (${data?.totals.closed_count ?? 0})`], ['signals', 'Tín hiệu'], ['activity', 'Nhật ký']].map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key as typeof tab)} className={`whitespace-nowrap px-4 py-3 text-xs font-medium border-b-2 ${tab === key ? 'border-amber-400 text-amber-300' : 'border-transparent text-slate-400'}`}>{label}</button>)}</div>
       <div role="tabpanel" className="p-4 space-y-3">

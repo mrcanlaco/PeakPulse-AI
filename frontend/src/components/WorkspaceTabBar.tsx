@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Target,
@@ -136,9 +136,21 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
   fiboShadowCount = 0,
   isTelemetryActive = true,
   isDevMode = false,
+  guiVersion,
   onOpenTabHelp,
 }) => {
   const { language, t } = useTranslation();
+  const currentTab = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const button = currentTab.current;
+    const strip = button?.parentElement;
+    if (!button || !strip) return;
+    const bounds = strip.getBoundingClientRect();
+    const item = button.getBoundingClientRect();
+    if (item.left < bounds.left) strip.scrollLeft += item.left - bounds.left;
+    else if (item.right > bounds.right) strip.scrollLeft += item.right - bounds.right;
+  }, [activeTab, language]);
+
   const [showLegacyTabs, setShowLegacyTabs] = useState(false);
 
   const signalTabs: TabItemConfig[] = useMemo(
@@ -210,8 +222,6 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
         labelKey: 'ws_tab_paper_oos',
         descKey: 'ws_tab_paper_oos_desc',
         icon: Cpu,
-        badge: '12+2',
-        pulse: true,
         category: 'SHADOW_LIVE',
       },
       {
@@ -359,7 +369,7 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
         testId: 'workspace-pillar-shadow_live',
         labelVi: 'Shadow Live',
         labelEn: 'Shadow Live',
-        labelZh: '影子实盘 (OOS)',
+        labelZh: '影子实盘',
         labelKo: '섀도우 라이브',
         subVi: '6 Nhánh N1–N6 · 12+2 TK OOS',
         subEn: '6 Branches N1–N6 · 12+2 OOS',
@@ -367,9 +377,6 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
         subKo: '6개 브랜치 N1–N6 · 12+2계좌',
         icon: FlaskConical,
         defaultTab: 'PAPER_OOS',
-        badge: '12+2',
-        badgeCls: 'bg-slate-800 text-slate-300 border border-slate-700/80',
-        pulseDot: true,
         activeCls:
           'bg-slate-800/95 text-amber-300 border-amber-500/45 shadow-sm',
       },
@@ -378,12 +385,12 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
         testId: 'workspace-pillar-live',
         labelVi: 'Thực thi',
         labelEn: 'Execution',
-        labelZh: '模拟执行',
-        labelKo: '실행 계좌',
-        subVi: 'Paper $10k (v4.0.27) & Vị thế',
-        subEn: 'Paper $10k (v4.0.27) & Positions',
-        subZh: 'Paper $10k (v4.0.27) 与持仓',
-        subKo: '페이퍼 $10k (v4.0.27) & 포지션',
+        labelZh: '执行',
+        labelKo: '실행',
+        subVi: 'Tài khoản và vị thế',
+        subEn: 'Account and positions',
+        subZh: '账户和持仓',
+        subKo: '계좌 및 포지션',
         icon: Wallet,
         defaultTab: 'LIVE_ACCOUNT',
         badge: trackingCount > 0 ? trackingCount : null,
@@ -435,7 +442,7 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
       {/* ─────────────────────────────────────────────────────────────
           ROW 1: 4 COMPACT TOP-LEVEL PILLARS (Quiet Terminal Segmented Bar)
       ───────────────────────────────────────────────────────────── */}
-      <div className="flex items-center justify-between gap-2 min-w-0">
+      <div className={`${guiVersion === 'v2' ? 'hidden sm:flex' : 'flex'} items-center justify-between gap-2 min-w-0`}>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 flex-1 min-w-0 bg-slate-950/80 p-1 rounded-xl border border-slate-800/80">
           {pillars.map((pillar) => {
             const Icon = pillar.icon;
@@ -462,6 +469,7 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
                 data-testid={pillar.testId}
                 type="button"
                 title={sub}
+                aria-pressed={isActive}
                 onClick={() => handleSelectPillar(pillar)}
                 className={`px-3 py-1.5 rounded-lg text-left transition-colors duration-150 border flex items-center justify-between gap-2 min-w-0 cursor-pointer ${
                   isActive
@@ -540,6 +548,8 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
             return (
               <button
                 key={tab.id}
+                ref={isSelected ? currentTab : undefined}
+                aria-current={isSelected ? 'page' : undefined}
                 data-testid={'workspace-tab-' + tab.id.toLowerCase()}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
@@ -579,6 +589,7 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
           {visibleSubTabs.some((tab) => tab.legacy) && (
             <button
               type="button"
+              aria-expanded={showLegacyTabs}
               onClick={() => setShowLegacyTabs((prev) => !prev)}
               className="px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-slate-500 hover:text-slate-300 bg-slate-950/50 border border-dashed border-slate-800 shrink-0 whitespace-nowrap transition cursor-pointer"
             >
@@ -607,7 +618,7 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
             type="button"
             onClick={() => onOpenTabHelp(activeTab)}
             className="md:hidden inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold text-violet-300 bg-slate-950 border border-slate-800 shrink-0"
-            aria-label="Hướng dẫn Tab"
+            aria-label={t('guide')}
           >
             <HelpCircle className="w-3.5 h-3.5 text-violet-400" />
           </button>

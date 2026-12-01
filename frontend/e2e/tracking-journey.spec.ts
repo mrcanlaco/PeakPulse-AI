@@ -49,7 +49,7 @@ for (const width of [390, 1440]) {
     if (width >= 640) {
       await quick.click();
     } else {
-      await page.getByTestId('mobile-bottom-nav').getByRole('button', { name: /^Live$/i }).click();
+      await page.getByTestId('mobile-bottom-nav').getByRole('button', { name: 'Thực thi' }).click();
       await page.getByTestId('workspace-tab-watchlist').click();
     }
     await page.getByLabel('Coin muốn theo dõi').fill('BTC');
@@ -77,7 +77,7 @@ for (const width of [390, 1440]) {
     if (width >= 640) {
       await quick.click();
     } else {
-      await page.getByTestId('mobile-bottom-nav').getByRole('button', { name: /^Live$/i }).click();
+      await page.getByTestId('mobile-bottom-nav').getByRole('button', { name: 'Thực thi' }).click();
       await page.getByTestId('workspace-tab-watchlist').click();
     }
     await page.getByRole('button', { name: 'Toàn bộ lịch sử', exact: true }).click();

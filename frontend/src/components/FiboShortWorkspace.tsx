@@ -14,6 +14,7 @@ import {
   Gauge,
   Database,
 } from 'lucide-react';
+import { SnapshotTime } from './SnapshotTime';
 import type { FiboHandoff, TradeSetup } from '../types';
 import { useTranslation, type Language } from '../i18n/LanguageContext';
 
@@ -486,6 +487,8 @@ export interface FiboSummaryCounts {
 }
 
 interface FiboShortWorkspaceProps {
+  isAdmin?: boolean;
+  onRequireAdmin?: (reason?: string) => void;
   onSelectCoin?: (symbol: string, fiboHandoff?: FiboHandoff) => void;
   forcedViewMode?: 'LIVE' | 'SHADOW_COMPARE' | 'BACKTEST' | 'PAPER_OOS';
   hideModeSwitcher?: boolean;
@@ -799,11 +802,13 @@ const evaluateSignalGateChecklist = (item: FiboShortSignalItem): SignalGateEvalu
 
 export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
   onSelectCoin,
+  isAdmin = false,
+  onRequireAdmin,
   forcedViewMode,
   hideModeSwitcher = false,
   onSummaryChange,
 }) => {
-  const { language } = useTranslation();
+  const { language, t } = useTranslation();
   const tr = (vi: string, en: string, zh?: string, ko?: string): string => {
     if (language === 'en') return en;
     if (language === 'zh') return zh ?? en;
@@ -906,6 +911,10 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
   }, [viewMode]);
 
   const triggerManualScan = async () => {
+    if (!isAdmin) {
+      onRequireAdmin?.(tr('Đăng nhập quản trị để quét Fibo.', 'Sign in as admin to scan Fibo.', '请以管理员身份登录后扫描 Fibo。', 'Fibo 스캔을 하려면 관리자로 로그인하세요.'));
+      return;
+    }
     if (scanning) return;
     setScanning(true);
     try {
@@ -1162,10 +1171,8 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                 <strong className="text-slate-200">{snapshot?.policy_counts?.sniper_rr1_horizon24 ?? 0}</strong>
                 <span className="text-slate-500">/{snapshot?.policy_counts?.m6_risk ?? 0}</span>
               </span>
-              <span className="hidden md:inline text-slate-500">
-                {tr('Backtest 24–25:', '24–25 Audit:', '24–25 回测:', '24–25 검증:')}{' '}
-                <strong className="text-emerald-400">+61.2%</strong> · DD 10.7%
-              </span>
+              <span>{tr('Đã quét', 'Scanned', '已扫描', '스캔 완료')} {snapshot?.scanned_symbols_count ?? '—'}</span>
+              <SnapshotTime value={snapshot?.updated_at} />
             </div>
           </div>
 
@@ -1244,7 +1251,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
               disabled={scanning}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 disabled:opacity-50 text-amber-300 flex items-center gap-1.5 transition cursor-pointer"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${scanning ? 'animate-spin' : ''}`} />
+              {isAdmin ? <RefreshCw className={`w-3.5 h-3.5 ${scanning ? 'animate-spin' : ''}`} /> : <Lock className="w-3.5 h-3.5" />}
               {scanning
                 ? tr('Đang quét...', 'Scanning...', '扫描中...', '스캔 중...')
                 : tr('Quét Fibo', 'Scan Fibo', '扫描 Fibo', 'Fibo 스캔')}
@@ -1673,7 +1680,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                 <div className="text-center py-12 text-slate-400 text-xs">Đang tải dữ liệu Radar Fibo...</div>
               ) : filteredItems.length === 0 ? (
                 <div className="text-center py-12 px-4 text-slate-400 text-xs">
-                  Chưa có tín hiệu trong bộ lọc hiện tại. Nhấn <b>"Quét Fibo Ngay"</b> để quét trực tiếp dữ liệu H4/D1 & H1 từ Binance Futures.
+                  {tr('Chưa có tín hiệu khớp bộ lọc. Bạn có thể đổi khung thời gian hoặc nhánh.', 'No signals match these filters. Try another timeframe or branch.', '没有符合筛选条件的信号。可切换周期或分支。', '필터와 일치하는 신호가 없습니다. 다른 시간대나 브랜치를 선택하세요.')}
                 </div>
               ) : (
                 filteredItems.map((item) => {
@@ -3060,7 +3067,11 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
           <div className="bg-slate-900 border border-emerald-500/40 rounded-xl p-4">
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
               <div>
-                <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-base font-bold text-slate-100">
+                  {paperOos?.health?.headline || 'Paper OOS v1'}
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">{paperOos?.health?.detail}</p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
                   <span
                     className={`px-2.5 py-0.5 text-[11px] font-mono font-bold rounded-full border ${
                       paperOos?.health?.severity === 'ok'
@@ -3071,41 +3082,40 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                     {paperOos?.health?.code || 'INITIALIZING'}
                   </span>
                   <span className="px-2.5 py-0.5 text-[11px] font-mono rounded-full bg-slate-950 text-slate-300 border border-slate-800">
-                    Orders Allowed: {String(paperOos?.health?.orders_allowed ?? false)} (Paper Observer Only)
+                    {t('paper_orders')} · {paperOos?.health?.orders_allowed == null ? '—' : t(paperOos.health.orders_allowed ? 'paper_yes' : 'paper_no')}
                   </span>
-                  <span className="px-2.5 py-0.5 text-[11px] font-mono rounded-full bg-indigo-950 text-indigo-300 border border-indigo-700/50">
-                    Protocol Verified: {paperOos?.study?.protocol_verified ? 'SHA256 OK' : 'PENDING'}
+                  <span className="px-2.5 py-0.5 text-[11px] font-mono rounded-full bg-slate-950 text-slate-300 border border-slate-800">
+                    {t('paper_protocol')} · {paperOos?.study?.protocol_verified == null ? '—' : paperOos.study.protocol_verified ? 'SHA256 OK' : 'PENDING'}
+                  </span>
+                  <span className="text-[11px] font-mono text-slate-300">
+                    {t('paper_signoff')} · {paperOos?.health?.live_signoff || '—'}
                   </span>
                 </div>
-                <h3 className="text-sm font-bold text-slate-100 mt-2">
-                  {paperOos?.health?.headline || ' Đang tải trạng thái Paper OOS v1...'}
-                </h3>
-                <p className="text-xs text-slate-400 mt-0.5">{paperOos?.health?.detail}</p>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono shrink-0">
                 <div className="bg-slate-950 border border-slate-800 rounded-lg p-2.5">
-                  <div className="text-[10px] text-slate-400">Tiến Độ Nghiên Cứu</div>
+                  <div className="text-[10px] text-slate-400">{tr('Tiến độ nghiên cứu', 'Study progress', '研究进度', '연구 진행')}</div>
                   <div className="text-sm font-black text-emerald-300 mt-0.5">
-                    {paperOos?.study?.completed_full_weeks ?? 0} / {paperOos?.study?.target_full_weeks ?? 104} tuần
+                    {paperOos?.study?.completed_full_weeks ?? '—'} / {paperOos?.study?.target_full_weeks ?? '—'} {tr('tuần', 'weeks', '周', '주')}
                   </div>
                 </div>
                 <div className="bg-slate-950 border border-slate-800 rounded-lg p-2.5">
-                  <div className="text-[10px] text-slate-400">Vũ Trụ PIT ({paperOos?.study?.membership_month || '—'})</div>
+                  <div className="text-[10px] text-slate-400">{tr('Vũ trụ PIT', 'PIT universe', 'PIT 币池', 'PIT 유니버스')} ({paperOos?.study?.membership_month || '—'})</div>
                   <div className="text-sm font-black text-cyan-300 mt-0.5">
-                    {paperOos?.study?.active_signal_universe_count ?? 50} / {paperOos?.study?.membership_count ?? 50} coin
+                    {paperOos?.study?.active_signal_universe_count ?? '—'} / {paperOos?.study?.membership_count ?? '—'}
                   </div>
                 </div>
                 <div className="bg-slate-950 border border-slate-800 rounded-lg p-2.5">
-                  <div className="text-[10px] text-slate-400">Vị Thế Đang Mở</div>
+                  <div className="text-[10px] text-slate-400">{tr('Vị thế mở', 'Open positions', '持仓', '오픈 포지션')}</div>
                   <div className="text-sm font-black text-amber-300 mt-0.5">
-                    {paperOos?.study?.open_positions_count ?? 0} lệnh
+                    {paperOos?.study?.open_positions_count ?? '—'}
                   </div>
                 </div>
                 <div className="bg-slate-950 border border-slate-800 rounded-lg p-2.5">
-                  <div className="text-[10px] text-slate-400">Lệnh Đã Đóng</div>
+                  <div className="text-[10px] text-slate-400">{tr('Lệnh đã đóng', 'Closed trades', '已平仓', '종료된 거래')}</div>
                   <div className="text-sm font-black text-slate-100 mt-0.5">
-                    {paperOos?.study?.closed_trades_count ?? 0} lệnh
+                    {paperOos?.study?.closed_trades_count ?? '—'}
                   </div>
                 </div>
               </div>

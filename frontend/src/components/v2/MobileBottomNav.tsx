@@ -43,14 +43,12 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     },
     {
       id: 'SHADOW_LIVE',
-      label: 'Shadow Live',
+      label: t('nav_shadow'),
       icon: FlaskConical,
-      badge: '12',
-      badgeColor: 'bg-cyan-500 text-slate-950 font-bold',
     },
     {
       id: 'LIVE',
-      label: 'Live',
+      label: t('nav_execution'),
       icon: Wallet,
       badge: trackingCount > 0 ? trackingCount : null,
       badgeColor: 'bg-emerald-500 text-slate-950 font-bold',
@@ -84,6 +82,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             <button
               key={item.id}
               type="button"
+              aria-pressed={isActive}
               onClick={() => onSelectTab(item.id)}
               className={`relative flex flex-col items-center justify-center py-1.5 px-1 rounded-lg transition-all ${
                 isActive
