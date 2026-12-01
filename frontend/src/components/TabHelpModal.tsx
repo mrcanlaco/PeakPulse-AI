@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import type { WorkspaceTab } from './WorkspaceTabBar';
+import { GlossaryBrowser } from './GlossaryModal';
 
 export interface TabHelpModalProps {
   isOpen: boolean;
@@ -36,7 +37,7 @@ export interface TabHelpModalProps {
   activeTab: WorkspaceTab;
 }
 
-type GuideSection = 'OVERVIEW' | 'TABS' | 'PLAYBOOK' | 'MODELS' | 'RISK';
+type GuideSection = 'OVERVIEW' | 'TABS' | 'PLAYBOOK' | 'MODELS' | 'RISK' | 'GLOSSARY';
 
 interface TabGuideItem {
   id: WorkspaceTab;
@@ -387,42 +388,42 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
           nameEn: 'Confirmed Reversal & Fibo Short (N3 ★ Live)',
           icon: GitPullRequest,
           category: 'TRADING',
-          badge: 'H4/D1 → H1 · Branch N3 ★ Live',
-          purpose: 'Wait for a confirmed bearish reversal wave on H4 or D1, measure Fibonacci retracement into the Golden Pocket (0.500–0.618), and enter Short on a closed H1 structure-break candle (Branch N3 · Sniper Risk 0.5% NAV).',
+          badge: 'H4/D1 → H1 · v4.0.21 + BTC/G2',
+          purpose: 'Wait for a confirmed bearish reversal wave on H4 or D1, measure Fibonacci retracement into the Golden Pocket (0.500–0.618), and enter Short on a closed H1 structure-break candle with live BTC regime & G2 Funding guard context.',
           mechanism: [
             'HTF Reversal Wave (H4/D1): Identifies a valid Swing High (1.0, prior move >= 5%) followed by a bearish reversal candle and downward impulse wave (>= 6%, Impulse KER >= 0.50) to Impulse Low (0.0).',
-            'Fibonacci Price Grid: Draws Golden Pocket (0.500–0.618), SL at Fibo 0.886 (+0.25 ATR) with Breakeven ratchet at TP1, and TP1 (0.0), TP2 (Ext 1.272), TP3 (Ext 1.618).',
-            'H1 Confirmation Trigger (Branch N3 ★ Live): Closed H1 red candle breaking the previous H1 candle low (Cond 2) with max pullback <= Fibo 0.786 and 0.5% NAV risk sizing.'
+            'Fibonacci Price Grid: Draws Golden Pocket (0.500–0.618), SL at Fibo 0.886 (+0.25 ATR) with Breakeven ratchet at TP1, and staged Maker Limit TP (50% TP1 / 30% TP2 / 20% TP3).',
+            'Live v4.0.27 Guards: Displays BTCUSDT macro regime (ewmac_16_64 ≤ 0 = 1.0x vs > 0 = 0.5x Defensive Elite), PIT tail 0.5x tier, and per-coin Funding Rate (FR < 0 blocked by G2 anti-squeeze guard).'
           ],
           metrics: [
-            { label: 'Branch N3 (Sniper ★ Live)', desc: 'Primary live & Telegram qualification branch (0.5% NAV risk, H1 low break).' },
-            { label: 'Golden Pocket (0.500–0.618)', desc: 'Optimal Fibonacci retracement entry zone for trend-following Short.' },
-            { label: 'In-Sample Backtest (≤ 2025)', desc: 'Historical verification strictly locked at <= 2025-12-31 so 2026+ remains untouched for Out-of-Sample (OOS).' }
+            { label: 'BTC Regime (4H/1D ewmac)', desc: 'BTC Weak (1.0x risk) vs BTC Defensive (0.5x risk, Elite Sniper only).' },
+            { label: 'FR (bps) & G2 Guard', desc: 'Latest perpetual funding rate; negative funding (< 0) is flagged and blocked by G2 to avoid short squeezes.' },
+            { label: 'PIT #rank (0.5x Tail)', desc: 'Monthly Point-in-Time liquidity rank; symbols with Rank > 35 or Wick p90 >= 2.4% receive 0.5x risk.' }
           ],
           playbook: [
-            'Focus on signals badged N3 (Sniper ★ Live), N4 (Elite), or N6 (RR>=1 · 24h) that pass all 4 v4.0.21 gates.',
-            'Click "N1–N6 Branch Guide" at the top of the workspace to view the 6-branch comparison table at any time.'
+            'Focus on signals badged N3 (Sniper ★ Live), N4 (Elite), or N6 (RR>=1 · 24h) that pass all 4 gates and have non-negative funding (FR ≥ 0).',
+            'Check the BTC header pill and PIT 0.5x marker before sizing manual entries.'
           ]
         }
         ,
         PAPER_OOS: {
           id: 'PAPER_OOS',
-          name: 'Paper OOS v1 (12 Acc · N1–N6)',
-          nameEn: 'Paper OOS v1 (12 Accounts · N1–N6)',
+          name: 'Paper OOS v1 (12 Acc + v4.0.27 Challenger)',
+          nameEn: 'Paper OOS v1 (12 Frozen Acc + v4.0.27 Challenger)',
           icon: Cpu,
           category: 'LAB',
-          badge: 'Shadow Live · N1–N6 × 2 Costs',
-          purpose: 'Prospective real-time Out-of-Sample observation running 12 isolated NAV-100 accounts: 6 strategy branches (N1..N6) × 2 cost scenarios (VIP6 2.5+10 bps & Stress 5+50 bps).',
+          badge: 'Shadow Live · 12 OOS + 2 Challenger',
+          purpose: 'Prospective real-time Out-of-Sample observation running 12 SHA-256 frozen accounts (N1..N6 × 2 cost tiers) side-by-side with 2 isolated Shadow Challenger v4.0.27 accounts.',
           mechanism: [
-            '3 Intuitive Branch Pairs (N1–N6): Group A (N1 Fixed 20%, N2 Risk 0.5% Basic M6) · Group B (N3 Sniper ★ Live, N4 Sniper Elite PST, 72h/120h) · Group C (N5 Sniper 24h, N6 Sniper RR>=1 24h).',
-            'Full Portfolio Accounting: Tracks fees, slippage on every partial fill, and real 8h Binance USD-M funding settlements per account (N1-VIP6 .. N6-Stress).'
+            '12 Frozen Benchmark Accounts (N1–N6): Immutable SHA-256 baseline tracking VIP6 (2.5+10 bps) and Stress (5+50 bps) with full fees, slippage, and 8h funding.',
+            'Shadow Challenger v4.0.27 (2 Isolated Accounts): Appended cleanly at the bottom of the table in its own SQLite ledger, testing 1D priority, Maker Limit TP 50/30/20 + BE, BTC 0.5x, PIT Top-35, and G2 Funding ≥ 0.'
           ],
           metrics: [
-            { label: 'Account Code (N1-VIP6 .. N6-Stress)', desc: 'Short identifier mapping each branch (N1–N6) and fee scenario (VIP6 vs Stress).' },
-            { label: 'NAV (Base 100 / $10k)', desc: 'Normalized portfolio equity for each branch under Standard VIP6 vs Stress Regular costs.' }
+            { label: 'Account Code (N1..N6 & v427)', desc: 'Click any row (including v427-VIP6 / v427-Stress) to filter its live open positions below.' },
+            { label: 'G2 Filter Counter', desc: 'Shows how many negative-funding Short entries were blocked in real time on the v4.0.27 Challenger.' }
           ],
           playbook: [
-            'Compare N3-VIP6 (Live branch) against N1-VIP6 (Baseline 20%), N4-VIP6 (Elite), and N6-VIP6 (24h RR>=1).'
+            'Compare v427-VIP6 / v427-Stress directly against N3-VIP6 (Live baseline) and N4-VIP6 (Elite) in identical live market conditions.'
           ]
         },
         SHADOW_COMPARE: {
@@ -447,22 +448,22 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
         },
         LIVE_ACCOUNT: {
           id: 'LIVE_ACCOUNT',
-          name: 'Real Binance Account',
-          nameEn: 'Real Binance Account',
+          name: 'Paper $10,000 & Live Execution (v4.0.27)',
+          nameEn: 'Paper $10,000 & Live Execution (v4.0.27)',
           icon: ShieldCheck,
           category: 'TRADING',
-          badge: 'Live · Binance USD-M',
-          purpose: 'Connects directly to your real Binance USD-M Futures account (Read-Only audit mode by default, with gated execution controls) to monitor live USDT equity, drawdown, open positions, and orders.',
+          badge: 'Execution v4.0.27 · Live Locked',
+          purpose: 'Forward $10,000 paper execution account running on real Binance USD-M Futures quotes with full v4.0.27 risk & execution rules while real-money trading stays locked (live_activated: false).',
           mechanism: [
-            'Read-Only Safety Default: Polls wallet balance, unrealized PnL, and unmanaged positions every 15s without placing or canceling orders.',
-            'Live Promotion Gate: Displays exact sample, window, and confidence-interval requirements before enabling automated live orders.'
+            'Adaptive v4.0.27 Policy: ATR risk-based sizing (0.5% NAV / $50 max loss), Maker Limit TP 50/30/20 + BE/TP1 ratchet, 1D priority, First-Attempt wave guard, BTC 0.5x defense, Top-35 tiered sizing, and G2 Funding ≥ 0.',
+            'L1/L2 Microstructure Telemetry & Live Gate: Measures live Bid–Ask spread, L2 VWAP impact, and quote latency on every entry, and tracks exact 28-day / 100-event / 95% CI promotion gate progress.'
           ],
           metrics: [
-            { label: 'USDT Equity & Available', desc: 'Real-time wallet balance plus unrealized PnL on Binance Futures.' },
-            { label: 'Drawdown from Peak', desc: 'Observed drawdown from peak equity since monitoring began.' }
+            { label: 'v4.0.27 Policy Badges', desc: 'Confirm active risk, TP, regime, and G2 funding guards directly below the header.' },
+            { label: 'L1/L2 Orderbook Telemetry', desc: 'Live median spread, L2 slippage impact (bps), and quote latency across recorded entries.' }
           ],
           playbook: [
-            'Keep Read-Only mode active while trading manually from Fibo Short signals, and monitor real account drawdown and open positions here.'
+            'Track forward equity, signal decisions, and L1/L2 slippage here until all Live Promotion Gate milestones pass.'
           ]
         }
       };
@@ -785,42 +786,42 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
         nameEn: 'Confirmed Reversal & Fibo Short (N3 ★ Live)',
         icon: GitPullRequest,
         category: 'TRADING',
-        badge: 'H4/D1 → H1 · Nhánh N3 ★ Live',
-        purpose: 'Chờ xác nhận đảo chiều cấu trúc trên khung lớn H4/D1, đo Fibonacci vùng hồi quy Golden Pocket (0.500–0.618) và vào lệnh Short theo nhánh chuẩn N3 (Sniper Chuẩn · Rủi ro 0.5% NAV) khi nến H1 đóng cửa phá đáy.',
+        badge: 'H4/D1 → H1 · v4.0.21 + BTC/G2',
+        purpose: 'Chờ xác nhận đảo chiều cấu trúc trên khung lớn H4/D1, đo Fibonacci vùng Golden Pocket (0.500–0.618) và vào lệnh Short khi nến H1 đóng cửa phá đáy — kèm hiển thị trực tiếp chế độ vĩ mô BTC và chốt chặn Funding G2.',
         mechanism: [
           'Sóng Đảo Chiều Khung Lớn (H4/D1): Xác định đỉnh Swing High (1.0, sóng bơm/hồi ≥ 5%), nến đỏ đảo chiều và sóng đẩy giảm (≥ 6%, Impulse KER ≥ 0.50) xuống đáy Impulse Low (0.0).',
-          'Thang Giá Fibonacci Mốc 6: Kẻ vùng vào lệnh Golden Pocket (0.500–0.618), cài Stop Loss tại Fibo 0.886 (+0.25 ATR) kèm dời SL Hòa Vốn khi chạm TP1, chốt lời 50%/30%/20% tại TP1/TP2/TP3.',
-          'Nến Xác Nhận H1 (Nhánh N3 ★ Live): Nến H1 đóng đỏ phá vỡ đáy nến H1 liền trước (ĐK 2) + đỉnh nhịp hồi ≤ Fibo 0.786, đi vốn theo rủi ro 0.5% NAV.'
+          'Thang Giá Fibonacci Mốc 6: Kẻ vùng vào lệnh Golden Pocket (0.500–0.618), cài Stop Loss tại Fibo 0.886 (+0.25 ATR) kèm dời SL Hòa Vốn khi chạm TP1, chốt lời Limit 50%/30%/20% tại TP1/TP2/TP3.',
+          'Bộ lọc Thực chiến v4.0.27: Hiển thị ngay chế độ BTC (ewmac_16_64 ≤ 0 = BTC Yếu 1.0x · > 0 = Phòng thủ 0.5x chỉ nhận Elite), nhãn đuôi PIT 0.5x và Funding Rate từng mã (FR âm bị G2 chặn Short).'
         ],
         metrics: [
-          { label: 'Nhánh N3 (Sniper Chuẩn ★ Live)', desc: 'Nhánh chủ lực đang dùng để bắn Telegram & vào lệnh Live (Rủi ro 0.5% NAV, H1 phá đáy).' },
-          { label: 'Golden Pocket (0.500–0.618)', desc: 'Vùng hồi quy Fibonacci tối ưu để canh vào lệnh Short thuận xu hướng mới.' },
-          { label: 'Backtest In-Sample (≤ 2025)', desc: 'Kiểm định lịch sử khóa cứng tới hết 31/12/2025 để giữ nguyên toàn bộ dữ liệu 2026+ làm Out-of-Sample (OOS).' }
+          { label: 'Chế độ BTC (4H/1D ewmac)', desc: 'BTC Yếu (1.0x) khi thuận chiều Short; BTC Phòng Thủ (0.5x) tự giảm nửa rủi ro và chỉ chọn Elite Sniper.' },
+          { label: 'FR (bps) & Chốt chặn G2', desc: 'Tỷ lệ Funding gần nhất; khi FR < 0 nhãn chuyển đỏ (FR · G2) báo hiệu chốt chặn chống short-squeeze.' },
+          { label: 'PIT #rank (0.5x nhóm đuôi)', desc: 'Xếp hạng thanh khoản PIT Top-50; mã Rank > 35 hoặc Wick p90 ≥ 2.4% tự giảm một nửa rủi ro (0.5x).' }
         ],
         playbook: [
-          'Ưu tiên các mã đạt nhãn N3 (Sniper Chuẩn ★ Live), N4 (Sniper Elite) hoặc N6 (Sniper R:R≥1 · 24h).',
-          'Bấm nút "Bảng Mã 6 Nhánh (N1–N6)" ngay trên thanh công cụ để tra cứu nhanh 3 nhóm nhánh bất cứ lúc nào.'
+          'Ưu tiên các mã đạt nhãn N3 (Sniper ★ Live), N4 (Elite) hoặc N6 (R:R≥1 · 24h) có Funding không âm (FR ≥ 0).',
+          'Kiểm tra nhanh nhãn BTC trên tiêu đề và hậu tố 0.5x trên thẻ coin trước khi đặt khối lượng.'
         ]
       }
       ,
       PAPER_OOS: {
         id: 'PAPER_OOS',
-        name: 'Paper OOS v1 (12 TK · N1–N6)',
-        nameEn: 'Paper OOS v1 (12 Accounts · N1–N6)',
+        name: 'Paper OOS v1 (12 TK + Challenger v4.0.27)',
+        nameEn: 'Paper OOS v1 (12 Frozen Acc + v4.0.27 Challenger)',
         icon: Cpu,
         category: 'LAB',
-        badge: 'Shadow Live · N1–N6 × 2 Kịch Bản Phí',
-        purpose: 'Hệ thống kiểm định Out-of-Sample thời gian thực chạy 24/7 trên 12 tài khoản độc lập: 6 nhánh chiến thuật (N1 → N6) × 2 kịch bản chi phí (VIP6 2.5+10 bps & Stress 5+50 bps).',
+        badge: 'Shadow Live · 12 OOS + 2 Challenger',
+        purpose: 'Hệ thống kiểm định Out-of-Sample thời gian thực chạy 24/7 trên 12 tài khoản gốc bị khóa SHA-256 (N1–N6 × 2 mức phí), đặt song song với 2 tài khoản Shadow Challenger v4.0.27 độc lập ngay cuối bảng.',
         mechanism: [
-          '3 Cặp Nhánh Dễ Nhớ (N1–N6): Nhóm A (N1 Vốn 20% gốc, N2 Rủi ro 0.5% M6 cơ bản) · Nhóm B (N3 Sniper Chuẩn ★ Live, N4 Sniper Elite PST, giữ 72h/120h) · Nhóm C (N5 Sniper 24h, N6 Sniper R:R≥1 · 24h).',
-          'Hạch toán Danh mục Thực chiến: Tính đầy đủ phí Taker, độ trượt giá từng lần khớp TP1/TP2/TP3 và phí Funding 8h thực tế cho từng mã tài khoản (N1-VIP6 .. N6-Stress).'
+          '12 Tài khoản Gốc (N1–N6): Khóa cứng quy tắc bằng mã băm SHA-256 làm mốc đối chiếu nguyên bản dưới 2 mức phí VIP6 (2.5+10 bps) và Stress (5+50 bps).',
+          'Shadow Challenger v4.0.27 (2 TK độc lập): Chạy trên tệp SQLite riêng, áp dụng ưu tiên 1D, Maker Limit TP 50/30/20 + BE, phòng thủ BTC 0.5x, phân tầng Top-35 và chặn Funding âm (G2).'
         ],
         metrics: [
-          { label: 'Mã Tài Khoản (N1-VIP6 .. N6-Stress)', desc: 'Mã định danh ngắn gọn giúp nhận diện tức thì nhánh N1–N6 và kịch bản phí VIP6 / Stress.' },
-          { label: 'NAV (Gốc 100.0 / $10,000)', desc: 'Tài sản chuẩn hóa của từng nhánh dưới mức phí Chuẩn VIP6 và Stress.' }
+          { label: 'Mã TK (N1..N6 & v427)', desc: 'Bấm trực tiếp vào bất kỳ dòng nào (kể cả v427-VIP6 / v427-Stress) để lọc sổ lệnh đang mở ở bảng bên dưới.' },
+          { label: 'Bộ đếm G2 chặn Funding âm', desc: 'Hiển thị số lượt kèo Short có Funding âm đã được Challenger v4.0.27 chặn theo thời gian thực.' }
         ],
         playbook: [
-          'Đối chiếu trực tiếp N3-VIP6 (nhánh đang chạy Live) với N1-VIP6 (vốn 20% cố định), N4-VIP6 (Elite) và N6-VIP6 (đánh nhanh 24h).'
+          'Đối chiếu trực tiếp v427-VIP6 / v427-Stress với N3-VIP6 và N4-VIP6 trong cùng điều kiện thị trường thực.'
         ]
       },
       SHADOW_COMPARE: {
@@ -845,22 +846,22 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
       },
       LIVE_ACCOUNT: {
         id: 'LIVE_ACCOUNT',
-        name: 'Tài khoản Thực Binance (Live)',
-        nameEn: 'Real Binance Account',
+        name: 'Paper $10,000 & Thực thi Live (v4.0.27)',
+        nameEn: 'Paper $10,000 & Live Execution (v4.0.27)',
         icon: ShieldCheck,
         category: 'TRADING',
-        badge: 'Live · Binance USD-M',
-        purpose: 'Kết nối trực tiếp với tài khoản Binance USD-M Futures thực tế (mặc định ở chế độ Chỉ Đọc an toàn, tách biệt với khóa giao dịch tự động) để giám sát số dư USDT, đường cong tài sản, vị thế đang mở và lệnh chờ.',
+        badge: 'Thực thi v4.0.27 · Khóa Tiền Thật',
+        purpose: 'Tài khoản mô phỏng $10,000 khớp theo giá thật Binance USD-M Futures với trọn bộ quy tắc v4.0.27 để nghiệm thu thực chiến; giao dịch tiền thật vẫn bị khóa an toàn (live_activated: false).',
         mechanism: [
-          'Chế độ Chỉ Đọc Mặc định (Read-Only): Đồng bộ số dư ví, PnL chưa chốt và vị thế trên sàn mỗi 15 giây mà không can thiệp đặt/hủy lệnh.',
-          'Cổng Nghiệm thu Tiền thật: Hiển thị rõ tiến độ số ngày quan sát, số sự kiện độc lập và điều kiện tin cậy 95% trước khi mở khóa Auto-Trading.'
+          'Bộ quy tắc v4.0.27: Đi vốn theo rủi ro ATR (0.5% NAV / tối đa $50 lỗ), chốt lời Limit 50/30/20 + kéo SL BE/TP1, ưu tiên 1D, chống vào muộn sóng, phòng thủ BTC 0.5x, phân tầng Top-35 và chặn Funding âm G2.',
+          'Đo sổ lệnh L1/L2 & Cổng Tiền Thật: Tự động ghi nhận Spread, trượt giá L2 và độ trễ quote mỗi lần vào lệnh; theo dõi tiến độ 28 ngày / 100 sự kiện / độ tin cậy 95% trước khi mở khóa tiền thật.'
         ],
         metrics: [
-          { label: 'Tổng tài sản & Số dư khả dụng', desc: ' Giá trị tài khoản USDT thực tế bao gồm lãi/lỗ chưa chốt trên Binance.' },
-          { label: 'Giảm từ đỉnh (Drawdown)', desc: 'Mức sụt giảm tài sản tính từ đỉnh gần nhất trong kỳ theo dõi.' }
+          { label: 'Dải 8 nhãn Thực thi v4.0.27', desc: 'Xác nhận nhanh các cơ chế quản trị vốn, TP và chốt chặn G2 đang bật ngay dưới tiêu đề.' },
+          { label: 'Đo lường sổ lệnh L1/L2', desc: 'Hiển thị Spread trung vị, trượt giá L2 (bps) và độ trễ quote thực tế sau khi có lệnh mới.' }
         ],
         playbook: [
-          'Sử dụng tab này hằng ngày để kiểm soát sức khỏe tài khoản thực và đối chiếu rủi ro tổng danh mục song song với sổ Vị thế Theo dõi.'
+          'Theo dõi đường cong tài sản, lý do lọc tín hiệu ở tab Tín hiệu và tiến trình nghiệm thu trước khi cân nhắc tiền thật.'
         ]
       }
     };
@@ -889,7 +890,7 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
               <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
                 <span>{language === 'en' ? 'ĐẢO VÀNG AI RADAR — System Knowledge & User Guide' : language === 'zh' ? 'ĐẢO VÀNG AI RADAR — 用户操作全指南与架构解析' : language === 'ko' ? 'ĐẢO VÀNG AI RADAR — 시스템 가이드 및 지식 센터' : 'ĐẢO VÀNG AI RADAR — CẨM NANG HỆ THỐNG & HƯỚNG DẪN NGƯỜI DÙNG'}</span>
                 <span className="rounded bg-amber-500/20 border border-amber-500/40 px-2 py-0.5 text-[10px] font-mono text-amber-300 font-bold">
-                  v2.0 Pro
+                  v4.0.27
                 </span>
               </h2>
               <p className="text-[11px] text-slate-400">
@@ -977,6 +978,19 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
           >
             <ShieldAlert className="w-3.5 h-3.5" />
             <span>{language === 'en' ? '5. Risk Rules & Notices' : language === 'zh' ? '5. 风险与铁律' : language === 'ko' ? '5. 리스크 수칙' : '5. Lưu Ý & Quản Trị Rủi Ro'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveSection('GLOSSARY')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shrink-0 transition ${
+              activeSection === 'GLOSSARY'
+                ? 'bg-amber-500 text-slate-950 font-bold shadow-md shadow-amber-500/20'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+            }`}
+          >
+            <Search className="w-3.5 h-3.5" />
+            <span>{language === 'en' ? '6. Glossary' : language === 'zh' ? '6. 术语词典' : language === 'ko' ? '6. 용어 사전' : '6. Từ Điển Thuật Ngữ'}</span>
           </button>
         </div>
 
@@ -1535,6 +1549,9 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
               </div>
             </div>
           )}
+
+          {/* SECTION 6: UNIFIED GLOSSARY */}
+          {activeSection === 'GLOSSARY' && <GlossaryBrowser compact />}
         </div>
 
         {/* Footer */}

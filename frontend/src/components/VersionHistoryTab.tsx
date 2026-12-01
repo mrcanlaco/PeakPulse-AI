@@ -30,6 +30,7 @@ import {
   AlertTriangle,
   X,
   ArrowDownCircle,
+  Lock,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -45,9 +46,27 @@ import { formatSystemDateTime } from '../utils/time';
 import { useTranslation } from '../i18n/LanguageContext';
 
 export const VersionHistoryTab: React.FC = () => {
-  const { t } = useTranslation();
+  const { language, t } = useTranslation();
+  const tr = (vi: string, en: string, zh: string, ko: string) =>
+    language === 'en' ? en : language === 'zh' ? zh : language === 'ko' ? ko : vi;
 
   const [data, setData] = useState<VersionHistoryData | null>(null);
+  const [maturity, setMaturity] = useState<{
+    readyOk: boolean;
+    fiboOk: boolean;
+    policyVersion: string;
+    g2Active: boolean;
+    observedDays: number;
+    requiredDays: number;
+    events: number;
+    requiredEvents: number;
+    oosWeeks: number;
+    oosTargetWeeks: number;
+    challengerCount: number;
+    l2Samples: number;
+    liveEligible: boolean;
+    liveReasons: string[];
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -184,6 +203,41 @@ export const VersionHistoryTab: React.FC = () => {
   useEffect(() => {
     fetchVersionHistory();
     fetchUpdateStatus();
+    let cancelled = false;
+    (async () => {
+      try {
+        const [readyRes, execRes, oosRes] = await Promise.all([
+          fetch('/api/ready').catch(() => null),
+          fetch('/api/execution/dashboard?period=24h').catch(() => null),
+          fetch('/api/fibo-short/paper-oos').catch(() => null),
+        ]);
+        const ready = readyRes?.ok ? await readyRes.json().catch(() => null) : null;
+        const exec = execRes?.ok ? await execRes.json().catch(() => null) : null;
+        const oos = oosRes?.ok ? await oosRes.json().catch(() => null) : null;
+        if (cancelled) return;
+        setMaturity({
+          readyOk: ready?.status === 'ok',
+          fiboOk: ready?.checks?.fibo_trend_short?.status === 'ok',
+          policyVersion: String(exec?.config?.execution_policy_version || 'v4.0.27'),
+          g2Active: Boolean(exec?.config?.require_nonnegative_funding),
+          observedDays: Number(exec?.progress?.observed_days ?? 0),
+          requiredDays: Number(exec?.progress?.required_days ?? 28),
+          events: Number(exec?.progress?.independent_events ?? 0),
+          requiredEvents: Number(exec?.progress?.required_events ?? 100),
+          oosWeeks: Number(oos?.study?.completed_full_weeks ?? 0),
+          oosTargetWeeks: Number(oos?.study?.target_full_weeks ?? 104),
+          challengerCount: Array.isArray(oos?.challenger_v427?.accounts) ? oos.challenger_v427.accounts.length : 0,
+          l2Samples: Number(exec?.microstructure_summary?.samples ?? 0),
+          liveEligible: Boolean(exec?.live_gate?.eligible),
+          liveReasons: Array.isArray(exec?.live_gate?.reasons) ? exec.live_gate.reasons : [],
+        });
+      } catch {
+        // fail-safe: roadmap still renders static milestones cleanly
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -794,11 +848,168 @@ export const VersionHistoryTab: React.FC = () => {
       {/* VIEW 2: MILESTONE ROADMAP */}
       {activeSubTab === 'ROADMAP' && (
         <div className="flex flex-col gap-4">
+          {/* Live 4-Stage System Maturity Tracker */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Rocket className="w-4 h-4 text-amber-400" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-100">
+                  {tr(
+                    'Mức Độ Hoàn Thiện Hệ Thống (4 Chặng · Số Liệu Thực Tế)',
+                    'System Maturity Progress (4 Stages · Live Metrics)',
+                    '系统成熟度进度（4阶段 · 实时指标）',
+                    '시스템 성숙도 진행 현황 (4단계 · 실시간 지표)'
+                  )}
+                </h3>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                {tr(
+                  'Đang ở Chặng 3/4 · Kiểm nghiệm thực chiến OOS',
+                  'Stage 3/4 · Live OOS Validation',
+                  '当前阶段 3/4 · 实时 OOS 验证',
+                  '현재 3/4단계 · 실시간 OOS 검증 중'
+                )}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              {/* Stage 1 */}
+              <div className="bg-slate-950/70 border border-emerald-500/30 rounded-xl p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-mono text-[10px] font-bold text-slate-400">01</span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                    <CheckCircle2 className="w-3 h-3" />
+                    {tr('Hoàn thành', 'Done', '已完成', '완료')}
+                  </span>
+                </div>
+                <div className="font-bold text-slate-100">
+                  {tr('Tín hiệu cốt lõi v4.0.21', 'Core Signals v4.0.21', '核心信号引擎 v4.0.21', '핵심 시그널 v4.0.21')}
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  {tr(
+                    'PIT Top-50, 4 cổng Fibo Short + Telegram 24/7 + BTC ewmac & Funding trực tiếp.',
+                    'PIT Top-50, 4-gate Fibo Short + 24/7 Telegram + live BTC ewmac & Funding.',
+                    'PIT Top-50、四门禁 Fibo Short + 24/7 Telegram + 实时 BTC 与资金费率。',
+                    'PIT Top-50, 4게이트 Fibo Short + 24/7 텔레그램 + 실시간 BTC 및 펀딩.'
+                  )}
+                </p>
+                <div className="text-[10px] font-mono text-emerald-300">
+                  {maturity?.fiboOk
+                    ? tr('Scanner & API: Đang hoạt động', 'Scanner & API: Healthy', '扫描器与 API：正常', '스캐너 & API: 정상 가동')
+                    : tr('Đã khóa chuẩn v4.0.21', 'v4.0.21 Standard Locked', 'v4.0.21 标准已锁定', 'v4.0.21 표준 고정')}
+                </div>
+              </div>
+
+              {/* Stage 2 */}
+              <div className="bg-slate-950/70 border border-emerald-500/30 rounded-xl p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-mono text-[10px] font-bold text-slate-400">02</span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                    <CheckCircle2 className="w-3 h-3" />
+                    {tr('Hoàn thành', 'Done', '已完成', '완료')}
+                  </span>
+                </div>
+                <div className="font-bold text-slate-100">
+                  {tr('Thực thi thích ứng v4.0.27', 'Adaptive Execution v4.0.27', '自适应执行引擎 v4.0.27', '적응형 실행 v4.0.27')}
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  {tr(
+                    'ATR Sizing 0.5%, Limit TP 50/30/20 + BE, BTC 0.5x, Top-35, chặn Funding âm G2 & đo L1/L2.',
+                    'ATR 0.5% sizing, Limit TP 50/30/20 + BE, BTC 0.5x, Top-35, G2 guard & L1/L2 telemetry.',
+                    'ATR 0.5% 定仓、限价 50/30/20 + 保本、BTC 0.5x、Top-35、G2 拦截与 L1/L2 遥测。',
+                    'ATR 0.5%, 지정가 TP 50/30/20 + BE, BTC 0.5x, Top-35, G2 가드 & L1/L2 측정.'
+                  )}
+                </p>
+                <div className="text-[10px] font-mono text-emerald-300">
+                  {maturity
+                    ? `${maturity.policyVersion} · G2 ${maturity.g2Active ? 'ON' : 'OFF'}`
+                    : 'v4.0.27 · G2 ON'}
+                </div>
+              </div>
+
+              {/* Stage 3 */}
+              <div className="bg-slate-950/70 border border-amber-500/40 rounded-xl p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-mono text-[10px] font-bold text-amber-300">03</span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                    <Clock className="w-3 h-3" />
+                    {tr('Đang chạy', 'In Progress', '进行中', '진행 중')}
+                  </span>
+                </div>
+                <div className="font-bold text-slate-100">
+                  {tr('Kiểm nghiệm OOS & Challenger', 'OOS & Challenger Validation', 'OOS 与挑战者实盘验证', 'OOS & 챌린저 검증')}
+                </div>
+                <div className="space-y-1 text-[11px] font-mono text-slate-300 pt-0.5">
+                  <div>
+                    {tr('Paper $10k:', 'Paper $10k:', '模拟盘 $10k:', '모의 $10k:')}{' '}
+                    <span className="text-amber-300 font-bold">
+                      {maturity ? `${maturity.observedDays.toFixed(1)}/${maturity.requiredDays}d · ${maturity.events}/${maturity.requiredEvents}` : '—'}
+                    </span>
+                  </div>
+                  <div>
+                    {tr('Paper OOS v1:', 'Paper OOS v1:', 'Paper OOS v1:', 'Paper OOS v1:')}{' '}
+                    <span className="text-cyan-300 font-bold">
+                      {maturity ? `${maturity.oosWeeks}/${maturity.oosTargetWeeks}w · +${maturity.challengerCount} v427` : '—'}
+                    </span>
+                  </div>
+                  <div>
+                    {tr('Mẫu sổ lệnh L1/L2:', 'L1/L2 samples:', 'L1/L2 样本:', 'L1/L2 샘플:')}{' '}
+                    <span className="text-slate-200 font-bold">{maturity ? maturity.l2Samples : '—'}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Stage 4 */}
+              <div className="bg-slate-950/70 border border-slate-700/80 rounded-xl p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-mono text-[10px] font-bold text-slate-500">04</span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
+                    <Lock className="w-3 h-3" />
+                    {maturity?.liveEligible
+                      ? tr('Đủ điều kiện', 'Eligible', '已达标', '조건 충족')
+                      : tr('Đang khóa', 'Locked', '安全锁定', '잠금 상태')}
+                  </span>
+                </div>
+                <div className="font-bold text-slate-100">
+                  {tr('Tiền thật & Radar V3.1 v2', 'Live Capital & V3.1 v2', '实盘解锁与 V3.1 v2', '실전 전환 & V3.1 v2')}
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  {tr(
+                    'Chỉ mở khóa đặt lệnh tiền thật sau khi qua đủ cổng nghiệm thu 95% CI và tái huấn luyện V3.1 v2 (-20%/24h).',
+                    'Real-money trading unlocks only after passing 95% CI live gate & retraining V3.1 v2 (-20%/24h).',
+                    '仅在通过 95% 置信实盘门禁并完成 V3.1 v2 (-20%/24h) 重训后才允许解锁实盘。',
+                    '95% 신뢰도 실전 게이트 통과 및 V3.1 v2 (-20%/24h) 재학습 후에만 실거래를 해제합니다.'
+                  )}
+                </p>
+                <div className="text-[10px] font-mono text-slate-400">
+                  {maturity && maturity.liveReasons.length > 0
+                    ? tr(
+                        `Còn ${maturity.liveReasons.length} điều kiện Live Gate chưa đạt`,
+                        `${maturity.liveReasons.length} Live Gate checks pending`,
+                        `尚有 ${maturity.liveReasons.length} 项实盘门禁待满足`,
+                        `실전 게이트 ${maturity.liveReasons.length}개 조건 미충족`
+                      )
+                    : 'live_activated: false'}
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {milestones.map((m, index) => (
+            {milestones.map((m, index) => {
+              const statusUpper = String(m.status || 'COMPLETED').toUpperCase();
+              const isInProgress = statusUpper === 'IN_PROGRESS';
+              const isPlanned = statusUpper === 'PLANNED';
+              return (
               <div
                 key={m.id}
-                className="bg-slate-900 border border-slate-800 hover:border-amber-500/40 p-4 rounded-2xl shadow-xl transition flex flex-col justify-between relative overflow-hidden group"
+                className={`bg-slate-900 border p-4 rounded-2xl shadow-xl transition flex flex-col justify-between relative overflow-hidden group ${
+                  isInProgress
+                    ? 'border-amber-500/40 hover:border-amber-400/60'
+                    : isPlanned
+                    ? 'border-slate-700/80 hover:border-slate-600'
+                    : 'border-slate-800 hover:border-amber-500/40'
+                }`}
               >
                 {/* Milestone Step Indicator */}
                 <div className="flex items-center justify-between gap-2 mb-3">
@@ -811,10 +1022,22 @@ export const VersionHistoryTab: React.FC = () => {
                     </span>
                   </div>
 
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
-                    <CheckCircle2 className="w-3 h-3" />
-                    {t('updates_milestone_completed')}
-                  </span>
+                  {isInProgress ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                      <Clock className="w-3 h-3" />
+                      {tr('Đang kiểm nghiệm', 'In Progress', '验证中', '검증 중')}
+                    </span>
+                  ) : isPlanned ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-300 bg-slate-800 border border-slate-700 px-2 py-0.5 rounded-full">
+                      <Lock className="w-3 h-3" />
+                      {tr('Kế hoạch tiếp theo', 'Planned', '下一阶段', '다음 계획')}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
+                      <CheckCircle2 className="w-3 h-3" />
+                      {t('updates_milestone_completed')}
+                    </span>
+                  )}
                 </div>
 
                 <div>
@@ -845,7 +1068,8 @@ export const VersionHistoryTab: React.FC = () => {
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

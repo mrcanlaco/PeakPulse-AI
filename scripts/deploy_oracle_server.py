@@ -26,6 +26,9 @@ SYNC_PATHS = (
     "docs/PRODUCTION_MODEL.md",
     "docs/ARCHITECTURE.md",
     "docs/DEV_LIVE_SETUP.md",
+    "docs/INDEX.md",
+    "artifacts/fibo_trend_short/vps_improvements_20261201/REPORT.md",
+    "artifacts/fibo_trend_short/year2023_diagnostic_20261201/REPORT.md",
     "scripts/fibo_research/run_paper_oos_daemon.py",
     "scripts/shadow_hourly_watchdog.py",
     "src/dao_vang/config/settings.py",
@@ -42,6 +45,7 @@ SYNC_PATHS = (
     "src/dao_vang/web/api_server.py",
     "src/dao_vang/web/execution_api.py",
     "src/dao_vang/web/execution_dashboard.py",
+    "src/dao_vang/web/version_history.py",
     "frontend/dist",
 )
 
@@ -54,7 +58,7 @@ BK="/var/backups/dao-vang/prod-2tier-$TS"
 sudo mkdir -p "$BK"
 sudo cp -a "$RT/configs/msi-production.yaml" "$RT/configs/live.yaml" "$RT/CHANGELOG.md" "$BK/" 2>/dev/null || true
 sudo cp -a "$RT/frontend/dist" "$BK/frontend_dist" 2>/dev/null || true
-for rel in src/dao_vang/config/settings.py src/dao_vang/execution/contracts.py src/dao_vang/execution/engine.py src/dao_vang/execution/paper.py src/dao_vang/execution/sources.py src/dao_vang/fibo_short/adaptive_policy_v427.py src/dao_vang/fibo_short/challenger_v427_shadow.py src/dao_vang/fibo_short/scanner_lane.py src/dao_vang/scanner/daemon.py src/dao_vang/scanner/healthcheck.py src/dao_vang/scoring/engine_comparison.py src/dao_vang/web/api_server.py src/dao_vang/web/execution_api.py src/dao_vang/web/execution_dashboard.py; do
+for rel in src/dao_vang/config/settings.py src/dao_vang/execution/contracts.py src/dao_vang/execution/engine.py src/dao_vang/execution/paper.py src/dao_vang/execution/sources.py src/dao_vang/fibo_short/adaptive_policy_v427.py src/dao_vang/fibo_short/challenger_v427_shadow.py src/dao_vang/fibo_short/scanner_lane.py src/dao_vang/scanner/daemon.py src/dao_vang/scanner/healthcheck.py src/dao_vang/scoring/engine_comparison.py src/dao_vang/web/api_server.py src/dao_vang/web/execution_api.py src/dao_vang/web/execution_dashboard.py src/dao_vang/web/version_history.py; do
   if sudo test -f "$RT/$rel"; then
     sudo mkdir -p "$BK/$(dirname "$rel")"
     sudo cp -a "$RT/$rel" "$BK/$rel"

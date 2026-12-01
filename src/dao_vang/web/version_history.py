@@ -25,11 +25,63 @@ _CACHE_TIMESTAMP: float = 0.0
 _CACHE_TTL_SECONDS = 300.0  # 5 minutes
 
 REPO_OWNER = "mrcanlaco"
-REPO_NAME = "Dao-Vang-Peak-Pulse"
+REPO_NAME = "PeakPulse-AI"
 GITHUB_REPO_URL = f"https://github.com/{REPO_OWNER}/{REPO_NAME}"
 
 # Known architectural milestones for Đảo Vàng PeakPulse
 MILESTONES = [
+    {
+        "id": "v4-live-gate",
+        "tag": "Live Gate",
+        "title": "Nghiệm Thu Tiền Thật (Live Signoff) & Radar V3.1 v2 (-20%/24h)",
+        "date": "Kế hoạch tiếp theo",
+        "status": "PLANNED",
+        "description": "Khóa an toàn tiền thật (live_activated: false) chỉ được mở sau khi hoàn tất chu kỳ kiểm nghiệm thực chiến và tái huấn luyện bộ Radar Sớm V3.1 theo hợp đồng v2.",
+        "highlights": [
+            "Đạt đủ ngưỡng Live Gate: ≥ 28 ngày quan sát, ≥ 100 sự kiện độc lập, cận dưới tin cậy 95% > 0",
+            "Đánh giá dữ liệu đo sổ lệnh L1/L2 thực tế để quyết định giữ Market hay bật Limit Pullback",
+            "Tái huấn luyện & hiệu chuẩn calibrator cho Tầng 1 V3.1 mục tiêu giảm ≥ 20%/24h (MAE ≤ 4%)",
+        ],
+    },
+    {
+        "id": "v4-0-27-oos-validation",
+        "tag": "Paper OOS",
+        "title": "Kiểm Nghiệm Thực Chiến Song Song: Paper OOS v1 (12 TK) + Challenger v4.0.27",
+        "date": "Đang vận hành 24/7",
+        "status": "IN_PROGRESS",
+        "description": "Đối chiếu thời gian thực giữa 12 tài khoản gốc bị khóa SHA-256 (N1–N6) với 2 tài khoản Shadow Challenger v4.0.27 và tài khoản Paper $10,000.",
+        "highlights": [
+            "12 tài khoản Paper OOS v1 (N1–N6 × VIP6/Stress) giữ nguyên vẹn mã băm SHA-256",
+            "2 tài khoản Shadow Challenger v4.0.27 chạy sổ SQLite riêng để so đối chứng trực tiếp",
+            "Thu thập liên tục dữ liệu trượt giá sổ lệnh L1/L2 và độ trễ quote trên Binance Futures",
+        ],
+    },
+    {
+        "id": "v4-0-27-adaptive-exec",
+        "tag": "v4.0.27",
+        "title": "Thực Thi Thích Ứng v4.0.27, Chốt Chặn G2 & Trung Tâm Tài Liệu",
+        "date": "2026-12-01",
+        "status": "COMPLETED",
+        "description": "Nâng cấp toàn diện Tầng 3 thực thi trên bằng chứng 6 năm PIT (2020–2025, không chạm 2026): định cỡ ATR 0.5% NAV, Limit TP 50/30/20 + BE, BTC 0.5x, Top-35 và chặn Funding âm G2.",
+        "highlights": [
+            "G2 Funding ≥ 0: nâng 6 năm VIP6 lên +21.46% / MaxDD 5.65% và đưa Stress 50 bps dương ròng (+2.74%)",
+            "Nối trực tiếp BTC ewmac_16_64 (4H/1D) & Funding Rate lên từng thẻ tín hiệu Fibo Short",
+            "Ghi đo sổ lệnh L1/L2, hỗ trợ Limit Pullback TTL và chuẩn hóa Từ điển Thuật ngữ 4 ngôn ngữ",
+        ],
+    },
+    {
+        "id": "v4-0-21-fibo-prod",
+        "tag": "v4.0.21",
+        "title": "Động Cơ Chính Fibo Short v4.0.21, Rổ PIT Top-50 & Hạ Tầng Oracle Cloud",
+        "date": "2026-10-26",
+        "status": "COMPLETED",
+        "description": "Đưa Fibo Short 4-Factor Orthogonal Alpha lên làm động cơ tín hiệu & Telegram chính thức, tách Radar V3.1 sang UI-only và chuyển toàn bộ dịch vụ lên Oracle Cloud.",
+        "highlights": [
+            "4 cổng lọc độc lập (F1A–F4), SL Fibo 0.886, đi vốn 0.5% NAV và rổ Rolling PIT Top-50",
+            "Khởi chạy daemon Paper OOS v1 (12 tài khoản khóa SHA-256) và chế độ Guest Read-Only",
+            "Triển khai ổn định 24/7 trên Oracle Cloud OCI qua Cloudflare Tunnel (pulse.freqpilot.dev)",
+        ],
+    },
     {
         "id": "v2.0-pro-gui",
         "tag": "v2.0.0-pro",

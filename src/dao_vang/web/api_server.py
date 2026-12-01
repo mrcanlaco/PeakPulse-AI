@@ -5637,6 +5637,54 @@ class APIHandler(BaseHTTPRequestHandler):
                 },
             }
 
+            extra_artifact_reports: list[tuple[str, Path, dict[str, Any]]] = [
+                (
+                    "pit_2020_2025_year2023_g2_guard",
+                    REPO_ROOT / "artifacts" / "fibo_trend_short" / "year2023_diagnostic_20261201" / "REPORT.md",
+                    {
+                        "id": "pit_2020_2025_year2023_g2_guard",
+                        "code": "RES-2026-1201-02",
+                        "title": "Chẩn Đoán Năm 2023 & Chốt Chặn Chống Short-Squeeze G2 (Funding ≥ 0)",
+                        "title_en": "Year 2023 Diagnostic & G2 Non-Negative Funding Guard (PIT 2020–2025)",
+                        "date": "2026-12-01",
+                        "category": "QUANT_REPORT",
+                        "tags": ["FIBO_V4027", "PIT_TOP50", "FUNDING_G2", "STRESS_50BPS"],
+                        "key_metric": "VIP6 +21.46% / MaxDD 5.65% / R +0.583 · Stress 50bps +2.74%",
+                        "sample_size": "804 lệnh PIT 6 năm (2020–2025, không chạm 2026)",
+                        "badge": "Áp dụng v4.0.27",
+                        "badge_color": "emerald",
+                        "abstract": "Phân tích nguyên nhân năm 2023 âm duy nhất và kiểm định 4 chốt chặn đăng ký trước (G1–G4) trên cả Train (2020–2023) và Validation (2024–2025). G2_funding_ge_0bps thắng tuyệt đối và lần đầu đưa stress 50 bps lên dương ròng 6 năm.",
+                    },
+                ),
+                (
+                    "pit_2020_2025_p1_p2_execution_study",
+                    REPO_ROOT / "artifacts" / "fibo_trend_short" / "vps_improvements_20261201" / "REPORT.md",
+                    {
+                        "id": "pit_2020_2025_p1_p2_execution_study",
+                        "code": "RES-2026-1201-01",
+                        "title": "Kiểm Định Nâng Cấp Thực Thi v4.0.27 (P1/P2 trên 6 Năm Dữ Liệu PIT)",
+                        "title_en": "Execution v4.0.27 P1/P2 PIT Validation Study (2020–2025)",
+                        "date": "2026-12-01",
+                        "category": "STRATEGY",
+                        "tags": ["FIBO_V4027", "PIT_TOP50", "MAKER_TP", "BTC_REGIME"],
+                        "key_metric": "CLEAN_C_DEF_TIERED: VIP6 +18.81% / MaxDD 8.07% · Val 24–25 +12.02%",
+                        "sample_size": "900 lệnh PIT 6 năm (2020–2025, không chạm 2026)",
+                        "badge": "Áp dụng v4.0.27",
+                        "badge_color": "cyan",
+                        "abstract": "Kiểm định tách biệt Train/Validation cho các cải tiến ưu tiên khung 1D, Maker Limit TP 50/30/20 + BE, chống vào muộn sóng, phòng thủ BTC 0.5x và phân tầng đuôi PIT Top-35.",
+                    },
+                ),
+            ]
+
+            for _, art_path, art_meta in extra_artifact_reports:
+                if art_path.is_file():
+                    content = art_path.read_text(encoding="utf-8")
+                    meta_copy = dict(art_meta)
+                    meta_copy["content"] = content
+                    meta_copy["file_size_bytes"] = len(content.encode("utf-8"))
+                    meta_copy["evidence_scope"] = "pit_validation_2020_2025"
+                    reports.append(meta_copy)
+
             if research_dir.exists():
                 for md_file in sorted(research_dir.glob("*.md")):
                     file_id = md_file.stem
@@ -5679,8 +5727,12 @@ class APIHandler(BaseHTTPRequestHandler):
         """Returns single research paper content by id."""
         try:
             clean_id = Path(report_id).name
+            extra_map = {
+                "pit_2020_2025_year2023_g2_guard": REPO_ROOT / "artifacts" / "fibo_trend_short" / "year2023_diagnostic_20261201" / "REPORT.md",
+                "pit_2020_2025_p1_p2_execution_study": REPO_ROOT / "artifacts" / "fibo_trend_short" / "vps_improvements_20261201" / "REPORT.md",
+            }
             research_dir = REPO_ROOT / "docs" / "research"
-            target_file = research_dir / f"{clean_id}.md"
+            target_file = extra_map.get(clean_id) or (research_dir / f"{clean_id}.md")
             if not target_file.exists():
                 # Try finding by prefix
                 matches = list(research_dir.glob(f"*{clean_id}*.md"))
