@@ -505,6 +505,28 @@ def run_cycle(
     )
 
     pit_stats = store.record_items(items, now_utc)
+    live_prices: dict[str, float] = {}
+    for t in tickers:
+        sym_t = str(t.get("symbol") or "").upper()
+        px_t = float(t.get("lastPrice") or 0.0)
+        if sym_t and px_t > 0:
+            live_prices[sym_t] = px_t
+
+    shadow_paper: dict[str, Any] | None = None
+    try:
+        from dao_vang.pump_microcap.shadow_ledger import update_pump_microcap_shadow
+
+        shadow_paper = update_pump_microcap_shadow(
+            storage_dir=storage_dir,
+            items=items,
+            live_prices=live_prices,
+            now=now_utc,
+            base_url=base_url,
+            fetch_funding=(tickers_override is None),
+        )
+    except Exception as exc:
+        logger.warning("pump_microcap_shadow_update_failed", error=str(exc))
+
     in_band_count = sum(1 for x in items if x["market_cap_band"] == "IN_RANGE_10M_500M")
     weakness_count = sum(1 for x in items if x["stage"] == "WEAKNESS_OBSERVED")
 
@@ -512,7 +534,7 @@ def run_cycle(
         "status": "ok",
         "track": "pump_microcap",
         "track_label": "Pump-Dump Micro-Cap ($10M-$500M · Independent Track B)",
-        "mode": "research_pit_observer",
+        "mode": "research_pit_and_shadow_paper",
         "orders_allowed": False,
         "telegram_enabled": False,
         "updated_at": now_utc.isoformat(),
@@ -525,6 +547,7 @@ def run_cycle(
             "unknown_mcap": sum(1 for x in items if x["market_cap_band"] == "UNKNOWN_MCAP"),
         },
         "pit_ledger": pit_stats,
+        "shadow_paper": shadow_paper,
         "items": items,
     }
     _atomic_json_write(snapshot_path, payload)

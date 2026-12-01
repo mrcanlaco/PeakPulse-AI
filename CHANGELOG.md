@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Pha 2 Nhánh B (`Pump-Dump $10M–$500M`): Kiểm Định 3 Tháng Lịch Sử VPS & Sổ Shadow Paper Độc Lập
+- **Kiểm định hồi cứu 3 tháng dữ liệu thực VPS (`artifacts/pump_microcap/historical_audit_20261202/REPORT.md`):** Phân tích `105,061` bản ghi đã chấm (`1,025` sự kiện độc lập 24h trên `236` coin giai đoạn `2026-09` → `2026-11`), cho thấy vào sớm ngây thơ có `p90 MAE = 39.7%` và kỳ vọng âm cả 3/3 tháng, trong khi lọc `taker_sell_ratio >= 0.52` cắt `p90 MAE` xuống `28.7%` và giảm một nửa tỷ lệ bị squeeze `>= +30%` (`23.5% → 9.8%`).
+- **Sổ Shadow Paper độc lập (`src/dao_vang/pump_microcap/shadow_ledger.py`, `data_live/pump_microcap/shadow_paper.sqlite3`):** Chạy 2 tài khoản đối chứng (`standard_vip6` `2.5+15 bps` và `stress_regular` `5+50 bps`) với quy tắc sinh tồn khóa trước (`5% NAV`/lệnh, tối đa 4 vị thế, SL cứng `+16%`, Maker Limit TP1 `-10%` chốt 50% + kéo SL hòa vốn, TP2 `-20%` chốt 50%, hạn `48h`, cooldown `24h`, chặn `taker_buy > 0.48` & `funding < -5 bps`, cộng/trừ funding settlement thực từ `/fapi/v1/fundingRate`).
+- **Hiển thị tối giản (`PumpMicrocapPanel.tsx` đủ 4 ngôn ngữ):** Bổ sung dải 2 thẻ Shadow Paper gọn ngay trên bảng `Pump-Dump ($10M–$500M)` mà không thêm tab mới.
+
 ### Added — Tách Rạch Ròi 2 Chiến Lược Độc Lập Trong 1 Repo (Pha 1 · `pump_microcap`)
 - **Kiến trúc 1 Repo · 2 Module Chiến lược Độc lập:** Tách biệt hoàn toàn **Nhánh A (`Fibo Short · Top-50`)** và **Nhánh B (`Pump-Dump Micro-Cap $10M–$500M`)** về vũ trụ coin, quy tắc, dữ liệu SQLite và giao diện, đồng thời dùng chung hạ tầng Binance client, đo lường L1/L2, `PaperBroker` và hệ thống VPS.
 - **Vá triệt để lỗi map nhầm Market Cap (`coinmarketcap.py`, `binance_agent_os.py`, `api_server.py`):** Bổ sung đối chiếu giá đơn vị hợp đồng Binance Futures (kể cả hệ số `1000`/`1M`, biên `[0.5x, 2.0x]`) và bỏ hành vi `max(marketCap)` mù quáng ở Binance Agent OS (nguyên nhân khiến micro-cap như `BTWUSDT` bị gắn nhầm vốn hóa `17.4B USD`); thiếu dữ liệu giữ `null`/`N/A`, không bịa số.

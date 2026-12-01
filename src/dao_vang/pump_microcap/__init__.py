@@ -16,9 +16,17 @@ from dao_vang.pump_microcap.scanner_lane import (
     classify_market_cap_band,
     run_cycle,
 )
+from dao_vang.pump_microcap.shadow_ledger import (
+    PumpMicrocapShadowStore,
+    evaluate_shadow_entry_gate,
+    update_pump_microcap_shadow,
+)
 
 __all__ = [
     "PumpMicrocapPitStore",
+    "PumpMicrocapShadowStore",
     "classify_market_cap_band",
+    "evaluate_shadow_entry_gate",
     "run_cycle",
+    "update_pump_microcap_shadow",
 ]
