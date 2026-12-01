@@ -117,6 +117,23 @@ def test_cleanup_stale_duckdb_copies_preserves_live_and_active_snapshot(tmp_path
     assert newest_copy.exists()
 
 
+def test_cleanup_stale_duckdb_copies_supports_oci_data_mount_dir(tmp_path: Path) -> None:
+    watchdog = _load_watchdog_module()
+    now_ts = 1_800_000_000.0
+    oci_data = tmp_path / "data"
+    oci_data.mkdir(parents=True)
+    keep_new = oci_data / ".live.duckdb.8.ro_copy"
+    prune_old = oci_data / ".live.duckdb.1.ro_copy"
+    _touch_with_size(keep_new, 1_000_000, now_ts - 120)
+    _touch_with_size(prune_old, 2_000_000, now_ts - 20_000)
+
+    res = watchdog._cleanup_stale_duckdb_copies(tmp_path, now_ts=now_ts)
+    assert res["removed_entries"] == 1
+    assert res["freed_mb"] == 2
+    assert keep_new.exists()
+    assert not prune_old.exists()
+
+
 def test_format_shadow_daily_telegram_report_includes_both_tracks_and_disk() -> None:
     now = datetime(2026, 12, 2, 1, 5, 0, tzinfo=timezone.utc)
     shadow_comparison = {

@@ -108,71 +108,82 @@ def _cleanup_stale_duckdb_copies(
 ) -> dict[str, int]:
     """Safely prune orphaned `.ro_copy`, `.ro_copy.tmp`, and old read-snapshot dirs.
 
-    Never touches `live.duckdb`, `live.duckdb.wal`, the active directory referenced
-    by `live.duckdb.read-snapshot.json`, or the single newest `.ro_copy` file.
+    Checks both `runtime_dir/data` (Docker bind mount -> `/app/data_live` on OCI)
+    and `runtime_dir/data_live` (local/dev layout). Never touches `live.duckdb`,
+    `live.duckdb.wal`, the active directory referenced by
+    `live.duckdb.read-snapshot.json`, or the single newest `.ro_copy` file.
     """
-    data_dir = runtime_dir / "data_live"
-    if not data_dir.is_dir():
+    candidate_dirs: list[Path] = []
+    seen_resolved: set[Path] = set()
+    for name in ("data", "data_live"):
+        cand = runtime_dir / name
+        if cand.is_dir():
+            resolved = cand.resolve()
+            if resolved not in seen_resolved:
+                seen_resolved.add(resolved)
+                candidate_dirs.append(cand)
+    if not candidate_dirs:
         return {"removed_entries": 0, "freed_mb": 0}
     ts_now = now_ts if now_ts is not None else time.time()
-
-    protected_dirs: set[str] = set()
-    meta_path = data_dir / "live.duckdb.read-snapshot.json"
-    if meta_path.is_file():
-        try:
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
-            rel_file = str(meta.get("file") or "").strip()
-            if rel_file:
-                protected_dirs.add(Path(rel_file).parts[0])
-            gen = str(meta.get("generation") or "").strip()
-            if gen:
-                protected_dirs.add(f"live.duckdb.read-snapshot-{gen}")
-        except Exception:
-            pass
 
     removed = 0
     freed_bytes = 0
 
-    # 1. Remove orphaned `.ro_copy.tmp` files older than tmp_max_age_sec
-    for p in data_dir.glob(".live.duckdb.*.ro_copy.tmp"):
-        try:
-            st = p.stat()
-            if (ts_now - st.st_mtime) >= tmp_max_age_sec:
-                p.unlink(missing_ok=True)
-                removed += 1
-                freed_bytes += st.st_size
-        except OSError:
-            continue
+    for data_dir in candidate_dirs:
+        protected_dirs: set[str] = set()
+        meta_path = data_dir / "live.duckdb.read-snapshot.json"
+        if meta_path.is_file():
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                rel_file = str(meta.get("file") or "").strip()
+                if rel_file:
+                    protected_dirs.add(Path(rel_file).parts[0])
+                gen = str(meta.get("generation") or "").strip()
+                if gen:
+                    protected_dirs.add(f"live.duckdb.read-snapshot-{gen}")
+            except Exception:
+                pass
 
-    # 2. Keep newest `.ro_copy` (may still be open by web container); prune older stale copies
-    ro_copies = sorted(
-        data_dir.glob(".live.duckdb.*.ro_copy"),
-        key=lambda p: p.stat().st_mtime if p.exists() else 0.0,
-        reverse=True,
-    )
-    for p in ro_copies[1:]:
-        try:
-            st = p.stat()
-            if (ts_now - st.st_mtime) >= copy_max_age_sec:
-                p.unlink(missing_ok=True)
-                removed += 1
-                freed_bytes += st.st_size
-        except OSError:
-            continue
+        # 1. Remove orphaned `.ro_copy.tmp` files older than tmp_max_age_sec
+        for p in data_dir.glob(".live.duckdb.*.ro_copy.tmp"):
+            try:
+                st = p.stat()
+                if (ts_now - st.st_mtime) >= tmp_max_age_sec:
+                    p.unlink(missing_ok=True)
+                    removed += 1
+                    freed_bytes += st.st_size
+            except OSError:
+                continue
 
-    # 3. Remove unreferenced `live.duckdb.read-snapshot-*` directories older than copy_max_age_sec
-    for d in data_dir.glob("live.duckdb.read-snapshot-*"):
-        if not d.is_dir() or d.name in protected_dirs:
-            continue
-        try:
-            st = d.stat()
-            if (ts_now - st.st_mtime) >= copy_max_age_sec:
-                dir_bytes = sum(f.stat().st_size for f in d.rglob("*") if f.is_file())
-                shutil.rmtree(d, ignore_errors=True)
-                removed += 1
-                freed_bytes += dir_bytes
-        except OSError:
-            continue
+        # 2. Keep newest `.ro_copy` (may still be open by web container); prune older stale copies
+        ro_copies = sorted(
+            data_dir.glob(".live.duckdb.*.ro_copy"),
+            key=lambda p: p.stat().st_mtime if p.exists() else 0.0,
+            reverse=True,
+        )
+        for p in ro_copies[1:]:
+            try:
+                st = p.stat()
+                if (ts_now - st.st_mtime) >= copy_max_age_sec:
+                    p.unlink(missing_ok=True)
+                    removed += 1
+                    freed_bytes += st.st_size
+            except OSError:
+                continue
+
+        # 3. Remove unreferenced `live.duckdb.read-snapshot-*` directories older than copy_max_age_sec
+        for d in data_dir.glob("live.duckdb.read-snapshot-*"):
+            if not d.is_dir() or d.name in protected_dirs:
+                continue
+            try:
+                st = d.stat()
+                if (ts_now - st.st_mtime) >= copy_max_age_sec:
+                    dir_bytes = sum(f.stat().st_size for f in d.rglob("*") if f.is_file())
+                    shutil.rmtree(d, ignore_errors=True)
+                    removed += 1
+                    freed_bytes += dir_bytes
+            except OSError:
+                continue
 
     return {
         "removed_entries": removed,
