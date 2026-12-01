@@ -277,6 +277,19 @@ interface FiboSnapshotResponse {
     wick_p90_max_pct: number;
     min_active_days: number;
   };
+  btc_context?: {
+    symbol?: string;
+    rule?: string;
+    by_tf?: Record<
+      string,
+      {
+        ewmac_16_64: number;
+        btc_weak: boolean;
+        close_time?: number;
+        close?: number;
+      }
+    >;
+  };
   shadow_comparison?: ShadowComparisonSummary;
   items: FiboShortSignalItem[];
 }
@@ -444,6 +457,28 @@ interface PaperOosResponse {
       wick_p90_pct: number;
     }>;
   };
+  challenger_v427?: {
+    version?: string;
+    started_at_utc?: string | null;
+    updated_at_utc?: string | null;
+    accounts?: Array<{
+      account_id: string;
+      policy_id: string;
+      scenario_id: string;
+      started_at_utc?: string;
+      equity: number;
+      net_return_pct: number;
+      max_dd_pct: number;
+      open_positions_count: number;
+      closed_trades_count: number;
+      win_rate_pct: number | null;
+      fees_pct: number;
+      slippage_pct: number;
+      rejected?: Record<string, number>;
+      open_positions?: Array<Record<string, any>>;
+      recent_closed_trades?: Array<Record<string, any>>;
+    }>;
+  } | null;
 }
 
 export interface FiboSummaryCounts {
@@ -576,6 +611,22 @@ const getPolicyMetaByLang = (lang: Language): Record<string, PolicyMetaItem> => 
         'Passed F1B + F2 wave gates with red H1 close (Cond 1); awaiting H1 low break to qualify for N3',
         '已达 F1B + F2 波段标准但 H1 仅收阴 (条件1)，等待破前低升级至 N3',
         'F1B + F2 파동 기준 충족 및 H1 음봉 마감(조건1), N3 진입을 위해 저점 이탈 대기'
+      ),
+    },
+    v427_def_tiered: {
+      code: 'v427',
+      label: pick(
+        'v4.0.27 · CHALLENGER (G2 + 50/30/20)',
+        'v4.0.27 · CHALLENGER (G2 + 50/30/20)',
+        'v4.0.27 · 挑战者 (G2 + 50/30/20)',
+        'v4.0.27 · 챌린저 (G2 + 50/30/20)'
+      ),
+      badgeCls: 'bg-fuchsia-950/90 text-fuchsia-300 border-fuchsia-500/50',
+      desc: pick(
+        'Bản thử nghiệm độc lập v4.0.27: Ưu tiên 1D, Maker Limit TP 50/30/20 + BE, Phòng thủ BTC 0.5x, Phân tầng Top-35 và Chặn Funding âm (G2)',
+        'Isolated v4.0.27 challenger: 1D priority, Maker Limit TP 50/30/20 + BE, BTC 0.5x defensive, Top-35 tiered, and G2 non-negative funding guard',
+        '独立 v4.0.27 挑战者：1D 优先、限价分批止盈 50/30/20 + 保本、BTC 防御 0.5x、Top-35 分层及 G2 负资金费率拦截',
+        '독립 v4.0.27 챌린저: 1D 우선, 지정가 분할 익절 50/30/20 + 본절, BTC 방어 0.5x, Top-35 계층화, G2 음수 펀딩 차단'
       ),
     },
     watch_only: {
@@ -1062,6 +1113,32 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                   PIT Top-50 ({snapshot.pit_universe.month}): {snapshot.pit_universe.member_count} coin · Wick p90 ≤ 3.2%
                 </span>
               )}
+              {snapshot?.btc_context?.by_tf && (snapshot.btc_context.by_tf['4h'] || snapshot.btc_context.by_tf['1d']) && (() => {
+                const tf4 = snapshot.btc_context.by_tf['4h'];
+                const tf1 = snapshot.btc_context.by_tf['1d'];
+                const bothWeak = (tf4 ? tf4.btc_weak : true) && (tf1 ? tf1.btc_weak : true);
+                const ew4 = tf4 ? `${tf4.ewmac_16_64 >= 0 ? '+' : ''}${tf4.ewmac_16_64.toFixed(2)}` : '—';
+                const ew1 = tf1 ? `${tf1.ewmac_16_64 >= 0 ? '+' : ''}${tf1.ewmac_16_64.toFixed(2)}` : '—';
+                return (
+                  <span
+                    title={tr(
+                      'Chế độ vĩ mô BTC (ewmac_16_64 ≤ 0 = BTC suy yếu -> đi vốn 1.0x; > 0 -> phòng thủ 0.5x chỉ nhận Elite Sniper)',
+                      'BTC macro regime (ewmac_16_64 ≤ 0 = BTC weak -> 1.0x risk; > 0 -> 0.5x defensive Elite Sniper only)',
+                      'BTC 宏观状态 (ewmac_16_64 ≤ 0 为弱势 -> 1.0x 仓位；> 0 为防御模式 0.5x 仅接 Elite)',
+                      'BTC 매크로 레짐 (ewmac_16_64 ≤ 0 약세 -> 1.0x; > 0 방어 모드 0.5x Elite 전용)'
+                    )}
+                    className={`px-2.5 py-0.5 text-[11px] font-mono font-semibold rounded-full border ${
+                      bothWeak
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                        : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                    }`}
+                  >
+                    {bothWeak
+                      ? tr(`BTC Yếu (1.0x) · 4H ${ew4} / 1D ${ew1}`, `BTC Weak (1.0x) · 4H ${ew4} / 1D ${ew1}`, `BTC 弱势 (1.0x) · 4H ${ew4} / 1D ${ew1}`, `BTC 약세 (1.0x) · 4H ${ew4} / 1D ${ew1}`)
+                      : tr(`BTC Phòng Thủ (0.5x) · 4H ${ew4} / 1D ${ew1}`, `BTC Defensive (0.5x) · 4H ${ew4} / 1D ${ew1}`, `BTC 防御 (0.5x) · 4H ${ew4} / 1D ${ew1}`, `BTC 방어 (0.5x) · 4H ${ew4} / 1D ${ew1}`)}
+                  </span>
+                );
+              })()}
             </div>
             <h2 className="text-base sm:text-lg font-extrabold text-slate-100 mt-1.5 flex items-center gap-2">
               <TrendingDown className="w-5 h-5 text-amber-400 shrink-0" />
@@ -1691,6 +1768,14 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                   const rrM6 = item.trade_setup.rr_m6_tp2 ?? item.trade_setup.rr_tp2;
                   const univTier = item.alpha_layers?.universe_tier;
                   const pitRank = item.alpha_layers?.pit_top50_rank;
+                  const wickP90 = item.alpha_layers?.wick_p90_pct;
+                  const isTailTier = (typeof pitRank === 'number' && pitRank > 35) || (typeof wickP90 === 'number' && wickP90 >= 2.4);
+                  const fundingBps =
+                    typeof item.alpha_layers?.funding_rate_bps === 'number'
+                      ? item.alpha_layers.funding_rate_bps
+                      : typeof item.alpha_layers?.funding_rate === 'number'
+                      ? item.alpha_layers.funding_rate * 10000
+                      : null;
                   const gateEval = evaluateSignalGateChecklist(item);
 
                   return (
@@ -1725,8 +1810,31 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                             {item.score.toFixed(0)}đ · Hạng {tier}
                           </span>
                           {univTier === 'PIT_TOP50' && (
-                            <span className="px-1.5 py-0.5 text-[9px] font-mono font-bold rounded bg-cyan-950/80 text-cyan-300 border border-cyan-700/50">
-                              PIT #{pitRank}
+                            <span
+                              title={isTailTier ? tr('Nhóm đuôi PIT (Rank > 35 hoặc Wick p90 ≥ 2.4%) · Thực thi v4.0.27 giảm 0.5x rủi ro', 'PIT tail tier (Rank > 35 or Wick p90 ≥ 2.4%) · v4.0.27 applies 0.5x risk', 'PIT 尾部层级 (排名 > 35 或影线 ≥ 2.4%) · v4.0.27 减半仓位 0.5x', 'PIT 하위 계층 (순위 > 35 또는 꼬리 ≥ 2.4%) · v4.0.27 리스크 0.5x') : undefined}
+                              className={`px-1.5 py-0.5 text-[9px] font-mono font-bold rounded border ${
+                                isTailTier
+                                  ? 'bg-amber-950/70 text-amber-300 border-amber-700/50'
+                                  : 'bg-cyan-950/80 text-cyan-300 border-cyan-700/50'
+                              }`}
+                            >
+                              PIT #{pitRank}{isTailTier ? ' · 0.5x' : ''}
+                            </span>
+                          )}
+                          {fundingBps !== null && (
+                            <span
+                              title={
+                                fundingBps < 0
+                                  ? tr('Funding âm · Chốt chặn G2 tự động chặn Short để tránh short-squeeze', 'Negative funding · G2 guard blocks Short entry to avoid short-squeeze', '负资金费率 · G2 过滤器自动拦截做空以防轧空', '음수 펀딩 · 숏 스퀴즈 방지를 위해 G2 가드가 숏 진입을 차단합니다')
+                                  : tr('Funding không âm (≥ 0) · Đạt chuẩn G2', 'Non-negative funding (≥ 0) · Passes G2 guard', '非负资金费率 (≥ 0) · 通过 G2 检查', '비음수 펀딩 (≥ 0) · G2 가드 통과')
+                              }
+                              className={`px-1.5 py-0.5 text-[9px] font-mono font-bold rounded border ${
+                                fundingBps < 0
+                                  ? 'bg-rose-950/70 text-rose-300 border-rose-700/50'
+                                  : 'bg-slate-900 text-slate-300 border-slate-700/70'
+                              }`}
+                            >
+                              FR {fundingBps >= 0 ? '+' : ''}{fundingBps.toFixed(2)}bps{fundingBps < 0 ? ' · G2' : ''}
                             </span>
                           )}
                         </div>
@@ -3207,16 +3315,142 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                       </tr>
                     );
                   })}
+                  {(paperOos?.challenger_v427?.accounts || []).length > 0 && (
+                    <>
+                      <tr className="bg-fuchsia-950/20 border-t border-fuchsia-500/30">
+                        <td colSpan={9} className="py-1.5 px-2.5 text-[11px] font-bold text-fuchsia-300">
+                          {tr(
+                            'Shadow Challenger v4.0.27 · Sổ độc lập (Không đụng 12 TK gốc · Limit TP 50/30/20 + G2 Chặn Funding âm)',
+                            'Shadow Challenger v4.0.27 · Isolated Ledger (Separate from 12 Frozen Accounts · Maker TP 50/30/20 + G2 Guard)',
+                            'Shadow Challenger v4.0.27 · 独立账本 (与12个原始冻结账户隔离 · 限价止盈 50/30/20 + G2 防轧空)',
+                            'Shadow Challenger v4.0.27 · 독립 원장 (기존 12개 동결 계좌와 분리 · 지정가 TP 50/30/20 + G2 가드)'
+                          )}
+                        </td>
+                      </tr>
+                      {(paperOos?.challenger_v427?.accounts || []).map((acc) => {
+                        const pm = POLICY_META[acc.policy_id] || POLICY_META.v427_def_tiered;
+                        const shortAccCode = `v427-${acc.scenario_id === 'standard_vip6' ? 'VIP6' : 'Stress'}`;
+                        const isSelectedAcc = oosAccountFilter === acc.account_id;
+                        const g2Blocked = Number(acc.rejected?.negative_funding_short_squeeze_guard || 0);
+                        const totalRej = Object.values(acc.rejected || {}).reduce((s: number, v: unknown) => s + Number(v || 0), 0);
+                        return (
+                          <tr
+                            key={acc.account_id}
+                            onClick={() => setOosAccountFilter(isSelectedAcc ? 'ALL' : acc.account_id)}
+                            className={`cursor-pointer transition ${
+                              isSelectedAcc ? 'bg-fuchsia-950/40 ring-1 ring-inset ring-fuchsia-500/40' : 'bg-fuchsia-950/10 hover:bg-fuchsia-950/25'
+                            }`}
+                          >
+                            <td className="py-2 px-2.5">
+                              <span className="mr-1.5 px-1.5 py-0.5 text-[10px] font-black rounded bg-fuchsia-950 text-fuchsia-200 border border-fuchsia-600/50">
+                                {shortAccCode}
+                              </span>
+                              <span className={`px-2 py-0.5 text-[10px] font-bold rounded border ${pm.badgeCls}`}>
+                                {pm.label}
+                              </span>
+                              {acc.open_positions && acc.open_positions.length > 0 && (
+                                <span className="ml-1.5 text-[10px] text-amber-300 font-bold">
+                                  ({acc.open_positions.map((p) => `${p.symbol} ${String(p.tf || '').toUpperCase()}`).join(', ')})
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2 px-2.5">
+                              <span
+                                className={`px-2 py-0.5 text-[10px] rounded ${
+                                  acc.scenario_id === 'standard_vip6'
+                                    ? 'bg-emerald-950 text-emerald-300 border border-emerald-700/50'
+                                    : 'bg-rose-950 text-rose-300 border border-rose-700/50'
+                                }`}
+                              >
+                                {acc.scenario_id === 'standard_vip6' ? 'VIP6 (2.5+10bps · Maker TP)' : 'Stress (5+50bps · Maker TP)'}
+                              </span>
+                            </td>
+                            <td className="py-2 px-2.5 text-right font-black text-slate-100">
+                              <div>${(acc.equity * 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                              <div className="text-[10px] font-normal text-slate-400">NAV {acc.equity.toFixed(2)}</div>
+                            </td>
+                            <td
+                              className={`py-2 px-2.5 text-right font-bold ${
+                                acc.net_return_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                              }`}
+                            >
+                              {acc.net_return_pct >= 0 ? `+${acc.net_return_pct.toFixed(3)}%` : `${acc.net_return_pct.toFixed(3)}%`}
+                            </td>
+                            <td className="py-2 px-2.5 text-right text-rose-300">{acc.max_dd_pct.toFixed(3)}%</td>
+                            <td className="py-2 px-2.5 text-right">
+                              <span className={acc.open_positions_count > 0 ? 'px-1.5 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-500/40 font-bold' : 'text-slate-500'}>
+                                {acc.open_positions_count} lệnh
+                              </span>
+                            </td>
+                            <td className="py-2 px-2.5 text-right text-[11px]" title={g2Blocked > 0 ? `G2 chặn Funding âm: ${g2Blocked}` : undefined}>
+                              <span className="text-emerald-300">{acc.open_positions_count + acc.closed_trades_count} khớp</span>
+                              <span className="text-slate-500"> / </span>
+                              <span className="text-slate-400">{totalRej} lọc</span>
+                              {g2Blocked > 0 && <span className="ml-1 text-[10px] text-rose-300">(G2:{g2Blocked})</span>}
+                            </td>
+                            <td className="py-2 px-2.5 text-right text-slate-200">{acc.closed_trades_count}</td>
+                            <td className="py-2 px-2.5 text-right text-slate-400">
+                              {(acc.fees_pct + acc.slippage_pct).toFixed(3)}%
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </>
+                  )}
                 </tbody>
               </table>
             </div>
 
-            {/* Detailed Live Open Positions per Account in Paper OOS v1 */}
+            {/* Detailed Live Open Positions per Account in Paper OOS v1 + v4.0.27 Challenger */}
+            {(() => {
+              const challengerOpen = (paperOos?.challenger_v427?.accounts || []).flatMap((acc) =>
+                (acc.open_positions || []).map((p: Record<string, any>) => {
+                  const entry = Number(p.entry_price || 0);
+                  const mark = Number(p.mark_price || entry);
+                  const activeStop = Number(p.active_stop || p.initial_stop || entry);
+                  const qty = Number(p.qty || 0);
+                  const rem = Number(p.rem ?? 1.0);
+                  const priceMovePct = entry > 0 ? ((mark - entry) / entry) * 100 : 0;
+                  const grossRetPct = -priceMovePct;
+                  const slDistPct = entry > 0 ? ((activeStop - entry) / entry) * 100 : 0;
+                  const unreal = qty * rem * (entry - mark);
+                  const navPnl = Number(p.realized_pnl || 0) + unreal;
+                  return {
+                    ...p,
+                    account_id: acc.account_id,
+                    policy_id: acc.policy_id,
+                    scenario_id: acc.scenario_id,
+                    execution_price: entry,
+                    deadline_utc: p.deadline_ms ? new Date(Number(p.deadline_ms)).toISOString() : null,
+                    price_move_pct: priceMovePct,
+                    gross_trade_return_pct: grossRetPct,
+                    sl_distance_pct: slDistPct,
+                    reference_notional_pct: qty * entry,
+                    remaining_pct: rem * 100,
+                    stop_risk_pct: Math.max(0, qty * rem * (activeStop - entry)),
+                    fees_pct: Number(p.fees || 0),
+                    slippage_pct: Number(p.slippage || 0),
+                    funding_pct: 0,
+                    funding_events_count: 0,
+                    nav_pnl_pct: navPnl,
+                  };
+                })
+              );
+              const allOpen = [...(paperOos?.open_positions || []), ...challengerOpen];
+              const filteredPositions = allOpen.filter((pos) => {
+                if (oosAccountFilter === 'ALL') return true;
+                if (oosAccountFilter === 'standard_vip6' || oosAccountFilter === 'stress_regular') {
+                  return pos.scenario_id === oosAccountFilter;
+                }
+                return pos.account_id === oosAccountFilter;
+              });
+              const hasChallenger = (paperOos?.challenger_v427?.accounts || []).length > 0;
+              return (
             <div className="mt-5 pt-4 border-t border-slate-800/80">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4" />
-                  Sổ Lệnh Chi Tiết Đang Vào Cho Từng Tài Khoản ({(paperOos?.open_positions || []).length} vị thế đang mở trên 12 tài khoản)
+                  Sổ Lệnh Chi Tiết Đang Vào Cho Từng Tài Khoản ({allOpen.length} vị thế đang mở{hasChallenger ? ' · 12 TK gốc + 2 Challenger' : ' trên 12 tài khoản'})
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
                   <button
@@ -3228,7 +3462,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                         : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
                     }`}
                   >
-                    Tất cả 12 TK ({(paperOos?.open_positions || []).length})
+                    {hasChallenger ? `Tất cả (${allOpen.length})` : `Tất cả 12 TK (${allOpen.length})`}
                   </button>
                   <button
                     type="button"
@@ -3239,7 +3473,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                         : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
                     }`}
                   >
-                    Chuẩn VIP6 ({(paperOos?.open_positions || []).filter((p) => p.scenario_id === 'standard_vip6').length})
+                    Chuẩn VIP6 ({allOpen.filter((p) => p.scenario_id === 'standard_vip6').length})
                   </button>
                   <button
                     type="button"
@@ -3250,7 +3484,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                         : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
                     }`}
                   >
-                    Stress Phí Cao ({(paperOos?.open_positions || []).filter((p) => p.scenario_id === 'stress_regular').length})
+                    Stress Phí Cao ({allOpen.filter((p) => p.scenario_id === 'stress_regular').length})
                   </button>
                   {oosAccountFilter !== 'ALL' && oosAccountFilter !== 'standard_vip6' && oosAccountFilter !== 'stress_regular' && (
                     <span className="px-2.5 py-1 rounded bg-amber-950/80 text-amber-300 border border-amber-500/50 font-bold">
@@ -3261,14 +3495,6 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
               </div>
 
               {(() => {
-                const allOpen = paperOos?.open_positions || [];
-                const filteredPositions = allOpen.filter((pos) => {
-                  if (oosAccountFilter === 'ALL') return true;
-                  if (oosAccountFilter === 'standard_vip6' || oosAccountFilter === 'stress_regular') {
-                    return pos.scenario_id === oosAccountFilter;
-                  }
-                  return pos.account_id === oosAccountFilter;
-                });
 
                 if (filteredPositions.length === 0) {
                   return (
@@ -3348,10 +3574,10 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                               </td>
                               <td className="py-2.5 px-2 text-right text-[11px]">
                                 <div className={pos.tp1_hit ? 'text-emerald-400 font-bold' : 'text-slate-200'}>
-                                  TP1 (40%): ${formatPrice(pos.tp1)} {pos.tp1_hit ? '✓' : ''}
+                                  TP1 ({pos.policy_id === 'v427_def_tiered' ? '50%' : '40%'}): ${formatPrice(pos.tp1)} {pos.tp1_hit ? '✓' : ''}
                                 </div>
                                 <div className="text-[10px] text-slate-400">
-                                  TP2 (30%): ${formatPrice(pos.tp2)} · TP3 (30%): ${formatPrice(pos.tp3)}
+                                  TP2 (30%): ${formatPrice(pos.tp2)} · TP3 ({pos.policy_id === 'v427_def_tiered' ? '20%' : '30%'}): ${formatPrice(pos.tp3)}
                                 </div>
                               </td>
                               <td className="py-2.5 px-2 text-right">
@@ -3385,6 +3611,8 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                 );
               })()}
             </div>
+              );
+            })()}
 
             {/* Closed Trades History in Paper OOS v1 */}
             {(paperOos?.closed_trades || []).length > 0 && (

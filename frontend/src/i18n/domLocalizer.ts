@@ -391,6 +391,10 @@ const PHRASE_MAP: ReadonlyArray<readonly [vi: string, LangTuple]> = [
     ['Quote latency', '报价延迟', '호가 지연'],
   ],
   [
+    '12 TK gốc + 2 Challenger',
+    ['12 Frozen Acc + 2 Challenger', '12个原始账户 + 2个挑战者', '기존 12계좌 + 챌린저 2계좌'],
+  ],
+  [
     'Chặn Short khi Funding âm (chống short-squeeze · G2)',
     [
       'Blocked Short on negative funding (anti-squeeze · G2)',
