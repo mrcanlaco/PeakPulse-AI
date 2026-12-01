@@ -147,3 +147,15 @@ def test_live_config_enforces_two_tier_fibo_primary_and_v31_ui_radar_contract():
     assert execution["signal_source"] == "fibo_short"
     assert execution["initial_equity"] == 10000.0
     assert execution["live_activated"] is False
+
+
+def test_docker_services_reap_zombie_processes_and_avoid_shell_healthcheck():
+    compose = yaml.safe_load(COMPOSE_PATH.read_text(encoding="utf-8"))
+    for service_name in ("execution", "scanner", "web"):
+        assert compose["services"][service_name].get("init") is True
+
+    dockerfile_text = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "tini" in dockerfile_text
+    assert 'ENTRYPOINT ["/usr/bin/tini", "--"]' in dockerfile_text
+    assert 'CMD ["curl", "-f", "http://localhost:8000/api/health"]' in dockerfile_text
+    assert "|| exit 1" not in dockerfile_text

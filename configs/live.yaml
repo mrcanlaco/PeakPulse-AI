@@ -216,7 +216,13 @@ execution:
   sl_max_loss_usdt: 50.0
   sl_atr_multiplier: 3.0
   stop_loss_pct: 0.12
-  enable_trailing_tp: true
+  risk_based_sizing: true
+  enable_staged_tp: true
+  prioritize_d1: true
+  first_attempt_only_wave: true
+  adaptive_regime_sizing: true
+  tiered_pit_sizing: true
+  enable_trailing_tp: false
   trailing_trigger_atr: 1.5
   trailing_callback_atr: 1.0
   max_hold_hours: 72

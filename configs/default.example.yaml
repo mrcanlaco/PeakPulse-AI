@@ -37,6 +37,8 @@ binance_agent_os:
 
 telegram:
   # bot_token + chat_id từ env var: DAO_VANG_TELEGRAM__BOT_TOKEN / __CHAT_ID
+  # Báo cáo vận hành Shadow/Paper OOS: DAO_VANG_TELEGRAM__SHADOW_CHAT_ID
+  # Phải khác __CHAT_ID; thiếu/trùng ID thì không gửi báo cáo vận hành.
   api_base: "https://api.telegram.org"
   timeout_seconds: 10
   max_retries: 3

@@ -89,6 +89,17 @@ class TradeSignal(BaseModel):
     expires_at: datetime
     reference_price: float = Field(gt=0)
     atr: float = Field(gt=0)
+    stop_loss: float | None = Field(default=None, gt=0)
+    tp1: float | None = Field(default=None, gt=0)
+    tp2: float | None = Field(default=None, gt=0)
+    tp3: float | None = Field(default=None, gt=0)
+    higher_timeframe: str | None = None
+    score: float | None = None
+    wave_key: str | None = None
+    btc_weak: bool | None = None
+    pit_rank: int | None = Field(default=None, ge=1)
+    pit_wick_p90_pct: float | None = Field(default=None, ge=0.0)
+    matched_policies: list[str] = Field(default_factory=list)
     eligible: bool
     reasons: list[str] = Field(default_factory=list)
 

@@ -1,0 +1,962 @@
+{
+  "BASE_sniper_risk": {
+    "standard_vip6": {
+      "train_2020_2023": {
+        "total_return_pct": -3.589,
+        "cagr_pct": -0.91,
+        "max_dd_pct": 17.449,
+        "r_calmar": -0.0521,
+        "trades": 633,
+        "avg_exposure_pct": 4.876,
+        "fees_pct": 1.69,
+        "slippage_pct": 6.77,
+        "funding_pct": 4.05
+      },
+      "val_2024_2025": {
+        "total_return_pct": 18.803,
+        "cagr_pct": 8.997,
+        "max_dd_pct": 7.598,
+        "r_calmar": 1.1842,
+        "trades": 307,
+        "avg_exposure_pct": 5.605,
+        "fees_pct": 0.85,
+        "slippage_pct": 3.42,
+        "funding_pct": 0.99
+      },
+      "full_2020_2025": {
+        "total_return_pct": 14.539,
+        "cagr_pct": 2.288,
+        "max_dd_pct": 18.045,
+        "r_calmar": 0.1268,
+        "trades": 940,
+        "avg_exposure_pct": 5.119,
+        "fees_pct": 2.55,
+        "slippage_pct": 10.18,
+        "funding_pct": 5.04
+      },
+      "by_year": {
+        "2020": {
+          "ret": 3.59,
+          "dd": 5.08,
+          "tr": 96,
+          "wr": 53.1,
+          "exp": 3.74
+        },
+        "2021": {
+          "ret": -2.7,
+          "dd": 17.41,
+          "tr": 269,
+          "wr": 49.4,
+          "exp": 7.29
+        },
+        "2022": {
+          "ret": 5.93,
+          "dd": 6.11,
+          "tr": 134,
+          "wr": 55.2,
+          "exp": 4.44
+        },
+        "2023": {
+          "ret": -9.7,
+          "dd": 10.21,
+          "tr": 134,
+          "wr": 49.3,
+          "exp": 4.04
+        },
+        "2024": {
+          "ret": 9.94,
+          "dd": 6.12,
+          "tr": 178,
+          "wr": 55.6,
+          "exp": 6.46
+        },
+        "2025": {
+          "ret": 8.06,
+          "dd": 7.6,
+          "tr": 129,
+          "wr": 59.7,
+          "exp": 4.75
+        }
+      }
+    },
+    "stress_regular": {
+      "train_2020_2023": {
+        "total_return_pct": -26.542,
+        "cagr_pct": -7.422,
+        "max_dd_pct": 29.787,
+        "r_calmar": -0.2492,
+        "trades": 654,
+        "avg_exposure_pct": 4.412,
+        "fees_pct": 3.02,
+        "slippage_pct": 30.19,
+        "funding_pct": 3.79
+      },
+      "val_2024_2025": {
+        "total_return_pct": 4.756,
+        "cagr_pct": 2.35,
+        "max_dd_pct": 8.744,
+        "r_calmar": 0.2688,
+        "trades": 315,
+        "avg_exposure_pct": 5.015,
+        "fees_pct": 1.54,
+        "slippage_pct": 15.37,
+        "funding_pct": 0.88
+      },
+      "full_2020_2025": {
+        "total_return_pct": -23.049,
+        "cagr_pct": -4.273,
+        "max_dd_pct": 31.536,
+        "r_calmar": -0.1355,
+        "trades": 969,
+        "avg_exposure_pct": 4.613,
+        "fees_pct": 4.56,
+        "slippage_pct": 45.55,
+        "funding_pct": 4.66
+      },
+      "by_year": {
+        "2020": {
+          "ret": -1.38,
+          "dd": 6.09,
+          "tr": 97,
+          "wr": 51.5,
+          "exp": 3.3
+        },
+        "2021": {
+          "ret": -12.05,
+          "dd": 19.5,
+          "tr": 281,
+          "wr": 47.7,
+          "exp": 6.6
+        },
+        "2022": {
+          "ret": 0.21,
+          "dd": 7.24,
+          "tr": 139,
+          "wr": 54.7,
+          "exp": 4.1
+        },
+        "2023": {
+          "ret": -15.48,
+          "dd": 15.82,
+          "tr": 137,
+          "wr": 48.2,
+          "exp": 3.66
+        },
+        "2024": {
+          "ret": 2.27,
+          "dd": 6.55,
+          "tr": 180,
+          "wr": 55.6,
+          "exp": 5.67
+        },
+        "2025": {
+          "ret": 2.43,
+          "dd": 8.74,
+          "tr": 135,
+          "wr": 58.5,
+          "exp": 4.36
+        }
+      }
+    }
+  },
+  "BASE_elite_sniper_risk": {
+    "standard_vip6": {
+      "train_2020_2023": {
+        "total_return_pct": 9.432,
+        "cagr_pct": 2.279,
+        "max_dd_pct": 15.333,
+        "r_calmar": 0.1486,
+        "trades": 531,
+        "avg_exposure_pct": 4.372,
+        "fees_pct": 1.43,
+        "slippage_pct": 5.72,
+        "funding_pct": 3.16
+      },
+      "val_2024_2025": {
+        "total_return_pct": 15.315,
+        "cagr_pct": 7.385,
+        "max_dd_pct": 6.3,
+        "r_calmar": 1.1722,
+        "trades": 259,
+        "avg_exposure_pct": 4.677,
+        "fees_pct": 0.69,
+        "slippage_pct": 2.77,
+        "funding_pct": 0.73
+      },
+      "full_2020_2025": {
+        "total_return_pct": 26.192,
+        "cagr_pct": 3.953,
+        "max_dd_pct": 15.333,
+        "r_calmar": 0.2578,
+        "trades": 790,
+        "avg_exposure_pct": 4.474,
+        "fees_pct": 2.12,
+        "slippage_pct": 8.49,
+        "funding_pct": 3.89
+      },
+      "by_year": {
+        "2020": {
+          "ret": 4.58,
+          "dd": 5.6,
+          "tr": 87,
+          "wr": 52.9,
+          "exp": 3.31
+        },
+        "2021": {
+          "ret": 4.59,
+          "dd": 15.33,
+          "tr": 217,
+          "wr": 52.5,
+          "exp": 6.53
+        },
+        "2022": {
+          "ret": 6.52,
+          "dd": 6.08,
+          "tr": 131,
+          "wr": 56.5,
+          "exp": 4.48
+        },
+        "2023": {
+          "ret": -6.08,
+          "dd": 7.31,
+          "tr": 96,
+          "wr": 51.0,
+          "exp": 3.17
+        },
+        "2024": {
+          "ret": 6.62,
+          "dd": 5.49,
+          "tr": 149,
+          "wr": 53.0,
+          "exp": 5.28
+        },
+        "2025": {
+          "ret": 8.15,
+          "dd": 6.3,
+          "tr": 110,
+          "wr": 60.0,
+          "exp": 4.07
+        }
+      }
+    },
+    "stress_regular": {
+      "train_2020_2023": {
+        "total_return_pct": -17.7,
+        "cagr_pct": -4.753,
+        "max_dd_pct": 24.098,
+        "r_calmar": -0.1972,
+        "trades": 548,
+        "avg_exposure_pct": 3.893,
+        "fees_pct": 2.55,
+        "slippage_pct": 25.47,
+        "funding_pct": 2.89
+      },
+      "val_2024_2025": {
+        "total_return_pct": 3.914,
+        "cagr_pct": 1.938,
+        "max_dd_pct": 7.35,
+        "r_calmar": 0.2637,
+        "trades": 265,
+        "avg_exposure_pct": 4.209,
+        "fees_pct": 1.24,
+        "slippage_pct": 12.4,
+        "funding_pct": 0.67
+      },
+      "full_2020_2025": {
+        "total_return_pct": -14.478,
+        "cagr_pct": -2.573,
+        "max_dd_pct": 26.165,
+        "r_calmar": -0.0983,
+        "trades": 813,
+        "avg_exposure_pct": 3.998,
+        "fees_pct": 3.79,
+        "slippage_pct": 37.87,
+        "funding_pct": 3.56
+      },
+      "by_year": {
+        "2020": {
+          "ret": -0.69,
+          "dd": 5.88,
+          "tr": 87,
+          "wr": 51.7,
+          "exp": 2.86
+        },
+        "2021": {
+          "ret": -7.88,
+          "dd": 18.39,
+          "tr": 227,
+          "wr": 48.9,
+          "exp": 5.77
+        },
+        "2022": {
+          "ret": 1.0,
+          "dd": 7.04,
+          "tr": 137,
+          "wr": 56.2,
+          "exp": 4.11
+        },
+        "2023": {
+          "ret": -10.93,
+          "dd": 11.38,
+          "tr": 97,
+          "wr": 48.5,
+          "exp": 2.84
+        },
+        "2024": {
+          "ret": 0.14,
+          "dd": 6.23,
+          "tr": 151,
+          "wr": 51.7,
+          "exp": 4.72
+        },
+        "2025": {
+          "ret": 3.77,
+          "dd": 7.35,
+          "tr": 114,
+          "wr": 59.6,
+          "exp": 3.69
+        }
+      }
+    }
+  },
+  "CLEAN_ELITE_P1": {
+    "standard_vip6": {
+      "train_2020_2023": {
+        "total_return_pct": 8.977,
+        "cagr_pct": 2.172,
+        "max_dd_pct": 12.297,
+        "r_calmar": 0.1767,
+        "trades": 501,
+        "avg_exposure_pct": 3.928,
+        "fees_pct": 1.33,
+        "slippage_pct": 4.74,
+        "funding_pct": 2.82
+      },
+      "val_2024_2025": {
+        "total_return_pct": 15.385,
+        "cagr_pct": 7.417,
+        "max_dd_pct": 6.818,
+        "r_calmar": 1.0879,
+        "trades": 246,
+        "avg_exposure_pct": 4.347,
+        "fees_pct": 0.65,
+        "slippage_pct": 2.32,
+        "funding_pct": 0.76
+      },
+      "full_2020_2025": {
+        "total_return_pct": 25.743,
+        "cagr_pct": 3.892,
+        "max_dd_pct": 12.297,
+        "r_calmar": 0.3165,
+        "trades": 747,
+        "avg_exposure_pct": 4.068,
+        "fees_pct": 1.98,
+        "slippage_pct": 7.05,
+        "funding_pct": 3.58
+      },
+      "by_year": {
+        "2020": {
+          "ret": 4.28,
+          "dd": 5.75,
+          "tr": 83,
+          "wr": 51.8,
+          "exp": 3.13
+        },
+        "2021": {
+          "ret": 4.92,
+          "dd": 12.3,
+          "tr": 206,
+          "wr": 53.4,
+          "exp": 5.82
+        },
+        "2022": {
+          "ret": 5.81,
+          "dd": 5.48,
+          "tr": 123,
+          "wr": 54.5,
+          "exp": 3.81
+        },
+        "2023": {
+          "ret": -5.86,
+          "dd": 7.01,
+          "tr": 89,
+          "wr": 51.7,
+          "exp": 2.95
+        },
+        "2024": {
+          "ret": 8.58,
+          "dd": 4.08,
+          "tr": 141,
+          "wr": 55.3,
+          "exp": 4.92
+        },
+        "2025": {
+          "ret": 6.27,
+          "dd": 6.82,
+          "tr": 105,
+          "wr": 59.0,
+          "exp": 3.78
+        }
+      }
+    },
+    "stress_regular": {
+      "train_2020_2023": {
+        "total_return_pct": -10.387,
+        "cagr_pct": -2.705,
+        "max_dd_pct": 18.848,
+        "r_calmar": -0.1435,
+        "trades": 510,
+        "avg_exposure_pct": 3.594,
+        "fees_pct": 2.25,
+        "slippage_pct": 21.25,
+        "funding_pct": 2.54
+      },
+      "val_2024_2025": {
+        "total_return_pct": 5.255,
+        "cagr_pct": 2.594,
+        "max_dd_pct": 7.547,
+        "r_calmar": 0.3437,
+        "trades": 252,
+        "avg_exposure_pct": 3.969,
+        "fees_pct": 1.11,
+        "slippage_pct": 10.43,
+        "funding_pct": 0.71
+      },
+      "full_2020_2025": {
+        "total_return_pct": -5.679,
+        "cagr_pct": -0.97,
+        "max_dd_pct": 19.547,
+        "r_calmar": -0.0496,
+        "trades": 762,
+        "avg_exposure_pct": 3.719,
+        "fees_pct": 3.35,
+        "slippage_pct": 31.67,
+        "funding_pct": 3.25
+      },
+      "by_year": {
+        "2020": {
+          "ret": -0.2,
+          "dd": 5.95,
+          "tr": 84,
+          "wr": 51.2,
+          "exp": 2.8
+        },
+        "2021": {
+          "ret": -1.35,
+          "dd": 13.31,
+          "tr": 209,
+          "wr": 52.6,
+          "exp": 5.35
+        },
+        "2022": {
+          "ret": 0.62,
+          "dd": 6.78,
+          "tr": 126,
+          "wr": 54.0,
+          "exp": 3.6
+        },
+        "2023": {
+          "ret": -9.54,
+          "dd": 10.03,
+          "tr": 91,
+          "wr": 49.5,
+          "exp": 2.63
+        },
+        "2024": {
+          "ret": 2.18,
+          "dd": 4.6,
+          "tr": 144,
+          "wr": 53.5,
+          "exp": 4.48
+        },
+        "2025": {
+          "ret": 3.01,
+          "dd": 7.55,
+          "tr": 108,
+          "wr": 58.3,
+          "exp": 3.46
+        }
+      }
+    }
+  },
+  "CLEAN_A_REGIME_SWITCH": {
+    "standard_vip6": {
+      "train_2020_2023": {
+        "total_return_pct": 7.882,
+        "cagr_pct": 1.915,
+        "max_dd_pct": 12.723,
+        "r_calmar": 0.1505,
+        "trades": 517,
+        "avg_exposure_pct": 4.029,
+        "fees_pct": 1.37,
+        "slippage_pct": 4.91,
+        "funding_pct": 2.81
+      },
+      "val_2024_2025": {
+        "total_return_pct": 16.372,
+        "cagr_pct": 7.876,
+        "max_dd_pct": 6.771,
+        "r_calmar": 1.1631,
+        "trades": 252,
+        "avg_exposure_pct": 4.481,
+        "fees_pct": 0.67,
+        "slippage_pct": 2.37,
+        "funding_pct": 0.77
+      },
+      "full_2020_2025": {
+        "total_return_pct": 25.545,
+        "cagr_pct": 3.864,
+        "max_dd_pct": 12.723,
+        "r_calmar": 0.3037,
+        "trades": 769,
+        "avg_exposure_pct": 4.179,
+        "fees_pct": 2.04,
+        "slippage_pct": 7.28,
+        "funding_pct": 3.57
+      },
+      "by_year": {
+        "2020": {
+          "ret": 4.11,
+          "dd": 5.75,
+          "tr": 85,
+          "wr": 51.8,
+          "exp": 3.16
+        },
+        "2021": {
+          "ret": 5.57,
+          "dd": 12.72,
+          "tr": 214,
+          "wr": 53.3,
+          "exp": 6.01
+        },
+        "2022": {
+          "ret": 5.6,
+          "dd": 5.67,
+          "tr": 124,
+          "wr": 54.8,
+          "exp": 3.9
+        },
+        "2023": {
+          "ret": -7.05,
+          "dd": 7.72,
+          "tr": 94,
+          "wr": 51.1,
+          "exp": 3.04
+        },
+        "2024": {
+          "ret": 9.39,
+          "dd": 4.08,
+          "tr": 143,
+          "wr": 55.9,
+          "exp": 5.1
+        },
+        "2025": {
+          "ret": 6.38,
+          "dd": 6.77,
+          "tr": 109,
+          "wr": 59.6,
+          "exp": 3.86
+        }
+      }
+    },
+    "stress_regular": {
+      "train_2020_2023": {
+        "total_return_pct": -13.061,
+        "cagr_pct": -3.439,
+        "max_dd_pct": 20.943,
+        "r_calmar": -0.1642,
+        "trades": 525,
+        "avg_exposure_pct": 3.654,
+        "fees_pct": 2.31,
+        "slippage_pct": 21.88,
+        "funding_pct": 2.55
+      },
+      "val_2024_2025": {
+        "total_return_pct": 6.16,
+        "cagr_pct": 3.034,
+        "max_dd_pct": 7.572,
+        "r_calmar": 0.4007,
+        "trades": 259,
+        "avg_exposure_pct": 4.1,
+        "fees_pct": 1.14,
+        "slippage_pct": 10.68,
+        "funding_pct": 0.72
+      },
+      "full_2020_2025": {
+        "total_return_pct": -7.706,
+        "cagr_pct": -1.328,
+        "max_dd_pct": 21.335,
+        "r_calmar": -0.0622,
+        "trades": 784,
+        "avg_exposure_pct": 3.803,
+        "fees_pct": 3.45,
+        "slippage_pct": 32.56,
+        "funding_pct": 3.27
+      },
+      "by_year": {
+        "2020": {
+          "ret": -0.72,
+          "dd": 5.95,
+          "tr": 86,
+          "wr": 51.2,
+          "exp": 2.83
+        },
+        "2021": {
+          "ret": -1.3,
+          "dd": 13.68,
+          "tr": 217,
+          "wr": 52.5,
+          "exp": 5.48
+        },
+        "2022": {
+          "ret": 0.4,
+          "dd": 6.99,
+          "tr": 126,
+          "wr": 53.2,
+          "exp": 3.61
+        },
+        "2023": {
+          "ret": -11.63,
+          "dd": 11.86,
+          "tr": 96,
+          "wr": 47.9,
+          "exp": 2.69
+        },
+        "2024": {
+          "ret": 3.47,
+          "dd": 4.35,
+          "tr": 146,
+          "wr": 54.8,
+          "exp": 4.66
+        },
+        "2025": {
+          "ret": 2.6,
+          "dd": 7.57,
+          "tr": 113,
+          "wr": 58.4,
+          "exp": 3.54
+        }
+      }
+    }
+  },
+  "CLEAN_B_REGIME_DEF": {
+    "standard_vip6": {
+      "train_2020_2023": {
+        "total_return_pct": 5.423,
+        "cagr_pct": 1.329,
+        "max_dd_pct": 10.881,
+        "r_calmar": 0.1221,
+        "trades": 571,
+        "avg_exposure_pct": 3.128,
+        "fees_pct": 1.07,
+        "slippage_pct": 3.82,
+        "funding_pct": 1.53
+      },
+      "val_2024_2025": {
+        "total_return_pct": 12.792,
+        "cagr_pct": 6.203,
+        "max_dd_pct": 3.823,
+        "r_calmar": 1.6225,
+        "trades": 287,
+        "avg_exposure_pct": 3.315,
+        "fees_pct": 0.52,
+        "slippage_pct": 1.83,
+        "funding_pct": 0.37
+      },
+      "full_2020_2025": {
+        "total_return_pct": 18.908,
+        "cagr_pct": 2.928,
+        "max_dd_pct": 10.881,
+        "r_calmar": 0.2691,
+        "trades": 858,
+        "avg_exposure_pct": 3.19,
+        "fees_pct": 1.59,
+        "slippage_pct": 5.65,
+        "funding_pct": 1.91
+      },
+      "by_year": {
+        "2020": {
+          "ret": 1.47,
+          "dd": 3.51,
+          "tr": 94,
+          "wr": 50.0,
+          "exp": 2.16
+        },
+        "2021": {
+          "ret": 4.68,
+          "dd": 10.88,
+          "tr": 249,
+          "wr": 51.8,
+          "exp": 4.68
+        },
+        "2022": {
+          "ret": 4.99,
+          "dd": 5.84,
+          "tr": 127,
+          "wr": 55.9,
+          "exp": 3.74
+        },
+        "2023": {
+          "ret": -5.48,
+          "dd": 5.85,
+          "tr": 101,
+          "wr": 50.5,
+          "exp": 1.93
+        },
+        "2024": {
+          "ret": 4.24,
+          "dd": 3.46,
+          "tr": 158,
+          "wr": 55.7,
+          "exp": 3.49
+        },
+        "2025": {
+          "ret": 8.21,
+          "dd": 3.82,
+          "tr": 129,
+          "wr": 62.0,
+          "exp": 3.14
+        }
+      }
+    },
+    "stress_regular": {
+      "train_2020_2023": {
+        "total_return_pct": -9.343,
+        "cagr_pct": -2.422,
+        "max_dd_pct": 16.02,
+        "r_calmar": -0.1512,
+        "trades": 575,
+        "avg_exposure_pct": 2.827,
+        "fees_pct": 1.81,
+        "slippage_pct": 17.05,
+        "funding_pct": 1.37
+      },
+      "val_2024_2025": {
+        "total_return_pct": 4.216,
+        "cagr_pct": 2.086,
+        "max_dd_pct": 4.844,
+        "r_calmar": 0.4307,
+        "trades": 288,
+        "avg_exposure_pct": 2.964,
+        "fees_pct": 0.85,
+        "slippage_pct": 8.01,
+        "funding_pct": 0.35
+      },
+      "full_2020_2025": {
+        "total_return_pct": -5.522,
+        "cagr_pct": -0.942,
+        "max_dd_pct": 16.853,
+        "r_calmar": -0.0559,
+        "trades": 863,
+        "avg_exposure_pct": 2.872,
+        "fees_pct": 2.66,
+        "slippage_pct": 25.07,
+        "funding_pct": 1.72
+      },
+      "by_year": {
+        "2020": {
+          "ret": -1.39,
+          "dd": 4.02,
+          "tr": 94,
+          "wr": 50.0,
+          "exp": 1.92
+        },
+        "2021": {
+          "ret": -1.02,
+          "dd": 11.43,
+          "tr": 251,
+          "wr": 51.0,
+          "exp": 4.21
+        },
+        "2022": {
+          "ret": 0.17,
+          "dd": 7.13,
+          "tr": 129,
+          "wr": 54.3,
+          "exp": 3.45
+        },
+        "2023": {
+          "ret": -7.27,
+          "dd": 7.51,
+          "tr": 101,
+          "wr": 49.5,
+          "exp": 1.73
+        },
+        "2024": {
+          "ret": 0.31,
+          "dd": 4.03,
+          "tr": 159,
+          "wr": 54.1,
+          "exp": 3.16
+        },
+        "2025": {
+          "ret": 3.89,
+          "dd": 4.84,
+          "tr": 129,
+          "wr": 60.5,
+          "exp": 2.77
+        }
+      }
+    }
+  },
+  "CLEAN_C_DEF_TIERED": {
+    "standard_vip6": {
+      "train_2020_2023": {
+        "total_return_pct": 6.067,
+        "cagr_pct": 1.483,
+        "max_dd_pct": 7.952,
+        "r_calmar": 0.1865,
+        "trades": 604,
+        "avg_exposure_pct": 2.467,
+        "fees_pct": 0.81,
+        "slippage_pct": 2.89,
+        "funding_pct": 1.06
+      },
+      "val_2024_2025": {
+        "total_return_pct": 12.015,
+        "cagr_pct": 5.837,
+        "max_dd_pct": 3.321,
+        "r_calmar": 1.7578,
+        "trades": 296,
+        "avg_exposure_pct": 2.557,
+        "fees_pct": 0.39,
+        "slippage_pct": 1.36,
+        "funding_pct": 0.22
+      },
+      "full_2020_2025": {
+        "total_return_pct": 18.811,
+        "cagr_pct": 2.914,
+        "max_dd_pct": 8.067,
+        "r_calmar": 0.3613,
+        "trades": 900,
+        "avg_exposure_pct": 2.497,
+        "fees_pct": 1.19,
+        "slippage_pct": 4.24,
+        "funding_pct": 1.28
+      },
+      "by_year": {
+        "2020": {
+          "ret": 2.72,
+          "dd": 2.58,
+          "tr": 95,
+          "wr": 49.5,
+          "exp": 1.92
+        },
+        "2021": {
+          "ret": 3.34,
+          "dd": 5.92,
+          "tr": 263,
+          "wr": 53.6,
+          "exp": 3.3
+        },
+        "2022": {
+          "ret": 4.2,
+          "dd": 4.03,
+          "tr": 143,
+          "wr": 57.3,
+          "exp": 3.03
+        },
+        "2023": {
+          "ret": -4.11,
+          "dd": 4.62,
+          "tr": 103,
+          "wr": 51.5,
+          "exp": 1.62
+        },
+        "2024": {
+          "ret": 3.78,
+          "dd": 3.32,
+          "tr": 164,
+          "wr": 56.7,
+          "exp": 2.61
+        },
+        "2025": {
+          "ret": 7.94,
+          "dd": 2.9,
+          "tr": 132,
+          "wr": 62.1,
+          "exp": 2.5
+        }
+      }
+    },
+    "stress_regular": {
+      "train_2020_2023": {
+        "total_return_pct": -5.847,
+        "cagr_pct": -1.495,
+        "max_dd_pct": 10.163,
+        "r_calmar": -0.1471,
+        "trades": 604,
+        "avg_exposure_pct": 2.223,
+        "fees_pct": 1.35,
+        "slippage_pct": 12.77,
+        "funding_pct": 0.95
+      },
+      "val_2024_2025": {
+        "total_return_pct": 4.703,
+        "cagr_pct": 2.325,
+        "max_dd_pct": 3.528,
+        "r_calmar": 0.6588,
+        "trades": 296,
+        "avg_exposure_pct": 2.281,
+        "fees_pct": 0.64,
+        "slippage_pct": 6.01,
+        "funding_pct": 0.2
+      },
+      "full_2020_2025": {
+        "total_return_pct": -1.419,
+        "cagr_pct": -0.238,
+        "max_dd_pct": 10.985,
+        "r_calmar": -0.0217,
+        "trades": 900,
+        "avg_exposure_pct": 2.242,
+        "fees_pct": 1.99,
+        "slippage_pct": 18.78,
+        "funding_pct": 1.15
+      },
+      "by_year": {
+        "2020": {
+          "ret": 0.02,
+          "dd": 2.87,
+          "tr": 95,
+          "wr": 49.5,
+          "exp": 1.7
+        },
+        "2021": {
+          "ret": -0.65,
+          "dd": 6.3,
+          "tr": 264,
+          "wr": 52.7,
+          "exp": 2.98
+        },
+        "2022": {
+          "ret": 0.42,
+          "dd": 4.78,
+          "tr": 142,
+          "wr": 55.6,
+          "exp": 2.76
+        },
+        "2023": {
+          "ret": -5.64,
+          "dd": 5.87,
+          "tr": 103,
+          "wr": 50.5,
+          "exp": 1.45
+        },
+        "2024": {
+          "ret": 0.24,
+          "dd": 3.53,
+          "tr": 164,
+          "wr": 54.3,
+          "exp": 2.36
+        },
+        "2025": {
+          "ret": 4.45,
+          "dd": 3.27,
+          "tr": 132,
+          "wr": 60.6,
+          "exp": 2.2
+        }
+      }
+    }
+  }
+}

@@ -1673,7 +1673,7 @@ def evaluate_and_report_shadow_health(
     paper_oos_dir: Path | None = None,
     force_daily_report: bool = False,
 ) -> dict[str, Any]:
-    """Run hourly Shadow stability checks, auto-heal missing artifacts, and send concise daily Telegram report."""
+    """Check Shadow health and send its daily operational report only to the private channel."""
     monitor_path = storage_dir / "shadow_monitor_state.json"
     now_utc = now.astimezone(timezone.utc)
     now_iso = now_utc.isoformat()
@@ -1801,7 +1801,7 @@ def evaluate_and_report_shadow_health(
         "daily_report_sent_this_cycle": False,
     }
 
-    # Send concise Daily Shadow Report once per day (>= 08:00 Vietnam time) when healthy
+    # Operational metrics include unpublished trades; never send them to the public channel.
     cfg = settings.fibo_trend_short
     operating_mode = (
         str(getattr(settings.scanner, "operating_mode", "research") or "research")
@@ -1818,12 +1818,14 @@ def evaluate_and_report_shadow_health(
             and vn_hour >= 8
         )
     )
+    shadow_chat_id = settings.telegram.shadow_chat_id
     if (
         should_send_daily
         and cfg.telegram_enabled
         and operating_mode != "research"
         and settings.telegram.bot_token
-        and settings.telegram.chat_id
+        and shadow_chat_id
+        and shadow_chat_id != settings.telegram.chat_id
     ):
         ks_active = False
         ks_path = getattr(settings.scanner, "kill_switch_path", None)
@@ -1846,7 +1848,7 @@ def evaluate_and_report_shadow_health(
                     now=now_utc,
                     public_url=settings.web.public_url,
                 )
-                if notifier.send_message(msg, parse_mode="HTML"):
+                if notifier.send_message(msg, parse_mode="HTML", chat_id=shadow_chat_id):
                     last_daily_report_date = today_vn
                     last_daily_report_at = now_iso
                     summary["last_daily_report_date"] = last_daily_report_date

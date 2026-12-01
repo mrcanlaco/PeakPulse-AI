@@ -291,22 +291,65 @@ class ExecutionEngine:
         if trade.get("manual_close_requested"):
             return
 
-        # Automated risk exit checks (Stop Loss, Trailing TP, Max Hold Time)
+        # Advance staged Limit TP ratchet BEFORE risk exits so BE/TP1 lock applies immediately.
+        if tp and tp["status"] == "FILLED":
+            staged_plan = trade.get("staged_tp_plan") or []
+            stage = int(trade.get("tp_stage") or 0)
+            if staged_plan and stage + 1 < len(staged_plan):
+                completed = staged_plan[stage]
+                trade["tp_stage"] = stage + 1
+                if stage == 0:
+                    trade["sl_ratchet_price"] = float(trade["entry_price"])
+                    trade["sl_ratchet_state"] = "BE_LOCKED"
+                else:
+                    prev_leg = staged_plan[stage - 1]
+                    trade["sl_ratchet_price"] = float(prev_leg["price"])
+                    trade["sl_ratchet_state"] = f"{str(prev_leg['name']).upper()}_LOCKED"
+                trade["tp_id"] = None
+                trade["tp_status"] = None
+                self.store.trade(trade)
+                self.store.record(
+                    "staged_tp_filled",
+                    {
+                        "trade": trade["id"],
+                        "symbol": trade["symbol"],
+                        "stage": completed["name"],
+                        "price": completed["price"],
+                        "sl_ratchet_price": trade["sl_ratchet_price"],
+                        "remaining_qty": qty,
+                    },
+                )
+                tp = None
+            else:
+                raise ValueError("tp_filled_but_position_remains")
+
+        # Automated risk exit checks (Ratchet SL, Stop Loss, Trailing TP, Max Hold Time)
         if self._check_risk_exits(trade, position, tp, qty):
             return
         # A partially filled TP keeps its price and remaining amount. Do not
         # reapply the whole original target to the remaining fraction.
         if tp and tp["status"] == "PARTIALLY_FILLED":
             return
-        desired = tp_price(
-            qty,
-            trade["entry_price"],
-            trade["target"] - realized_gross,
-            trade["entry_fee"] + exit_fee,
-            trade["funding"],
-            self.settings.fee_rate,
-            trade["rules"]["tick_size"],
-        )
+        if trade.get("close_id"):
+            raise ValueError("manual_close_partial_requires_review")
+
+        staged_plan = self._ensure_staged_tp_plan(trade, filled)
+        if staged_plan:
+            stage = min(int(trade.get("tp_stage") or 0), len(staged_plan) - 1)
+            leg = staged_plan[stage]
+            desired = float(leg["price"])
+            desired_qty = qty if stage == len(staged_plan) - 1 else min(qty, float(leg["qty"]))
+        else:
+            desired = tp_price(
+                qty,
+                trade["entry_price"],
+                trade["target"] - realized_gross,
+                trade["entry_fee"] + exit_fee,
+                trade["funding"],
+                self.settings.fee_rate,
+                trade["rules"]["tick_size"],
+            )
+            desired_qty = qty
         if tp and tp["status"] == "NEW":
             if (
                 abs(float(tp["price"]) - desired)
@@ -319,10 +362,6 @@ class ExecutionEngine:
         if trade.get("tp_id") and tp is None:
             self.pause("tp_status_unknown")
             return
-        if tp and tp["status"] == "FILLED":
-            raise ValueError("tp_filled_but_position_remains")
-        if trade.get("close_id"):
-            raise ValueError("manual_close_partial_requires_review")
         trade["tp_revision"] = trade.get("tp_revision", 0) + 1
         trade["tp_id"] = f"dv-t-{trade['id'][:20]}-{trade['tp_revision']}"
         trade["tp_price"] = desired
@@ -333,7 +372,7 @@ class ExecutionEngine:
                 trade["symbol"],
                 trade["tp_id"],
                 "BUY",
-                format_to_step(qty, trade["rules"]["step_size"]),
+                format_to_step(desired_qty, trade["rules"]["step_size"]),
                 price=str(desired),
                 reduce_only=True,
             )
@@ -342,6 +381,52 @@ class ExecutionEngine:
                 trade["tp_id"] = None  # definite rejection allows a new attempt
                 self.store.trade(trade)
             raise
+
+    def _ensure_staged_tp_plan(self, trade: dict, filled_qty: float) -> list[dict]:
+        """Build a durable 50/30/20 reduce-only Limit TP plan when enabled and valid."""
+        existing = trade.get("staged_tp_plan")
+        if existing is not None:
+            return existing
+        if not getattr(self.settings, "enable_staged_tp", False):
+            return []
+        sig = trade.get("signal") or {}
+        entry = float(trade.get("entry_price") or 0.0)
+        raw_tp1 = sig.get("tp1")
+        raw_tp2 = sig.get("tp2")
+        raw_tp3 = sig.get("tp3")
+        if not (entry > 0 and raw_tp1 and raw_tp2 and raw_tp3):
+            return []
+        tick = trade["rules"]["tick_size"]
+        step = trade["rules"]["step_size"]
+        min_qty = float(trade["rules"]["min_qty"])
+        min_notional = float(trade["rules"]["min_notional"])
+        tp1 = floor_step(float(raw_tp1), tick)
+        tp2 = floor_step(float(raw_tp2), tick)
+        tp3 = floor_step(float(raw_tp3), tick)
+        if not (entry > tp1 > tp2 > tp3 > 0):
+            return []
+        q1 = floor_step(filled_qty * 0.50, step)
+        q2 = floor_step(filled_qty * 0.30, step)
+        q3 = floor_step(max(0.0, filled_qty - q1 - q2), step)
+        legs = [
+            {"name": "tp1", "price": tp1, "qty": q1},
+            {"name": "tp2", "price": tp2, "qty": q2},
+            {"name": "tp3", "price": tp3, "qty": q3},
+        ]
+        if any(
+            leg["qty"] < min_qty or leg["qty"] * leg["price"] < min_notional
+            for leg in legs
+        ):
+            # Fallback to single TP1 if notional is too small for 3 partial legs.
+            if filled_qty >= min_qty and filled_qty * tp1 >= min_notional:
+                legs = [{"name": "tp1", "price": tp1, "qty": filled_qty}]
+            else:
+                return []
+        trade["staged_tp_plan"] = legs
+        trade["tp_stage"] = 0
+        trade.setdefault("sl_ratchet_state", "INITIAL_SL")
+        self.store.trade(trade)
+        return legs
 
     def _check_risk_exits(self, trade, position, tp, qty) -> bool:
         if trade.get("manual_close_requested") or trade.get("close_id"):
@@ -362,13 +447,33 @@ class ExecutionEngine:
 
         exit_reason = None
 
+        # 0. Ratchet Stop-Loss Check (BE / TP1 lock after partial staged TP fills)
+        ratchet_sl = trade.get("sl_ratchet_price")
+        if ratchet_sl is not None and float(ratchet_sl) > 0 and mark_price >= float(ratchet_sl):
+            stage_num = int(trade.get("tp_stage") or 1)
+            exit_reason = "ratchet_be_stop" if stage_num == 1 else "ratchet_tp1_stop"
+
         # 1. Stop-Loss Check (protects against explosive altcoin pumps)
-        if getattr(self.settings, "enable_stop_loss", True):
-            max_loss_usdt = getattr(self.settings, "sl_max_loss_usdt", 5.0)
+        if not exit_reason and getattr(self.settings, "enable_stop_loss", True):
+            max_loss_usdt = float(
+                trade.get("effective_sl_max_loss_usdt")
+                or getattr(self.settings, "sl_max_loss_usdt", 5.0)
+            )
             sl_atr_mult = getattr(self.settings, "sl_atr_multiplier", 3.0)
             stop_loss_pct = getattr(self.settings, "stop_loss_pct", 0.12)
+            sig_sl = (trade.get("signal") or {}).get("stop_loss")
 
-            if current_loss_usdt >= max_loss_usdt:
+            if (
+                sig_sl is not None
+                and float(sig_sl) > entry_price
+                and (
+                    getattr(self.settings, "enable_staged_tp", False)
+                    or getattr(self.settings, "risk_based_sizing", False)
+                )
+                and mark_price >= float(sig_sl)
+            ):
+                exit_reason = f"stop_loss_fibo_{round(loss_pct * 100, 2)}pct"
+            elif current_loss_usdt >= max_loss_usdt:
                 exit_reason = f"stop_loss_usdt_{round(current_loss_usdt, 2)}"
             elif atr > 0 and (mark_price - entry_price) >= sl_atr_mult * atr:
                 exit_reason = f"stop_loss_atr_{round((mark_price - entry_price)/atr, 2)}"
@@ -381,8 +486,13 @@ class ExecutionEngine:
             if max_hold and age_hours >= max_hold:
                 exit_reason = f"max_hold_hours_{round(age_hours, 1)}"
 
-        # 3. Trailing Take-Profit Check (locks in big dump waves)
-        if not exit_reason and getattr(self.settings, "enable_trailing_tp", True) and atr > 0:
+        # 3. Trailing Take-Profit Check (disabled when staged Limit TP plan manages exits)
+        if (
+            not exit_reason
+            and not trade.get("staged_tp_plan")
+            and getattr(self.settings, "enable_trailing_tp", True)
+            and atr > 0
+        ):
             min_seen = min(trade.get("min_favorable_price", entry_price), mark_price)
             if min_seen != trade.get("min_favorable_price"):
                 trade["min_favorable_price"] = min_seen
@@ -490,6 +600,30 @@ class ExecutionEngine:
                 self.store.complete_command(cmd["id"], "failed:" + str(exc))
                 self.pause("command_requires_review")
 
+    def _adaptive_policy_config(self):
+        from dao_vang.fibo_short.adaptive_policy_v427 import AdaptivePolicyConfig
+
+        return AdaptivePolicyConfig(
+            prioritize_d1=bool(getattr(self.settings, "prioritize_d1", False)),
+            first_attempt_only_wave=bool(
+                getattr(self.settings, "first_attempt_only_wave", False)
+            ),
+            adaptive_regime_sizing=bool(
+                getattr(self.settings, "adaptive_regime_sizing", False)
+            ),
+            tiered_pit_sizing=bool(getattr(self.settings, "tiered_pit_sizing", False)),
+        )
+
+    def _record_attempted_wave(self, wave_key: str | None) -> None:
+        if not wave_key or not getattr(self.settings, "first_attempt_only_wave", False):
+            return
+        existing = list(self.store.get("attempted_waves", []))
+        if wave_key not in existing:
+            existing.append(wave_key)
+            if len(existing) > 500:
+                existing = existing[-500:]
+            self.store.set("attempted_waves", existing)
+
     def _enter(self, signal, account):
         if self.app_settings.account_monitor.enabled:
             return "account_monitor_read_only"
@@ -521,8 +655,26 @@ class ExecutionEngine:
             for t in self.store.trades(False)
         ):
             return "event_already_attempted"
+
+        from dao_vang.fibo_short.adaptive_policy_v427 import evaluate_adaptive_signal
+
+        adaptive_cfg = self._adaptive_policy_config()
+        attempted_waves = set(self.store.get("attempted_waves", []))
+        adaptive_decision = evaluate_adaptive_signal(
+            btc_weak=getattr(signal, "btc_weak", None),
+            matched_policies=getattr(signal, "matched_policies", None),
+            pit_rank=getattr(signal, "pit_rank", None),
+            pit_wick_p90_pct=getattr(signal, "pit_wick_p90_pct", None),
+            wave_key=getattr(signal, "wave_key", None),
+            attempted_waves=attempted_waves,
+            config=adaptive_cfg,
+        )
+        if not adaptive_decision.allowed:
+            return adaptive_decision.reason or "adaptive_policy_rejected"
+
         active = self.store.trades()
         if len(active) >= self.settings.max_open_positions:
+            self._record_attempted_wave(getattr(signal, "wave_key", None))
             return "position_limit"
         if any(t["symbol"] == signal.symbol for t in active):
             return "duplicate_symbol"
@@ -531,6 +683,7 @@ class ExecutionEngine:
             + self.settings.max_position_usd * self.settings.fee_rate * 2
         )
         if account["available"] < min_avail:
+            self._record_attempted_wave(getattr(signal, "wave_key", None))
             return "insufficient_margin"
         rules = self.broker.get_symbol_rules(signal.symbol)
         quote = self.broker.quote(signal.symbol)
@@ -544,9 +697,37 @@ class ExecutionEngine:
             if ask > signal.reference_price * 1.01:
                 return "price_not_confirmed_down"
         # Size against ask plus allowed slippage so rounding never deliberately
-        # increases the 25 USDT budget to satisfy an exchange minimum.
+        # increases the budget to satisfy an exchange minimum. When risk_based_sizing
+        # is enabled, scale notional down so ATR / Fibo stop distance fits sl_max_loss_usdt.
+        risk_mult = adaptive_decision.risk_multiplier
+        capped_notional_usd = self.settings.max_position_usd * risk_mult
+        effective_max_loss_usdt = self.settings.sl_max_loss_usdt * risk_mult
+        budget_usd = capped_notional_usd
+        if (
+            getattr(self.settings, "risk_based_sizing", False)
+            and getattr(self.settings, "enable_stop_loss", True)
+            and effective_max_loss_usdt > 0
+        ):
+            atr_sl_pct = (
+                self.settings.sl_atr_multiplier * signal.atr / ask
+                if signal.atr > 0
+                else 0.0
+            )
+            fibo_sl_pct = (
+                (signal.stop_loss - ask) / ask
+                if (signal.stop_loss is not None and signal.stop_loss > ask)
+                else 0.0
+            )
+            effective_sl_pct = max(atr_sl_pct, fibo_sl_pct)
+            if effective_sl_pct > 0:
+                effective_sl_pct = min(effective_sl_pct, self.settings.stop_loss_pct)
+                risk_denom = effective_sl_pct + 2.0 * self.settings.fee_rate
+                budget_usd = min(
+                    capped_notional_usd,
+                    effective_max_loss_usdt / risk_denom,
+                )
         qty = floor_step(
-            self.settings.max_position_usd
+            budget_usd
             / (ask * (1 + self.settings.max_slippage_bps / 10000)),
             rules["market_step"],
         )
@@ -584,6 +765,9 @@ class ExecutionEngine:
             "entry_id": "dv-e-" + identity[:24],
             "target": target,
             "requested_qty": qty,
+            "risk_multiplier": risk_mult,
+            "adaptive_tier": adaptive_decision.tier,
+            "effective_sl_max_loss_usdt": effective_max_loss_usdt,
             "rules": rules,
             "created_at": now.isoformat(),
         }
@@ -682,8 +866,19 @@ class ExecutionEngine:
                         },
                     )
                     raise ValueError("scanner_source_unavailable") from None
-                for item in self.store.pending():
-                    signal = TradeSignal.model_validate(item)
+                pending_signals = [
+                    TradeSignal.model_validate(item) for item in self.store.pending()
+                ]
+                adaptive_cfg = self._adaptive_policy_config()
+                if adaptive_cfg.prioritize_d1 or adaptive_cfg.tiered_pit_sizing:
+                    from dao_vang.fibo_short.adaptive_policy_v427 import (
+                        priority_sort_key,
+                    )
+
+                    pending_signals.sort(
+                        key=lambda s: priority_sort_key(s, adaptive_cfg)
+                    )
+                for signal in pending_signals:
                     try:
                         reason = self._enter(signal, account)
                     except ValueError as exc:

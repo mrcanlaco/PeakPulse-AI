@@ -7,9 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — Nâng Cấp Thực Thi Paper `$10,000` & Kiểm Định P0–P2 (`v4.0.27`)
+- **Định cỡ vị thế theo rủi ro ATR (`risk_based_sizing`):** Tự động giảm khối lượng trên các mã biến động cao (`ATR >= 2.3%`) để giữ đủ khoảng thở Stop-Loss `3 ATR` / Fibo `0.886` trong khi vẫn giới hạn lỗ tối đa `50 USD/lệnh`, khắc phục tình trạng bị quét SL sớm trên coin râu dài.
+- **Chốt lời từng phần bằng lệnh Limit 3 chặng (`50% / 30% / 20%`) & Dời SL bảo vệ lợi nhuận (`enable_staged_tp`):** Thay cơ chế chốt 1 lệnh gần + `trailing_tp` cắt non bằng thang Limit Reduce-Only tại `TP1` (50%, tự động kéo SL về điểm hòa vốn), `TP2` (30%, tự động kéo SL về `TP1`) và `TP3` (20%) nhằm giảm trượt giá và giữ phần lợi nhuận của nhịp giảm sâu.
+- **Bộ lọc thích ứng P1 + P2 đã kiểm định trên 6 năm dữ liệu PIT (`2020–2025`, `adaptive_policy_v427.py`):**
+  - Ưu tiên khung **`1D`** đứng trước `4H` khi cạnh tranh suất lệnh (`prioritize_d1`).
+  - Chỉ vào đúng lần xác nhận đủ chuẩn đầu tiên của mỗi sóng, chặn vào muộn sau khi bỏ lỡ suất (`first_attempt_only_wave`).
+  - Tự động chuyển chế độ theo xu hướng vĩ mô BTC (`adaptive_regime_sizing`): giữ `sniper_risk` (`1.0x`) khi BTC suy yếu và siết về `elite_sniper_risk` kèm giảm một nửa rủi ro (`0.5x`) khi BTC không ở xu hướng giảm.
+  - Phân tầng rủi ro theo thanh khoản & độ nhiễu râu PIT Top-50 (`tiered_pit_sizing`): giảm `0.5x` rủi ro và xếp sau hàng đợi đối với nhóm đuôi `Rank 36–50` hoặc `wick_p90 >= 2.4%`.
+- **Sửa 3 lỗi đo lường & hiển thị vận hành:** Khôi phục bộ đếm tiến độ `progress.manifest_loaded` và số ngày quan sát cho tài khoản paper `fibo_short`; đồng bộ trạng thái `drift_guardian` giữa `/api/alpha-lab/summary` và `/api/alpha-lab/drift`; sửa logic đánh giá thứ tự chạm TP/SL theo thời gian trong `/api/models/comparison-matrix`.
+- **An toàn vận hành:** Giữ nguyên `live_activated: false`, `live_signoff = NOT_GRANTED` và giữ liền mạch 12 tài khoản `paper_oos_v1`.
+
 ### Fixed — Dữ liệu tài khoản Live tải chậm
 - Dashboard không còn hủy yêu cầu đang tải ở mỗi nhịp làm mới 10 giây; chỉ hủy khi đổi khung thời gian hoặc rời màn hình. Phản hồi chậm vẫn cập nhật số dư, biểu đồ và vị thế.
 - Hiển thị trạng thái đang tải ở lần đầu thay vì báo chưa có tài khoản khi API chưa phản hồi.
+
+### Fixed — Tách kênh Telegram vận hành Shadow/Paper OOS
+- `evaluate_and_report_shadow_health()` chỉ gửi báo cáo hằng ngày tới `telegram.shadow_chat_id` (`DAO_VANG_TELEGRAM__SHADOW_CHAT_ID`), không dùng `chat_id` công khai làm dự phòng. Thiếu kênh riêng hoặc hai ID trùng nhau thì bỏ qua gửi; vẫn lưu kết quả kiểm tra sức khỏe.
+- Giữ nguyên chặn research, kill switch, bật/tắt Telegram và lịch gửi; chỉ đánh dấu đã gửi sau khi Telegram xác nhận thành công.
+- Luồng Fibo Short đã xác nhận vẫn dùng `chat_id`. Báo cáo Shadow/Paper OOS chứa cả lệnh chưa phát nên không phải tổng kết kèo công khai; chưa bổ sung tính năng tổng kết riêng cho các kèo đã phát.
 
 ### Added — Footer FreqPilot cho cảnh báo Telegram
 - Thêm liên kết FreqPilot có UTM riêng cho cảnh báo phân phối, cảnh báo chấm điểm, tổng hợp radar và tín hiệu hai tầng `FIRED`; không thay đổi điều kiện gửi tín hiệu.

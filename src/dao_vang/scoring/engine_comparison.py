@@ -155,7 +155,9 @@ def evaluate_scoring_engines_comparison(
             k_high = float(k[1])
             k_low = float(k[2])
             if (k_high - entry_price) / entry_price >= 0.04:
-                breach_sl = True
+                # Path-dependent: only count SL breach if price rose +4% BEFORE hitting TP1 (-4%).
+                if not hit_tp1:
+                    breach_sl = True
                 break
             if (entry_price - k_low) / entry_price >= 0.04:
                 if not hit_tp1:
@@ -169,6 +171,7 @@ def evaluate_scoring_engines_comparison(
                 hit_tp1 = True
             if (entry_price - k_low) / entry_price >= 0.08:
                 hit_tp2 = True
+                break
 
         if v1_score.total_score >= 50.0:
             v1_signals.append({

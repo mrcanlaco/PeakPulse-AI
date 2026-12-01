@@ -29,14 +29,18 @@ SYNC_PATHS = (
     "scripts/fibo_research/run_paper_oos_daemon.py",
     "scripts/shadow_hourly_watchdog.py",
     "src/dao_vang/config/settings.py",
+    "src/dao_vang/execution/contracts.py",
     "src/dao_vang/execution/engine.py",
     "src/dao_vang/execution/paper.py",
     "src/dao_vang/execution/sources.py",
+    "src/dao_vang/fibo_short/adaptive_policy_v427.py",
     "src/dao_vang/fibo_short/scanner_lane.py",
     "src/dao_vang/scanner/daemon.py",
     "src/dao_vang/scanner/healthcheck.py",
+    "src/dao_vang/scoring/engine_comparison.py",
     "src/dao_vang/web/api_server.py",
     "src/dao_vang/web/execution_api.py",
+    "src/dao_vang/web/execution_dashboard.py",
     "frontend/dist",
 )
 
@@ -49,7 +53,7 @@ BK="/var/backups/dao-vang/prod-2tier-$TS"
 sudo mkdir -p "$BK"
 sudo cp -a "$RT/configs/msi-production.yaml" "$RT/configs/live.yaml" "$RT/CHANGELOG.md" "$BK/" 2>/dev/null || true
 sudo cp -a "$RT/frontend/dist" "$BK/frontend_dist" 2>/dev/null || true
-for rel in src/dao_vang/config/settings.py src/dao_vang/execution/engine.py src/dao_vang/execution/paper.py src/dao_vang/execution/sources.py src/dao_vang/fibo_short/scanner_lane.py src/dao_vang/scanner/daemon.py src/dao_vang/scanner/healthcheck.py src/dao_vang/web/api_server.py src/dao_vang/web/execution_api.py; do
+for rel in src/dao_vang/config/settings.py src/dao_vang/execution/contracts.py src/dao_vang/execution/engine.py src/dao_vang/execution/paper.py src/dao_vang/execution/sources.py src/dao_vang/fibo_short/adaptive_policy_v427.py src/dao_vang/fibo_short/scanner_lane.py src/dao_vang/scanner/daemon.py src/dao_vang/scanner/healthcheck.py src/dao_vang/scoring/engine_comparison.py src/dao_vang/web/api_server.py src/dao_vang/web/execution_api.py src/dao_vang/web/execution_dashboard.py; do
   if sudo test -f "$RT/$rel"; then
     sudo mkdir -p "$BK/$(dirname "$rel")"
     sudo cp -a "$RT/$rel" "$BK/$rel"
@@ -119,7 +123,13 @@ if p.exists():
         exec_cfg["sl_max_loss_usdt"] = 50.0
         exec_cfg["sl_atr_multiplier"] = 3.0
         exec_cfg["stop_loss_pct"] = 0.12
-        exec_cfg["enable_trailing_tp"] = True
+        exec_cfg["risk_based_sizing"] = True
+        exec_cfg["enable_staged_tp"] = True
+        exec_cfg["prioritize_d1"] = True
+        exec_cfg["first_attempt_only_wave"] = True
+        exec_cfg["adaptive_regime_sizing"] = True
+        exec_cfg["tiered_pit_sizing"] = True
+        exec_cfg["enable_trailing_tp"] = False
         exec_cfg["trailing_trigger_atr"] = 1.5
         exec_cfg["trailing_callback_atr"] = 1.0
         exec_cfg["max_hold_hours"] = 72
@@ -139,12 +149,14 @@ cp = pathlib.Path(sys.argv[1])
 if cp.is_file():
     doc = json.loads(cp.read_text(encoding="utf-8"))
     services = doc.setdefault("services", {})
+    changed = False
     scanner_svc = services.get("scanner", {})
     if scanner_svc and "execution" not in services:
         services["execution"] = {
             "restart": "unless-stopped",
             "cpus": 1,
             "mem_limit": "536870912",
+            "init": True,
             "user": scanner_svc.get("user", "1001:1004"),
             "image": scanner_svc.get("image", "dao-vang-oracle:v4.0.21-20261026"),
             "pull_policy": "never",
@@ -160,7 +172,23 @@ if cp.is_file():
             "logging": scanner_svc.get("logging", {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}),
             "volumes": scanner_svc.get("volumes", []),
         }
+        changed = True
+    for svc_name in ("web", "scanner", "execution"):
+        svc = services.get(svc_name)
+        if isinstance(svc, dict) and svc.get("init") is not True:
+            svc["init"] = True
+            changed = True
+    web_svc = services.get("web")
+    if isinstance(web_svc, dict):
+        hc = web_svc.get("healthcheck")
+        if isinstance(hc, dict):
+            test_cmd = hc.get("test")
+            if isinstance(test_cmd, str) or (isinstance(test_cmd, list) and test_cmd and test_cmd[0] == "CMD-SHELL"):
+                hc["test"] = ["CMD", "curl", "-f", "http://localhost:8000/api/ready"]
+                changed = True
+    if changed:
         cp.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+        pathlib.Path("/tmp/daovang_compose_changed").write_text("1", encoding="utf-8")
 PY
 sudo python3 - "$RT/cloudflared/config.yml" <<'PY'
 import os
@@ -216,21 +244,36 @@ http:
 YML
 fi
 echo "$REV" | sudo tee "$RT/.git/refs/heads/main" >/dev/null
-sudo docker exec daovang-oracle-scanner python -c "from pathlib import Path; from dao_vang.config.settings import AppSettings; s = AppSettings.from_yaml(Path('/app/configs/msi-production.yaml')); assert s.scanner.shadow_telegram_enabled is False and s.execution.enabled is True and s.execution.initial_equity == 10000.0 and s.execution.live_activated is False"
-sudo docker restart daovang-oracle-scanner daovang-oracle-web >/dev/null
-sudo docker network connect dokploy-network daovang-oracle-web 2>/dev/null || true
+sudo docker exec daovang-oracle-scanner python -c "from pathlib import Path; from dao_vang.config.settings import AppSettings; s = AppSettings.from_yaml(Path('/app/configs/msi-production.yaml')); assert s.scanner.shadow_telegram_enabled is False and s.execution.enabled is True and s.execution.initial_equity == 10000.0 and s.execution.live_activated is False and s.execution.risk_based_sizing is True and s.execution.enable_staged_tp is True"
 COMPOSE_DIR="$(dirname "$(dirname "$RT")")/code"
-if sudo docker ps -a --format '{{.Names}}' | grep -qx 'daovang-oracle-execution'; then
-  sudo docker restart daovang-oracle-execution >/dev/null
+COMPOSE_PROJECT="$(basename "$(dirname "$COMPOSE_DIR")")"
+if sudo test -f /tmp/daovang_compose_changed; then
+  sudo rm -f /tmp/daovang_compose_changed
+  (cd "$COMPOSE_DIR" && sudo docker compose -p "$COMPOSE_PROJECT" up -d --no-deps --force-recreate scanner web)
+  if sudo docker ps -a --format '{{.Names}}' | grep -qx 'daovang-oracle-execution'; then
+    (cd "$COMPOSE_DIR" && sudo docker compose -p "$COMPOSE_PROJECT" up -d --no-deps --force-recreate execution)
+  else
+    (cd "$COMPOSE_DIR" && sudo docker compose -p "$COMPOSE_PROJECT" up -d --no-recreate execution)
+  fi
 else
-  (cd "$COMPOSE_DIR" && sudo docker compose up -d --no-recreate execution)
+  sudo docker restart daovang-oracle-scanner daovang-oracle-web >/dev/null
+  if sudo docker ps -a --format '{{.Names}}' | grep -qx 'daovang-oracle-execution'; then
+    sudo docker restart daovang-oracle-execution >/dev/null
+  else
+    (cd "$COMPOSE_DIR" && sudo docker compose -p "$COMPOSE_PROJECT" up -d --no-recreate execution)
+  fi
 fi
+sudo docker network connect dokploy-network daovang-oracle-web 2>/dev/null || true
 (sudo crontab -l 2>/dev/null | grep -v 'shadow_hourly_watchdog.py' || true; echo "0 * * * * python3 $RT/scripts/shadow_hourly_watchdog.py --apply --runtime-dir $RT >> /var/log/daovang-shadow-watchdog.log 2>&1") | sudo crontab -
 for i in $(seq 1 36); do
   if curl --fail --silent http://127.0.0.1:18000/api/health >/dev/null && curl --fail --silent http://127.0.0.1:18000/api/ready >/dev/null; then
     echo "DEPLOY_READY_OK (backup=$BK)"
     curl --silent http://127.0.0.1:18000/api/ready
     echo
+    WEB_PID=$(sudo docker inspect -f '{{.State.Pid}}' daovang-oracle-web 2>/dev/null || echo 0)
+    WEB_INIT=$(sudo docker inspect -f '{{.HostConfig.Init}}' daovang-oracle-web 2>/dev/null || true)
+    WEB_ZOMBIES=$(ps -eo ppid,stat | awk -v p="$WEB_PID" '$1==p && $2~/Z/ {n++} END {print n+0}')
+    echo "WEB_PROCESS_CHECK init=$WEB_INIT pid=$WEB_PID zombies=$WEB_ZOMBIES"
     exit 0
   fi
   sleep 5
@@ -313,6 +356,8 @@ def main() -> int:
         key_path = Path(args.key).expanduser()
         if not key_path.is_file():
             parser.error(f"SSH key not found: {key_path}")
+        if os.name == "nt":
+            ssh_cmd.extend(["-F", "NUL"])
         ssh_cmd.extend(["-i", str(key_path), "-o", "IdentitiesOnly=yes"])
 
     bundle = _build_tar_bytes(root)

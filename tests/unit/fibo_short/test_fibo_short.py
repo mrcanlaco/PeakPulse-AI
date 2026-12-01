@@ -2924,6 +2924,117 @@ def test_v421_parallel_shadow_comparison_ledger(tmp_path: Path) -> None:
     assert "Paper OOS (12 TK):" in daily_msg
     assert len(daily_msg.splitlines()) <= 7
 
+@pytest.mark.parametrize("force_daily_report", [False, True])
+@pytest.mark.parametrize(
+    "public_chat,shadow_chat,mode,enabled,kill_active,send_ok,expected_attempt",
+    [
+        ("public", "private", "shadow", True, False, True, True),
+        (None, "private", "shadow", True, False, True, True),
+        ("public", None, "shadow", True, False, True, False),
+        ("public", "public", "shadow", True, False, True, False),
+        ("public", "private", "research", True, False, True, False),
+        ("public", "private", "shadow", False, False, True, False),
+        ("public", "private", "shadow", True, True, True, False),
+        ("public", "private", "shadow", True, False, False, True),
+    ],
+)
+def test_shadow_daily_report_stays_private(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    force_daily_report: bool,
+    public_chat: str | None,
+    shadow_chat: str | None,
+    mode: str,
+    enabled: bool,
+    kill_active: bool,
+    send_ok: bool,
+    expected_attempt: bool,
+) -> None:
+    import json
+
+    from dao_vang.alerts.telegram import TelegramNotifier
+    from dao_vang.config.settings import (
+        AppSettings,
+        ScannerConfig,
+        TelegramConfig,
+    )
+    from dao_vang.fibo_short.scanner_lane import evaluate_and_report_shadow_health
+    from dao_vang.scanner.operations import KillSwitch
+
+    now = datetime(2025, 5, 5, 2, 0, tzinfo=timezone.utc)
+    now_ms = int(now.timestamp() * 1000)
+    monitor_dir = tmp_path / "monitor"
+    monitor_dir.mkdir()
+    monitor_path = monitor_dir / "shadow_monitor_state.json"
+    monitor_path.write_text(
+        json.dumps({"last_daily_report_date": "2025-05-04"}),
+        encoding="utf-8",
+    )
+    oos_dir = tmp_path / "paper_oos"
+    oos_dir.mkdir()
+    (oos_dir / "STATUS.json").write_text(
+        json.dumps({
+            "status": "OBSERVING",
+            "heartbeat_ms": now_ms,
+            "last_bar_ms": now_ms,
+            "last_signal_ms": now_ms,
+        }),
+        encoding="utf-8",
+    )
+    comparison = {
+        "updated_at": now.isoformat(),
+        "tracks": [
+            {"track_id": track}
+            for track in (
+                "legacy_m1_raw", "m6_risk", "sniper_risk",
+                "elite_sniper_risk", "sniper_rr1_horizon24",
+            )
+        ],
+    }
+    ks_path = tmp_path / "kill_switch.json"
+    if kill_active:
+        KillSwitch(ks_path).activate("maintenance")
+    settings = AppSettings(
+        scanner=ScannerConfig(operating_mode=mode, kill_switch_path=ks_path),
+        telegram=TelegramConfig(
+            bot_token="fake_token", chat_id=public_chat, shadow_chat_id=shadow_chat,
+        ),
+        fibo_trend_short=FiboTrendShortConfig(telegram_enabled=enabled),
+    )
+    payloads: list[dict] = []
+
+    def capture_post(self: TelegramNotifier, payload: dict) -> dict:
+        payloads.append(payload)
+        return {"ok": send_ok}
+
+    monkeypatch.setattr(TelegramNotifier, "_post", capture_post)
+
+    def check(*, force: bool) -> dict:
+        return evaluate_and_report_shadow_health(
+            settings=settings,
+            storage_dir=monitor_dir,
+            shadow_comparison=comparison,
+            now=now,
+            paper_oos_dir=oos_dir,
+            force_daily_report=force,
+        )
+
+    result = check(force=force_daily_report)
+    delivered = expected_attempt and send_ok
+    assert result["status"] == "healthy"
+    assert [payload["chat_id"] for payload in payloads] == (
+        ["private"] if expected_attempt else []
+    )
+    assert result["daily_report_sent_this_cycle"] is delivered
+    persisted = json.loads(monitor_path.read_text(encoding="utf-8"))
+    assert persisted["last_daily_report_date"] == (
+        "2025-05-05" if delivered else "2025-05-04"
+    )
+    if delivered:
+        assert not check(force=False)["daily_report_sent_this_cycle"]
+        assert len(payloads) == 1
+
+
 def test_v421_telegram_only_dispatches_qualified_short_signals(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify that only fresh FIRED_CONFIRMED_SHORT signals meeting all 4 v4.0.21 Short gates & caps reach Telegram."""
     import dataclasses

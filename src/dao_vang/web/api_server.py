@@ -4571,8 +4571,9 @@ class APIHandler(BaseHTTPRequestHandler):
             self._set_headers(503)
             self.wfile.write(json.dumps(res).encode('utf-8'))
 
-    def get_alpha_lab_drift(self):
-        """Get Drift Guardian stability and calibration metrics."""
+    @staticmethod
+    def _compute_alpha_lab_drift() -> dict[str, Any] | None:
+        """Compute live Drift Guardian report from recent feature_results, or None if unavailable."""
         from dao_vang.alpha_lab.drift_guardian import DriftGuardian
 
         conn = None
@@ -4594,9 +4595,8 @@ class APIHandler(BaseHTTPRequestHandler):
                     report = guardian.evaluate_health(df.iloc[len(df) // 2 :])
                     res = report.to_dict()
                     res["available"] = True
-                    self._set_headers(200)
-                    self.wfile.write(json.dumps(res, default=str).encode('utf-8'))
-                    return
+                    res["sample_rows"] = int(len(df))
+                    return res
         except Exception as exc:
             logger.warning(f"alpha_lab_drift_db_failed error={exc}")
         finally:
@@ -4605,6 +4605,15 @@ class APIHandler(BaseHTTPRequestHandler):
                     conn.close()
                 except Exception:
                     pass
+        return None
+
+    def get_alpha_lab_drift(self):
+        """Get Drift Guardian stability and calibration metrics."""
+        res = APIHandler._compute_alpha_lab_drift()
+        if res is not None:
+            self._set_headers(200)
+            self.wfile.write(json.dumps(res, default=str).encode('utf-8'))
+            return
 
         # Never fabricate a healthy status when there is no evaluable sample.
         res = {
@@ -4632,6 +4641,29 @@ class APIHandler(BaseHTTPRequestHandler):
                 "reason": "live_regime_unavailable",
             }
 
+        drift_report = APIHandler._compute_alpha_lab_drift()
+        if drift_report is not None:
+            raw_status = drift_report.get("status")
+            drift_status = str(
+                raw_status.value if hasattr(raw_status, "value") else (raw_status or "UNKNOWN")
+            ).upper()
+            risk_map = {"CRITICAL": "HIGH", "WARNING": "MEDIUM", "HEALTHY": "LOW"}
+            drift_summary = {
+                "available": True,
+                "status": drift_status,
+                "max_psi": drift_report.get("max_psi"),
+                "alpha_decay_risk": risk_map.get(drift_status, "UNKNOWN"),
+                "monitoring_window": f"last_{drift_report.get('sample_rows', 200)}_feature_rows",
+            }
+        else:
+            drift_summary = {
+                "available": False,
+                "status": "NOT_EVALUATED",
+                "max_psi": None,
+                "alpha_decay_risk": None,
+                "monitoring_window": None,
+            }
+
         meta_mode = _settings.scanner.enable_meta_labeling
         res = {
             "regime": regime_dict,
@@ -4643,12 +4675,7 @@ class APIHandler(BaseHTTPRequestHandler):
                 "model_status": meta_mode.upper(),
                 "estimated_drop_rate": None,
             },
-            "drift_guardian": {
-                "available": False,
-                "status": "NOT_EVALUATED",
-                "alpha_decay_risk": None,
-                "monitoring_window": None,
-            },
+            "drift_guardian": drift_summary,
         }
         self._set_headers(200)
         self.wfile.write(json.dumps(res, default=str).encode('utf-8'))

@@ -61,6 +61,20 @@ def dashboard(settings, period="7d"):
             )
             if manifest.identity != result["manifest_id"]:
                 manifest = None
+        elif (
+            not result["read_only"]
+            and getattr(settings.execution, "signal_source", "scanner") == "fibo_short"
+            and settings.execution.environment == "simulation"
+            and result.get("manifest_id")
+        ):
+            from pathlib import Path
+
+            from dao_vang.execution.sources import fibo_paper_manifest
+
+            root = Path(__file__).resolve().parents[3]
+            candidate = fibo_paper_manifest(root, settings)
+            if candidate.identity == result["manifest_id"]:
+                manifest = candidate
     except (OSError, ValueError):
         pass
     with store.connect() as db:

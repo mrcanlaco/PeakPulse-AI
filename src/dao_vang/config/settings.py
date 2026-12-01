@@ -408,6 +408,30 @@ class ExecutionConfig(BaseModel):
     trailing_trigger_atr: float = Field(default=1.5, ge=0.5, le=10.0, description="ATR gain required to activate trailing stop")
     trailing_callback_atr: float = Field(default=1.0, ge=0.2, le=5.0, description="ATR callback distance from lowest price")
     require_price_confirmation: bool = Field(default=False, description="Require price confirmation on entry")
+    risk_based_sizing: bool = Field(
+        default=False,
+        description="Scale position notional down so sl_atr_multiplier*ATR / Fibo SL fits within sl_max_loss_usdt",
+    )
+    enable_staged_tp: bool = Field(
+        default=False,
+        description="Use staged reduce-only Limit TP1/TP2/TP3 (50/30/20) with BE/TP1 SL ratchet when signal carries Fibo ladder",
+    )
+    prioritize_d1: bool = Field(
+        default=False,
+        description="P1.1b: Prioritize 1d Fibo setups ahead of 4h setups when competing for slots",
+    )
+    first_attempt_only_wave: bool = Field(
+        default=False,
+        description="P1.3: Reject late re-attempts of a wave whose first qualified candle was skipped due to capacity",
+    )
+    adaptive_regime_sizing: bool = Field(
+        default=False,
+        description="P2.1: Require elite_sniper_risk + 0.5x defensive risk when BTC macro context is not bearish",
+    )
+    tiered_pit_sizing: bool = Field(
+        default=False,
+        description="P2.2: Apply 0.5x risk and lower slot priority to PIT tail symbols (rank > 35 or wick_p90 >= 2.4%)",
+    )
 
 
 class ScaleInTemplateConfig(BaseModel):

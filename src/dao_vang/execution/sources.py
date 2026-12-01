@@ -154,6 +154,7 @@ def fibo_paper_manifest(root: Path, app_settings) -> StrategyManifest:
     rel_files = (
         "src/dao_vang/fibo_short/detector.py",
         "src/dao_vang/fibo_short/scanner_lane.py",
+        "src/dao_vang/fibo_short/adaptive_policy_v427.py",
         "src/dao_vang/execution/engine.py",
         "src/dao_vang/execution/paper.py",
     )
@@ -240,6 +241,16 @@ def fibo_short_signals(
     min_pump = float(fibo_cfg.telegram_min_prior_pump_pct)
     ttl = min(900, max(60, int(exec_cfg.signal_ttl_seconds)))
 
+    pit_by_symbol: dict[str, dict[str, Any]] = {}
+    try:
+        from dao_vang.fibo_short.scanner_lane import load_latest_pit_top50_membership
+
+        pit_meta = load_latest_pit_top50_membership()
+        if isinstance(pit_meta, dict) and isinstance(pit_meta.get("by_symbol"), dict):
+            pit_by_symbol = pit_meta["by_symbol"]
+    except Exception:
+        pit_by_symbol = {}
+
     for item in payload.get("items") or []:
         if not isinstance(item, dict):
             continue
@@ -298,6 +309,22 @@ def fibo_short_signals(
         if entry_px <= 0 or atr_val <= 0:
             continue
 
+        pit_row = pit_by_symbol.get(symbol) or {}
+        raw_rank = pit_row.get("rank")
+        raw_wick = pit_row.get("wick_p90_pct")
+        alpha_layers = item.get("alpha_layers") or {}
+        btc_weak_val = wave.get("btc_weak")
+        if btc_weak_val is None and isinstance(alpha_layers, dict):
+            btc_weak_val = alpha_layers.get("btc_weak")
+        htf = str(item.get("higher_timeframe") or "").strip().lower() or None
+        swing_hi_t = str(wave.get("swing_high_time") or "")
+        imp_lo_t = str(wave.get("impulse_low_time") or "")
+        w_key = (
+            f"{symbol}:{htf}:{swing_hi_t}:{imp_lo_t}"
+            if (htf and swing_hi_t and imp_lo_t)
+            else sig_id
+        )
+
         yield TradeSignal(
             event_id=sig_id,
             source_id=sig_id,
@@ -307,6 +334,17 @@ def fibo_short_signals(
             expires_at=expires_at,
             reference_price=entry_px,
             atr=atr_val,
+            stop_loss=sl_m6 if sl_m6 > 0 else None,
+            tp1=tp1 if tp1 > 0 else None,
+            tp2=tp2 if tp2 > 0 else None,
+            tp3=tp3 if tp3 > 0 else None,
+            higher_timeframe=htf,
+            score=float(item.get("score")) if item.get("score") is not None else None,
+            wave_key=w_key,
+            btc_weak=bool(btc_weak_val) if btc_weak_val is not None else None,
+            pit_rank=int(raw_rank) if raw_rank is not None else None,
+            pit_wick_p90_pct=float(raw_wick) if raw_wick is not None else None,
+            matched_policies=sorted(matched),
             eligible=not reasons,
             reasons=reasons,
         )

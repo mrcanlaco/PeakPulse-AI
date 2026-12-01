@@ -132,4 +132,91 @@ def test_get_alpha_lab_summary_endpoint(mock_binance_get: MagicMock) -> None:
     assert "meta_labeling" in payload
     assert "drift_guardian" in payload
     assert payload["meta_labeling"]["estimated_drop_rate"] is None
+    dg = payload["drift_guardian"]
+    if dg["available"]:
+        assert dg["status"] in {"HEALTHY", "WARNING", "CRITICAL"}
+    else:
+        assert dg["status"] == "NOT_EVALUATED"
+
+
+@patch("dao_vang.data.collectors.binance_client.BinanceClient.get")
+@patch.object(APIHandler, "_compute_alpha_lab_drift", return_value=None)
+def test_get_alpha_lab_summary_reports_not_evaluated_when_drift_unavailable(
+    _mock_drift: MagicMock,
+    mock_binance_get: MagicMock,
+) -> None:
+    mock_binance_get.return_value = [
+        [
+            1700000000000 + i * 3600000,
+            100.0,
+            101.0,
+            99.0,
+            100.0,
+            1000.0,
+            1700000000000 + (i + 1) * 3600000,
+            100000.0,
+            500,
+            500.0,
+            50000.0,
+            "0",
+        ]
+        for i in range(30)
+    ]
+
+    handler = MagicMock(spec=APIHandler)
+    handler.wfile = MagicMock()
+    handler._set_headers = MagicMock()
+
+    APIHandler.get_alpha_lab_summary(handler)
+
+    payload = json.loads(handler.wfile.write.call_args[0][0].decode("utf-8"))
+    assert payload["drift_guardian"]["available"] is False
     assert payload["drift_guardian"]["status"] == "NOT_EVALUATED"
+
+
+@patch("dao_vang.data.collectors.binance_client.BinanceClient.get")
+@patch.object(
+    APIHandler,
+    "_compute_alpha_lab_drift",
+    return_value={
+        "available": True,
+        "status": "CRITICAL",
+        "max_psi": 14.7,
+        "sample_rows": 200,
+    },
+)
+def test_get_alpha_lab_summary_reflects_live_drift_guardian(
+    _mock_drift: MagicMock,
+    mock_binance_get: MagicMock,
+) -> None:
+    mock_binance_get.return_value = [
+        [
+            1700000000000 + i * 3600000,
+            100.0,
+            101.0,
+            99.0,
+            100.0,
+            1000.0,
+            1700000000000 + (i + 1) * 3600000,
+            100000.0,
+            500,
+            500.0,
+            50000.0,
+            "0",
+        ]
+        for i in range(30)
+    ]
+
+    handler = MagicMock(spec=APIHandler)
+    handler.wfile = MagicMock()
+    handler._set_headers = MagicMock()
+
+    APIHandler.get_alpha_lab_summary(handler)
+
+    payload = json.loads(handler.wfile.write.call_args[0][0].decode("utf-8"))
+    dg = payload["drift_guardian"]
+    assert dg["available"] is True
+    assert dg["status"] == "CRITICAL"
+    assert dg["max_psi"] == pytest.approx(14.7)
+    assert dg["alpha_decay_risk"] == "HIGH"
+    assert dg["monitoring_window"] == "last_200_feature_rows"
