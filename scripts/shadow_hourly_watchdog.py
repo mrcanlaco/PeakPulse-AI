@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import subprocess
 import time
 import urllib.request
@@ -98,6 +99,87 @@ def _ensure_paper_oos_warmup(runtime_dir: Path) -> list[str]:
     return healed
 
 
+def _cleanup_stale_duckdb_copies(
+    runtime_dir: Path,
+    *,
+    now_ts: float | None = None,
+    tmp_max_age_sec: float = 900.0,
+    copy_max_age_sec: float = 7200.0,
+) -> dict[str, int]:
+    """Safely prune orphaned `.ro_copy`, `.ro_copy.tmp`, and old read-snapshot dirs.
+
+    Never touches `live.duckdb`, `live.duckdb.wal`, the active directory referenced
+    by `live.duckdb.read-snapshot.json`, or the single newest `.ro_copy` file.
+    """
+    data_dir = runtime_dir / "data_live"
+    if not data_dir.is_dir():
+        return {"removed_entries": 0, "freed_mb": 0}
+    ts_now = now_ts if now_ts is not None else time.time()
+
+    protected_dirs: set[str] = set()
+    meta_path = data_dir / "live.duckdb.read-snapshot.json"
+    if meta_path.is_file():
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            rel_file = str(meta.get("file") or "").strip()
+            if rel_file:
+                protected_dirs.add(Path(rel_file).parts[0])
+            gen = str(meta.get("generation") or "").strip()
+            if gen:
+                protected_dirs.add(f"live.duckdb.read-snapshot-{gen}")
+        except Exception:
+            pass
+
+    removed = 0
+    freed_bytes = 0
+
+    # 1. Remove orphaned `.ro_copy.tmp` files older than tmp_max_age_sec
+    for p in data_dir.glob(".live.duckdb.*.ro_copy.tmp"):
+        try:
+            st = p.stat()
+            if (ts_now - st.st_mtime) >= tmp_max_age_sec:
+                p.unlink(missing_ok=True)
+                removed += 1
+                freed_bytes += st.st_size
+        except OSError:
+            continue
+
+    # 2. Keep newest `.ro_copy` (may still be open by web container); prune older stale copies
+    ro_copies = sorted(
+        data_dir.glob(".live.duckdb.*.ro_copy"),
+        key=lambda p: p.stat().st_mtime if p.exists() else 0.0,
+        reverse=True,
+    )
+    for p in ro_copies[1:]:
+        try:
+            st = p.stat()
+            if (ts_now - st.st_mtime) >= copy_max_age_sec:
+                p.unlink(missing_ok=True)
+                removed += 1
+                freed_bytes += st.st_size
+        except OSError:
+            continue
+
+    # 3. Remove unreferenced `live.duckdb.read-snapshot-*` directories older than copy_max_age_sec
+    for d in data_dir.glob("live.duckdb.read-snapshot-*"):
+        if not d.is_dir() or d.name in protected_dirs:
+            continue
+        try:
+            st = d.stat()
+            if (ts_now - st.st_mtime) >= copy_max_age_sec:
+                dir_bytes = sum(f.stat().st_size for f in d.rglob("*") if f.is_file())
+                shutil.rmtree(d, ignore_errors=True)
+                removed += 1
+                freed_bytes += dir_bytes
+        except OSError:
+            continue
+
+    return {
+        "removed_entries": removed,
+        "freed_mb": int(round(freed_bytes / 1_000_000)),
+    }
+
+
 def run_check(*, runtime_dir: Path, api_base: str, apply: bool) -> dict:
     now_ts = time.time()
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -109,6 +191,12 @@ def run_check(*, runtime_dir: Path, api_base: str, apply: bool) -> dict:
 
     issues: list[str] = []
     healed = _ensure_paper_oos_warmup(runtime_dir) if apply else []
+    if apply:
+        pruned = _cleanup_stale_duckdb_copies(runtime_dir, now_ts=now_ts)
+        if pruned["removed_entries"] > 0:
+            healed.append(
+                f"pruned_duckdb_copies:{pruned['removed_entries']}_files:{pruned['freed_mb']}MB"
+            )
     restart_targets: list[str] = []
 
     # 1. Check Paper OOS v1

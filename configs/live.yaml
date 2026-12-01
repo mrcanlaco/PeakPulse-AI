@@ -96,7 +96,8 @@ scanner:
   regime_gate_allowed: ["SIDEWAY_DISTRIBUTION", "TRENDING_BEAR"]
 
 self_learning:
-  enabled: true
+  # Legacy V3.1 model is frozen/drifted; disable background retrain checks to reduce VPS load.
+  enabled: false
   check_interval_cycles: 12
   recent_window_days: 14
   recent_sample_weight: 2.0
@@ -113,7 +114,7 @@ candidate_comparison:
   universe_size: 150
   max_candidates: 30
   max_workers: 4
-  decision_interval_minutes: 15
+  decision_interval_minutes: 60
   outcome_check_interval_cycles: 3
   horizon_hours: 24
   # New v2 truth contract: a 20% drawdown within 24h. The active frozen v1

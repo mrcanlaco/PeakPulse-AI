@@ -1625,8 +1625,13 @@ def format_shadow_daily_telegram_report(
     paper_oos_summary: dict[str, Any],
     now: datetime,
     public_url: str = "",
+    *,
+    challenger_v427: dict[str, Any] | None = None,
+    execution_summary: dict[str, Any] | None = None,
+    pump_microcap_summary: dict[str, Any] | None = None,
+    disk_free_gb: float | None = None,
 ) -> str:
-    """Format a concise 6-line Vietnamese daily Telegram digest for Shadow Live & Paper OOS."""
+    """Format a concise Vietnamese daily Telegram digest covering both Track A & Track B."""
     from html import escape
 
     vn_dt = as_system_timezone(now)
@@ -1651,16 +1656,70 @@ def format_shadow_daily_telegram_report(
     elite_open = int(elite.get("active_count") or 0)
     elite_closed = int(elite.get("closed_count") or 0)
 
+    disk_part = f" · Đĩa trống <code>{disk_free_gb:.1f}GB</code>" if disk_free_gb is not None else ""
     lines = [
-        f"📊 <b>BÁO CÁO SHADOW HÀNG NGÀY ({date_str})</b>",
-        f"✅ <b>Ổn định:</b> <code>{healthy_h}/{total_h}h</code> xanh · Paper OOS <code>{oos_status}</code> (rev <code>#{oos_rev}</code>)",
-        f"🎯 <b>Sniper v4.0.21:</b> WR <code>{sniper_wr:.1f}%</code> (<code>{sniper_wr_delta:+.1f}%</code> vs Cũ) · TB <code>{sniper_avg:+.2f}%/lệnh</code> · MaxDD <code>{sniper_dd:.2f}%</code>",
-        f"👑 <b>Elite Sniper:</b> WR <code>{elite_wr:.1f}%</code> · TB <code>{elite_avg:+.2f}%/lệnh</code> · Mở <code>{elite_open}</code> / Đóng <code>{elite_closed}</code>",
-        f"🧪 <b>Paper OOS (12 TK):</b> Đang mở <code>{oos_open}</code> · Đã đóng <code>{oos_closed}</code> lệnh",
+        f"📊 <b>BÁO CÁO SHADOW HÀNG NGÀY · 2 NHÁNH ({date_str})</b>",
+        f"✅ <b>Hệ thống:</b> <code>{healthy_h}/{total_h}h</code> xanh · Paper OOS <code>{oos_status}</code> (rev <code>#{oos_rev}</code>){disk_part}",
+        f"🎯 <b>Nhánh A · Sniper v4.0.21:</b> WR <code>{sniper_wr:.1f}%</code> (<code>{sniper_wr_delta:+.1f}%</code>) · TB <code>{sniper_avg:+.2f}%</code> · DD <code>{sniper_dd:.2f}%</code>",
+        f"👑 <b>Elite Sniper:</b> WR <code>{elite_wr:.1f}%</code> · TB <code>{elite_avg:+.2f}%</code> · Mở <code>{elite_open}</code> / Đóng <code>{elite_closed}</code> · Paper OOS (12 TK): Mở <code>{oos_open}</code> / Đóng <code>{oos_closed}</code>",
     ]
+
+    if isinstance(challenger_v427, dict):
+        c_accs = {
+            str(a.get("scenario_id")): a
+            for a in (challenger_v427.get("accounts") or [])
+            if isinstance(a, dict)
+        }
+        c_vip = c_accs.get("standard_vip6") or {}
+        c_str = c_accs.get("stress_regular") or {}
+        if c_vip or c_str:
+            vip_ret = float(c_vip.get("net_return_pct") or 0.0)
+            vip_dd = float(c_vip.get("max_dd_pct") or 0.0)
+            str_ret = float(c_str.get("net_return_pct") or 0.0)
+            c_open = int(c_vip.get("open_positions_count") or 0)
+            c_closed = int(c_vip.get("closed_trades_count") or 0)
+            g2_cnt = int((c_vip.get("rejected") or {}).get("negative_funding_short_squeeze_guard") or 0)
+            lines.append(
+                f"⚡ <b>Challenger v4.0.27+G2:</b> VIP6 <code>{vip_ret:+.2f}%</code> (DD <code>{vip_dd:.2f}%</code>) · Stress <code>{str_ret:+.2f}%</code> · Mở <code>{c_open}</code> / Đóng <code>{c_closed}</code> · G2 chặn <code>{g2_cnt}</code>"
+            )
+
+    if isinstance(execution_summary, dict):
+        acct = execution_summary.get("account") or {}
+        totals = execution_summary.get("totals") or {}
+        micro = execution_summary.get("microstructure_summary") or {}
+        eq = acct.get("equity")
+        closed_n = int(totals.get("closed_count") or 0)
+        ms_n = int(micro.get("samples") or 0)
+        if eq is not None:
+            l2_str = (
+                f" · L1/L2 <code>{ms_n}</code> mẫu (spr <code>{float(micro.get('median_spread_bps') or 0):.1f}</code> / imp <code>{float(micro.get('median_l2_impact_bps') or 0):.1f}</code> bps)"
+                if ms_n > 0
+                else " · L1/L2 chờ mẫu mới"
+            )
+            lines.append(
+                f"💵 <b>Paper $10k (v4.0.27):</b> Equity <code>${float(eq):,.2f}</code> · Đóng <code>{closed_n}</code> lệnh{l2_str}"
+            )
+
+    if isinstance(pump_microcap_summary, dict):
+        pit_l = pump_microcap_summary.get("pit_ledger") or {}
+        sp = pump_microcap_summary.get("shadow_paper") or {}
+        p_accs = {
+            str(a.get("scenario_id")): a
+            for a in (sp.get("accounts") or [])
+            if isinstance(a, dict)
+        }
+        p_vip = p_accs.get("standard_vip6") or {}
+        p_str = p_accs.get("stress_regular") or {}
+        pit_total = int(pit_l.get("total_pit_records") or 0)
+        pit_band = int(pit_l.get("in_band_pit_records") or 0)
+        if p_vip or pit_total > 0:
+            lines.append(
+                f"🔥 <b>Nhánh B · Pump-Dump ($10M–$500M):</b> VIP6 <code>{float(p_vip.get('net_return_pct') or 0):+.2f}%</code> · Stress <code>{float(p_str.get('net_return_pct') or 0):+.2f}%</code> · Mở <code>{int(p_vip.get('open_positions_count') or 0)}/4</code> / Đóng <code>{int(p_vip.get('closed_trades_count') or 0)}</code> · FR <code>{float(p_vip.get('funding_pct') or 0):+.3f}%</code> · PIT <code>{pit_total}</code> (<code>{pit_band}</code> trong dải)"
+            )
+
     if public_url:
-        url = f"{public_url.rstrip('/')}/#shadow"
-        lines.append(f"🔗 <a href=\"{escape(url, quote=True)}\">Bảng Đối Chiếu Shadow Live</a>")
+        url = f"{public_url.rstrip('/')}/#paper-oos"
+        lines.append(f"🔗 <a href=\"{escape(url, quote=True)}\">Mở Bảng Đối Chiếu Shadow Live</a>")
     return "\n".join(lines)
 
 
@@ -1841,12 +1900,51 @@ def evaluate_and_report_shadow_health(
                     settings.telegram,
                     web_base_url=settings.web.public_url,
                 )
+                challenger_sum: dict[str, Any] | None = None
+                exec_sum: dict[str, Any] | None = None
+                pump_sum: dict[str, Any] | None = None
+                disk_free_gb: float | None = None
+                try:
+                    import shutil
+
+                    disk_free_gb = shutil.disk_usage(storage_dir).free / 1e9
+                except Exception:
+                    pass
+                try:
+                    from dao_vang.fibo_short.challenger_v427_shadow import (
+                        ChallengerV427ShadowStore,
+                    )
+
+                    challenger_sum = ChallengerV427ShadowStore(
+                        storage_dir / "challenger_v427_shadow.sqlite3"
+                    ).read_summary()
+                except Exception:
+                    pass
+                try:
+                    from dao_vang.web.execution_dashboard import (
+                        dashboard as build_exec_dashboard,
+                    )
+
+                    exec_sum = build_exec_dashboard(settings, period="24h")
+                except Exception:
+                    pass
+                try:
+                    pump_snap = settings.paths.data_dir / "pump_microcap" / "snapshot.json"
+                    if pump_snap.is_file():
+                        pump_sum = json.loads(pump_snap.read_text(encoding="utf-8"))
+                except Exception:
+                    pass
+
                 msg = format_shadow_daily_telegram_report(
                     shadow_comparison=shadow_comparison,
                     monitor_state=summary,
                     paper_oos_summary=paper_oos_summary,
                     now=now_utc,
                     public_url=settings.web.public_url,
+                    challenger_v427=challenger_sum,
+                    execution_summary=exec_sum,
+                    pump_microcap_summary=pump_sum,
+                    disk_free_gb=disk_free_gb,
                 )
                 if notifier.send_message(msg, parse_mode="HTML", chat_id=shadow_chat_id):
                     last_daily_report_date = today_vn

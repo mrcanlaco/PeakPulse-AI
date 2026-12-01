@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Activity,
   Target,
@@ -57,6 +57,7 @@ interface TabItemConfig {
   icon: React.ElementType;
   badge?: number | string | null;
   pulse?: boolean;
+  legacy?: boolean;
   category: TabCategory;
 }
 
@@ -133,7 +134,6 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
   onSelectCandidate,
   trackingCount,
   candidateCount,
-  signalCount = 0,
   fiboActionableCount = 0,
   fiboArmedCount = 0,
   fiboShadowCount = 0,
@@ -142,6 +142,7 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
   onOpenTabHelp,
 }) => {
   const { language, t } = useTranslation();
+  const [showLegacyTabs, setShowLegacyTabs] = useState(false);
 
   const signalTabs: TabItemConfig[] = useMemo(
     () => [
@@ -166,6 +167,13 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
         category: 'SIGNALS',
       },
       {
+        id: 'RADAR',
+        labelKey: 'ws_tab_radar',
+        descKey: 'ws_tab_radar_desc',
+        icon: Radio,
+        category: 'SIGNALS',
+      },
+      {
         id: 'DECISION',
         labelKey: 'ws_tab_decision',
         icon: Activity,
@@ -180,28 +188,22 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
         category: 'SIGNALS',
       },
       {
-        id: 'RADAR',
-        labelKey: 'ws_tab_radar',
-        descKey: 'ws_tab_radar_desc',
-        icon: Radio,
-        badge: signalCount > 0 ? signalCount : null,
-        category: 'SIGNALS',
-      },
-      {
         id: 'RANKING',
         labelKey: 'ws_tab_candidates',
         icon: BarChart3,
         badge: candidateCount > 0 ? candidateCount : null,
+        legacy: true,
         category: 'SIGNALS',
       },
       {
         id: 'MARKET',
         labelKey: 'ws_tab_market_context',
         icon: Layers,
+        legacy: true,
         category: 'SIGNALS',
       },
     ],
-    [fiboActionableCount, fiboArmedCount, activeCoinSymbol, signalCount, candidateCount, language]
+    [fiboActionableCount, fiboArmedCount, activeCoinSymbol, candidateCount, language]
   );
 
   const shadowLiveTabs: TabItemConfig[] = useMemo(() => {
@@ -211,7 +213,7 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
         labelKey: 'ws_tab_paper_oos',
         descKey: 'ws_tab_paper_oos_desc',
         icon: Cpu,
-        badge: '12 Acc',
+        badge: '12+2',
         pulse: true,
         category: 'SHADOW_LIVE',
       },
@@ -228,6 +230,7 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
         labelKey: 'ws_tab_forward',
         descKey: 'ws_tab_forward_desc',
         icon: Lock,
+        legacy: true,
         category: 'SHADOW_LIVE',
       },
     ];
@@ -238,6 +241,7 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
           labelKey: 'ws_tab_experiments',
           descKey: 'ws_tab_experiments_desc',
           icon: ShieldCheck,
+          legacy: true,
           category: 'SHADOW_LIVE',
         },
         {
@@ -245,6 +249,7 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
           labelKey: 'ws_tab_multiscan',
           descKey: 'ws_tab_multiscan_desc',
           icon: FlaskConical,
+          legacy: true,
           category: 'SHADOW_LIVE',
         }
       );
@@ -328,10 +333,10 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
         labelEn: 'Signals',
         labelZh: '交易信号',
         labelKo: '신호 & 방법론',
-        subVi: 'Fibo v4.0 (N3 ★ Live)',
-        subEn: 'Fibo v4.0 (N3 ★ Live)',
-        subZh: 'Fibo v4.0 (N3 ★ 实盘)',
-        subKo: 'Fibo v4.0 (N3 ★ 라이브)',
+        subVi: 'Fibo Top-50 · Pump $10M–$500M',
+        subEn: 'Fibo Top-50 · Pump $10M–$500M',
+        subZh: 'Fibo Top-50 · 小市值拉砸',
+        subKo: 'Fibo Top-50 · 펌프덤프',
         icon: Zap,
         defaultTab: 'FIBO_SHORT',
         badge:
@@ -548,7 +553,9 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
       ───────────────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between gap-2 min-w-0">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 min-w-0 flex-1 [&::-webkit-scrollbar]:hidden">
-          {visibleSubTabs.map((tab) => {
+          {visibleSubTabs
+            .filter((tab) => !tab.legacy || showLegacyTabs || activeTab === tab.id)
+            .map((tab) => {
             const Icon = tab.icon;
             const isSelected = activeTab === tab.id;
             return (
@@ -590,6 +597,29 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
               </button>
             );
           })}
+          {visibleSubTabs.some((tab) => tab.legacy) && (
+            <button
+              type="button"
+              onClick={() => setShowLegacyTabs((prev) => !prev)}
+              className="px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-slate-500 hover:text-slate-300 bg-slate-950/50 border border-dashed border-slate-800 shrink-0 whitespace-nowrap transition cursor-pointer"
+            >
+              {showLegacyTabs
+                ? language === 'en'
+                  ? 'Less ▴'
+                  : language === 'zh'
+                    ? '收起 ▴'
+                    : language === 'ko'
+                      ? '접기 ▴'
+                      : 'Thu gọn ▴'
+                : language === 'en'
+                  ? 'More ▾'
+                  : language === 'zh'
+                    ? '更多 ▾'
+                    : language === 'ko'
+                      ? '더보기 ▾'
+                      : 'Mở rộng ▾'}
+            </button>
+          )}
         </div>
 
         {/* Mobile Help Button */}

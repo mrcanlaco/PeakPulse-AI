@@ -64,6 +64,10 @@ export const VersionHistoryTab: React.FC = () => {
     oosTargetWeeks: number;
     challengerCount: number;
     l2Samples: number;
+    pumpPitRecords: number;
+    pumpOpen: number;
+    pumpClosed: number;
+    pumpVip6Ret: number | null;
     liveEligible: boolean;
     liveReasons: string[];
   } | null>(null);
@@ -206,14 +210,19 @@ export const VersionHistoryTab: React.FC = () => {
     let cancelled = false;
     (async () => {
       try {
-        const [readyRes, execRes, oosRes] = await Promise.all([
+        const [readyRes, execRes, oosRes, pumpRes] = await Promise.all([
           fetch('/api/ready').catch(() => null),
           fetch('/api/execution/dashboard?period=24h').catch(() => null),
           fetch('/api/fibo-short/paper-oos').catch(() => null),
+          fetch('/api/pump-microcap/snapshot').catch(() => null),
         ]);
         const ready = readyRes?.ok ? await readyRes.json().catch(() => null) : null;
         const exec = execRes?.ok ? await execRes.json().catch(() => null) : null;
         const oos = oosRes?.ok ? await oosRes.json().catch(() => null) : null;
+        const pump = pumpRes?.ok ? await pumpRes.json().catch(() => null) : null;
+        const pumpVip6 = Array.isArray(pump?.shadow_paper?.accounts)
+          ? pump.shadow_paper.accounts.find((a: { scenario_id?: string }) => a?.scenario_id === 'standard_vip6')
+          : null;
         if (cancelled) return;
         setMaturity({
           readyOk: ready?.status === 'ok',
@@ -228,6 +237,10 @@ export const VersionHistoryTab: React.FC = () => {
           oosTargetWeeks: Number(oos?.study?.target_full_weeks ?? 104),
           challengerCount: Array.isArray(oos?.challenger_v427?.accounts) ? oos.challenger_v427.accounts.length : 0,
           l2Samples: Number(exec?.microstructure_summary?.samples ?? 0),
+          pumpPitRecords: Number(pump?.pit_ledger?.total_pit_records ?? 0),
+          pumpOpen: Number(pumpVip6?.open_positions_count ?? 0),
+          pumpClosed: Number(pumpVip6?.closed_trades_count ?? 0),
+          pumpVip6Ret: typeof pumpVip6?.net_return_pct === 'number' ? pumpVip6.net_return_pct : null,
           liveEligible: Boolean(exec?.live_gate?.eligible),
           liveReasons: Array.isArray(exec?.live_gate?.reasons) ? exec.live_gate.reasons : [],
         });
@@ -956,6 +969,14 @@ export const VersionHistoryTab: React.FC = () => {
                     {tr('Mẫu sổ lệnh L1/L2:', 'L1/L2 samples:', 'L1/L2 样本:', 'L1/L2 샘플:')}{' '}
                     <span className="text-slate-200 font-bold">{maturity ? maturity.l2Samples : '—'}</span>
                   </div>
+                  <div>
+                    {tr('Nhánh B ($10M–$500M):', 'Track B ($10M–$500M):', '分支 B ($10M–$500M):', '트랙 B ($10M–$500M):')}{' '}
+                    <span className="text-orange-300 font-bold">
+                      {maturity
+                        ? `PIT ${maturity.pumpPitRecords} · ${maturity.pumpOpen}/4 · ${maturity.pumpClosed}đ`
+                        : '—'}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -971,14 +992,14 @@ export const VersionHistoryTab: React.FC = () => {
                   </span>
                 </div>
                 <div className="font-bold text-slate-100">
-                  {tr('Tiền thật & Radar V3.1 v2', 'Live Capital & V3.1 v2', '实盘解锁与 V3.1 v2', '실전 전환 & V3.1 v2')}
+                  {tr('Tiền thật & Nhánh B Pha 3', 'Live Capital & Track B Ph.3', '实盘解锁与分支 B 三期', '실전 전환 & 트랙 B 3단계')}
                 </div>
                 <p className="text-[11px] text-slate-400 leading-relaxed">
                   {tr(
-                    'Chỉ mở khóa đặt lệnh tiền thật sau khi qua đủ cổng nghiệm thu 95% CI và tái huấn luyện V3.1 v2 (-20%/24h).',
-                    'Real-money trading unlocks only after passing 95% CI live gate & retraining V3.1 v2 (-20%/24h).',
-                    '仅在通过 95% 置信实盘门禁并完成 V3.1 v2 (-20%/24h) 重训后才允许解锁实盘。',
-                    '95% 신뢰도 실전 게이트 통과 및 V3.1 v2 (-20%/24h) 재학습 후에만 실거래를 해제합니다.'
+                    'Chỉ mở khóa tiền thật Nhánh A sau khi qua cổng nghiệm thu 95% CI + Binance Demo; Nhánh B xét Pha 3 sau 30–50 lệnh đóng Shadow.',
+                    'Unlock Track A live only after 95% CI live gate + Binance Demo; evaluate Track B Phase 3 after 30–50 closed shadow trades.',
+                    '分支 A 仅在通过 95% CI 门禁与 Binance Demo 后解锁实盘；分支 B 累计 30–50 笔模拟平仓后再评估三期。',
+                    '트랙 A는 95% CI 게이트와 Binance Demo 통과 후 실전 해제; 트랙 B는 섀도우 30–50건 종료 후 3단계 평가.'
                   )}
                 </p>
                 <div className="text-[10px] font-mono text-slate-400">

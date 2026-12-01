@@ -92,6 +92,10 @@ if p.exists():
         ]
     if isinstance(data.get("scanner"), dict):
         data["scanner"]["shadow_telegram_enabled"] = False
+    if isinstance(data.get("self_learning"), dict):
+        data["self_learning"]["enabled"] = False
+    if isinstance(data.get("candidate_comparison"), dict):
+        data["candidate_comparison"]["decision_interval_minutes"] = 60
     if isinstance(data.get("fibo_trend_short"), dict):
         data["fibo_trend_short"]["enabled"] = True
         data["fibo_trend_short"]["universe_mode"] = "rolling_pit_top50"
