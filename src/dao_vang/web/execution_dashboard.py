@@ -127,8 +127,14 @@ def dashboard(settings, period="7d"):
             "SELECT id,at,action,status FROM commands ORDER BY at DESC LIMIT 20"
         ).fetchall()
         activity = db.execute(
-            "SELECT seq,at,kind,payload FROM journal WHERE kind NOT IN ('equity','trade','user_stream','user_stream_event') ORDER BY seq DESC LIMIT 40"
+            "SELECT seq,at,kind,payload FROM journal WHERE kind NOT IN ('equity','trade','user_stream','user_stream_event','execution_microstructure') ORDER BY seq DESC LIMIT 40"
         ).fetchall()
+        micro_rows = db.execute(
+            "SELECT payload FROM journal WHERE kind='execution_microstructure' ORDER BY seq DESC LIMIT 500"
+        ).fetchall()
+        limit_expired_count = db.execute(
+            "SELECT COUNT(*) FROM journal WHERE kind='limit_entry_expired'"
+        ).fetchone()[0]
     trades = result["trades"]
     closed = [t for t in trades if t["status"] == "closed"]
     profits = [number(t.get("net_pnl")) for t in closed]
@@ -282,5 +288,50 @@ def dashboard(settings, period="7d"):
         result["progress"].update(
             observed_days=0, independent_events=0, time_windows=0, stage="read_only"
         )
+    micro_items = [json.loads(r[0]) for r in micro_rows]
+    if micro_items:
+        import statistics
+
+        spreads = [float(x["spread_bps"]) for x in micro_items if number(x.get("spread_bps")) is not None]
+        impacts = sorted(
+            float(x["l2_market_impact_bps"])
+            for x in micro_items
+            if number(x.get("l2_market_impact_bps")) is not None
+        )
+        ref_slips = [
+            float(x["reference_to_bid_slip_bps"])
+            for x in micro_items
+            if number(x.get("reference_to_bid_slip_bps")) is not None
+        ]
+        latencies = [
+            float(x["quote_latency_ms"])
+            for x in micro_items
+            if number(x.get("quote_latency_ms")) is not None
+        ]
+        limit_attempted = sum(1 for x in micro_items if x.get("entry_mode") == "limit_pullback")
+        p95_idx = min(len(impacts) - 1, int(0.95 * len(impacts))) if impacts else 0
+        result["microstructure_summary"] = {
+            "samples": len(micro_items),
+            "median_spread_bps": round(statistics.median(spreads), 3) if spreads else None,
+            "median_l2_impact_bps": round(statistics.median(impacts), 3) if impacts else None,
+            "p95_l2_impact_bps": round(impacts[p95_idx], 3) if impacts else None,
+            "median_ref_to_bid_slip_bps": round(statistics.median(ref_slips), 3) if ref_slips else None,
+            "median_quote_latency_ms": round(statistics.median(latencies), 2) if latencies else None,
+            "limit_entries_attempted": limit_attempted,
+            "limit_entries_expired": int(limit_expired_count),
+            "latest": micro_items[0],
+        }
+    else:
+        result["microstructure_summary"] = {
+            "samples": 0,
+            "median_spread_bps": None,
+            "median_l2_impact_bps": None,
+            "p95_l2_impact_bps": None,
+            "median_ref_to_bid_slip_bps": None,
+            "median_quote_latency_ms": None,
+            "limit_entries_attempted": 0,
+            "limit_entries_expired": int(limit_expired_count),
+            "latest": None,
+        }
     result.pop("history", None)
     return result

@@ -34,6 +34,7 @@ SYNC_PATHS = (
     "src/dao_vang/execution/paper.py",
     "src/dao_vang/execution/sources.py",
     "src/dao_vang/fibo_short/adaptive_policy_v427.py",
+    "src/dao_vang/fibo_short/challenger_v427_shadow.py",
     "src/dao_vang/fibo_short/scanner_lane.py",
     "src/dao_vang/scanner/daemon.py",
     "src/dao_vang/scanner/healthcheck.py",
@@ -53,7 +54,7 @@ BK="/var/backups/dao-vang/prod-2tier-$TS"
 sudo mkdir -p "$BK"
 sudo cp -a "$RT/configs/msi-production.yaml" "$RT/configs/live.yaml" "$RT/CHANGELOG.md" "$BK/" 2>/dev/null || true
 sudo cp -a "$RT/frontend/dist" "$BK/frontend_dist" 2>/dev/null || true
-for rel in src/dao_vang/config/settings.py src/dao_vang/execution/contracts.py src/dao_vang/execution/engine.py src/dao_vang/execution/paper.py src/dao_vang/execution/sources.py src/dao_vang/fibo_short/adaptive_policy_v427.py src/dao_vang/fibo_short/scanner_lane.py src/dao_vang/scanner/daemon.py src/dao_vang/scanner/healthcheck.py src/dao_vang/scoring/engine_comparison.py src/dao_vang/web/api_server.py src/dao_vang/web/execution_api.py src/dao_vang/web/execution_dashboard.py; do
+for rel in src/dao_vang/config/settings.py src/dao_vang/execution/contracts.py src/dao_vang/execution/engine.py src/dao_vang/execution/paper.py src/dao_vang/execution/sources.py src/dao_vang/fibo_short/adaptive_policy_v427.py src/dao_vang/fibo_short/challenger_v427_shadow.py src/dao_vang/fibo_short/scanner_lane.py src/dao_vang/scanner/daemon.py src/dao_vang/scanner/healthcheck.py src/dao_vang/scoring/engine_comparison.py src/dao_vang/web/api_server.py src/dao_vang/web/execution_api.py src/dao_vang/web/execution_dashboard.py; do
   if sudo test -f "$RT/$rel"; then
     sudo mkdir -p "$BK/$(dirname "$rel")"
     sudo cp -a "$RT/$rel" "$BK/$rel"
@@ -129,6 +130,8 @@ if p.exists():
         exec_cfg["first_attempt_only_wave"] = True
         exec_cfg["adaptive_regime_sizing"] = True
         exec_cfg["tiered_pit_sizing"] = True
+        exec_cfg["require_nonnegative_funding"] = True
+        exec_cfg["entry_order_mode"] = "market"
         exec_cfg["enable_trailing_tp"] = False
         exec_cfg["trailing_trigger_atr"] = 1.5
         exec_cfg["trailing_callback_atr"] = 1.0
@@ -244,7 +247,7 @@ http:
 YML
 fi
 echo "$REV" | sudo tee "$RT/.git/refs/heads/main" >/dev/null
-sudo docker exec daovang-oracle-scanner python -c "from pathlib import Path; from dao_vang.config.settings import AppSettings; s = AppSettings.from_yaml(Path('/app/configs/msi-production.yaml')); assert s.scanner.shadow_telegram_enabled is False and s.execution.enabled is True and s.execution.initial_equity == 10000.0 and s.execution.live_activated is False and s.execution.risk_based_sizing is True and s.execution.enable_staged_tp is True"
+sudo docker exec daovang-oracle-scanner python -c "from pathlib import Path; from dao_vang.config.settings import AppSettings; s = AppSettings.from_yaml(Path('/app/configs/msi-production.yaml')); assert s.scanner.shadow_telegram_enabled is False and s.execution.enabled is True and s.execution.initial_equity == 10000.0 and s.execution.live_activated is False and s.execution.risk_based_sizing is True and s.execution.enable_staged_tp is True and s.execution.require_nonnegative_funding is True"
 COMPOSE_DIR="$(dirname "$(dirname "$RT")")/code"
 COMPOSE_PROJECT="$(basename "$(dirname "$COMPOSE_DIR")")"
 if sudo test -f /tmp/daovang_compose_changed; then

@@ -66,6 +66,12 @@ def status(settings):
             "tiered_pit_sizing": bool(
                 getattr(settings.execution, "tiered_pit_sizing", False)
             ),
+            "require_nonnegative_funding": bool(
+                getattr(settings.execution, "require_nonnegative_funding", False)
+            ),
+            "entry_order_mode": str(
+                getattr(settings.execution, "entry_order_mode", "market")
+            ),
             "execution_policy_version": "v4.0.27"
             if any(
                 bool(getattr(settings.execution, flag, False))
@@ -76,6 +82,7 @@ def status(settings):
                     "first_attempt_only_wave",
                     "adaptive_regime_sizing",
                     "tiered_pit_sizing",
+                    "require_nonnegative_funding",
                 )
             )
             else "v4.0.21",

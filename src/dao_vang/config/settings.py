@@ -5,7 +5,14 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
-from pydantic import AliasChoices, BaseModel, Field, HttpUrl, StringConstraints, model_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    Field,
+    HttpUrl,
+    StringConstraints,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -431,6 +438,26 @@ class ExecutionConfig(BaseModel):
     tiered_pit_sizing: bool = Field(
         default=False,
         description="P2.2: Apply 0.5x risk and lower slot priority to PIT tail symbols (rank > 35 or wick_p90 >= 2.4%)",
+    )
+    require_nonnegative_funding: bool = Field(
+        default=False,
+        description="G2 Funding Crowding Guard: block short entry when latest perpetual funding rate is negative (< 0)",
+    )
+    entry_order_mode: Literal["market", "limit_pullback"] = Field(
+        default="market",
+        description="Entry mode: immediate market SELL or maker limit pullback SELL with TTL",
+    )
+    entry_limit_offset_bps: float = Field(
+        default=10.0,
+        ge=0.0,
+        le=100.0,
+        description="Price offset in bps above best ask for limit_pullback SELL entry",
+    )
+    entry_limit_ttl_seconds: int = Field(
+        default=120,
+        ge=15,
+        le=900,
+        description="Max wait time in seconds before cancelling an unfilled limit_pullback entry",
     )
 
 

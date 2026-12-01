@@ -222,6 +222,8 @@ execution:
   first_attempt_only_wave: true
   adaptive_regime_sizing: true
   tiered_pit_sizing: true
+  require_nonnegative_funding: true
+  entry_order_mode: market
   enable_trailing_tp: false
   trailing_trigger_atr: 1.5
   trailing_callback_atr: 1.0

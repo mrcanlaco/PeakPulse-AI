@@ -1756,6 +1756,20 @@ class APIHandler(BaseHTTPRequestHandler):
                     )
                 health_str = str(snap.get("health", "healthy"))
                 age_sec = float(snap.get("heartbeat_age_seconds", 0.0))
+                challenger_v427 = None
+                try:
+                    from dao_vang.fibo_short.challenger_v427_shadow import (
+                        ChallengerV427ShadowStore,
+                    )
+
+                    challenger_db = (
+                        _settings.paths.data_dir
+                        / "fibo_trend_short"
+                        / "challenger_v427_shadow.sqlite3"
+                    )
+                    challenger_v427 = ChallengerV427ShadowStore(challenger_db).read_summary()
+                except Exception as exc_ch:
+                    logger.warning("challenger_v427_read_warning error=%s", exc_ch)
                 payload = {
                     "status": "ok",
                     "health": {
@@ -1795,6 +1809,7 @@ class APIHandler(BaseHTTPRequestHandler):
                     "open_positions": all_open_positions,
                     "closed_trades": all_closed_trades,
                     "pit_top50_membership": pit_meta,
+                    "challenger_v427": challenger_v427,
                 }
             else:
                 payload = {"status": "unavailable", "pit_top50_membership": pit_meta}

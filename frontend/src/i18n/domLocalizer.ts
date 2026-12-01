@@ -367,6 +367,46 @@ const PHRASE_MAP: ReadonlyArray<readonly [vi: string, LangTuple]> = [
     ['PIT Top-35 Tiered 0.5x', 'Top-35 分层风控 0.5x', 'Top-35 계층 사이징 0.5x'],
   ],
   [
+    'Chặn Funding Âm (≥ 0)',
+    ['Block Negative Funding (≥ 0)', '拦截负资金费率 (≥ 0)', '음수 펀딩 차단 (≥ 0)'],
+  ],
+  [
+    'Vào lệnh Limit Pullback',
+    ['Limit Pullback Entry', '限价回调入场', '지정가 되돌림 진입'],
+  ],
+  [
+    'Đo lường sổ lệnh L1/L2',
+    ['L1/L2 Orderbook Telemetry', 'L1/L2 盘口微结构遥测', 'L1/L2 오더북 텔레메트리'],
+  ],
+  [
+    'Spread trung vị',
+    ['Median spread', '中位点差', '중앙 스프레드'],
+  ],
+  [
+    'Trượt giá L2',
+    ['L2 impact', 'L2 冲击成本', 'L2 슬리피지'],
+  ],
+  [
+    'Độ trễ quote',
+    ['Quote latency', '报价延迟', '호가 지연'],
+  ],
+  [
+    'Chặn Short khi Funding âm (chống short-squeeze · G2)',
+    [
+      'Blocked Short on negative funding (anti-squeeze · G2)',
+      '负资金费率拦截做空（防轧空 · G2）',
+      '음수 펀딩 숏 차단 (숏 스퀴즈 방지 · G2)',
+    ],
+  ],
+  [
+    'Hủy lệnh Limit vào muộn hết hạn TTL',
+    [
+      'Cancelled unfilled limit entry after TTL expiry',
+      '限价入场超时取消 (TTL)',
+      '미체결 지정가 진입 TTL 만료 취소',
+    ],
+  ],
+  [
     'MÔ PHỎNG',
     ['SIMULATION', '模拟盘', '시뮬레이션'],
   ],

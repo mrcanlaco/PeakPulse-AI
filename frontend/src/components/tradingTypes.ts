@@ -31,6 +31,18 @@ export type TradingSnapshot = {
     first_attempt_only_wave?: boolean;
     adaptive_regime_sizing?: boolean;
     tiered_pit_sizing?: boolean;
+    require_nonnegative_funding?: boolean;
+    entry_order_mode?: string;
+  };
+  microstructure_summary?: {
+    samples: number;
+    median_spread_bps: number | null;
+    median_l2_impact_bps: number | null;
+    p95_l2_impact_bps: number | null;
+    median_ref_to_bid_slip_bps: number | null;
+    median_quote_latency_ms: number | null;
+    limit_entries_attempted: number;
+    limit_entries_expired: number;
   }; account: {
     equity: number; wallet: number; available: number; unrealized: number;
     peak: number; drawdown: number; at: string; maintenance_margin?: number;
@@ -75,6 +87,8 @@ const messages: Record<string, string> = {
   account_monitor_unavailable: 'Chưa đọc được tài khoản; kiểm tra kết nối',
   wave_first_attempt_missed: 'Đã bỏ qua sóng do lỡ lần xác nhận đầu (P1.3)',
   regime_requires_elite_sniper: 'BTC chưa suy yếu · yêu cầu chuẩn Elite Sniper (P2.1)',
+  negative_funding_short_squeeze_guard: 'Chặn Short khi Funding âm (chống short-squeeze · G2)',
+  limit_entry_expired: 'Hủy lệnh Limit vào muộn hết hạn TTL',
 };
 export const explainTrading = (value?: string) => !value ? '—' : messages[value] ?? value;
 export const tradingMoney = (value?: number | null) => value == null || !Number.isFinite(value) ? '—' : `${value.toFixed(2)} USDT`;

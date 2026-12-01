@@ -1868,6 +1868,71 @@ def evaluate_and_report_shadow_health(
     return summary
 
 
+def fetch_all_funding_rates(base_url: str = "https://fapi.binance.com") -> dict[str, float]:
+    """Fetch latest perpetual funding rates for all USDT-M futures symbols (fail-safe)."""
+    norm_url = base_url.rstrip("/")
+    try:
+        resp = _HTTP_CLIENT.get(f"{norm_url}/fapi/v1/premiumIndex")
+        resp.raise_for_status()
+        raw = resp.json()
+    except Exception as exc:
+        logger.warning("fibo_funding_rates_fetch_failed", error=str(exc))
+        return {}
+    if not isinstance(raw, list):
+        return {}
+    out: dict[str, float] = {}
+    for row in raw:
+        if not isinstance(row, dict):
+            continue
+        sym = str(row.get("symbol", "")).strip().upper()
+        val = row.get("lastFundingRate")
+        if sym and val is not None:
+            try:
+                out[sym] = float(val)
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
+def _compute_btc_weak_context(
+    base_url: str,
+    higher_timeframes: Sequence[str],
+) -> dict[str, Any]:
+    """Compute canonical PIT BTCUSDT ewmac_16_64 <= 0 (`btc_weak`) per HTF (4h/1d).
+
+    Matches `research_v407.py` / `research_v4_0_21`: uses closed HTF BTCUSDT candles
+    and strictly causal `compute_canonical_pst_series(closes, use_bfill=False)`.
+    """
+    from dao_vang.fibo_short.detector import compute_canonical_pst_series
+
+    by_tf: dict[str, dict[str, Any]] = {}
+    for raw_tf in higher_timeframes:
+        tf = str(raw_tf).strip().lower()
+        if tf not in ("4h", "1d"):
+            continue
+        try:
+            klines = fetch_closed_klines(
+                "BTCUSDT",
+                tf,  # type: ignore[arg-type]
+                base_url=base_url,
+                limit=120,
+            )
+            if len(klines) < 20:
+                continue
+            closes = [float(k["close"]) for k in klines]
+            _, _, ew16_64, _ = compute_canonical_pst_series(closes, use_bfill=False)
+            last_ew = float(ew16_64[-1])
+            by_tf[tf] = {
+                "ewmac_16_64": round(last_ew, 4),
+                "btc_weak": bool(last_ew <= 0.0),
+                "close_time": klines[-1].get("close_time"),
+                "close": round(float(klines[-1]["close"]), 2),
+            }
+        except Exception as exc:
+            logger.warning("fibo_btc_weak_context_error", timeframe=tf, error=str(exc))
+    return {"symbol": "BTCUSDT", "rule": "ewmac_16_64<=0", "by_tf": by_tf}
+
+
 def run_cycle(
     settings: AppSettings,
     *,
@@ -1900,6 +1965,9 @@ def run_cycle(
     tier_s_set = {str(s).strip().upper() for s in universe_cfg.get("tier_s_core", DEFAULT_TIER_S_CORE)}
     tier_a_set = {str(s).strip().upper() for s in universe_cfg.get("tier_a_extended", [])}
     base_url = str(settings.binance.base_url).rstrip("/")
+    btc_context = _compute_btc_weak_context(base_url, cfg.higher_timeframes)
+    btc_by_tf = btc_context.get("by_tf") or {}
+    funding_by_sym = fetch_all_funding_rates(base_url)
 
     signals: list[FiboShortSignal] = []
     max_workers = max(1, min(6, int(settings.collection.max_concurrency)))
@@ -1927,6 +1995,14 @@ def run_cycle(
                         sig.alpha_layers["universe_tier"] = "TIER_A"
                     else:
                         sig.alpha_layers["universe_tier"] = "DYNAMIC"
+                    btc_tf_info = btc_by_tf.get(str(sig.higher_timeframe).lower())
+                    if btc_tf_info is not None:
+                        sig.alpha_layers["btc_weak"] = bool(btc_tf_info["btc_weak"])
+                        sig.alpha_layers["btc_ewmac_16_64"] = btc_tf_info["ewmac_16_64"]
+                    if sig.symbol in funding_by_sym:
+                        fr = funding_by_sym[sig.symbol]
+                        sig.alpha_layers["funding_rate"] = fr
+                        sig.alpha_layers["funding_rate_bps"] = round(fr * 10000.0, 3)
                 signals.extend(sym_signals)
             except Exception as exc:
                 logger.warning("fibo_symbol_scan_error", symbol=sym, error=str(exc))
@@ -1987,6 +2063,21 @@ def run_cycle(
 
     shadow_comparison = store.refresh_and_build_shadow_comparison(live_prices, now_iso)
 
+    challenger_v427: dict[str, Any] | None = None
+    try:
+        from dao_vang.fibo_short.challenger_v427_shadow import (
+            update_challenger_v427_shadow,
+        )
+
+        challenger_v427 = update_challenger_v427_shadow(
+            storage_dir=storage_dir,
+            signals=signals,
+            live_prices=live_prices,
+            now=now,
+        )
+    except Exception as exc:
+        logger.warning("fibo_challenger_v427_update_failed", error=str(exc))
+
     shadow_health_monitor = evaluate_and_report_shadow_health(
         settings=settings,
         storage_dir=storage_dir,
@@ -2039,6 +2130,8 @@ def run_cycle(
             "wick_p90_max_pct": 3.2,
             "min_active_days": 50,
         },
+        "btc_context": btc_context,
+        "challenger_v427": challenger_v427,
         "shadow_comparison": shadow_comparison,
         "shadow_health_monitor": shadow_health_monitor,
         "config": {

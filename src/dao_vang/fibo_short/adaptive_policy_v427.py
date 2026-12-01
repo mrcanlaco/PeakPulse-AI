@@ -34,6 +34,7 @@ class AdaptivePolicyConfig:
     core_pit_max_rank: int = 35
     core_max_wick_p90_pct: float = 2.4
     tail_tier_multiplier: float = 0.50
+    require_nonnegative_funding: bool = True
 
 
 @dataclass(frozen=True)
@@ -63,11 +64,12 @@ def evaluate_adaptive_signal(
     matched_policies: Sequence[str] | None,
     pit_rank: int | None,
     pit_wick_p90_pct: float | None,
+    funding_rate: float | None = None,
     wave_key: str | None = None,
     attempted_waves: set[str] | None = None,
     config: AdaptivePolicyConfig = AdaptivePolicyConfig(),
 ) -> AdaptiveDecision:
-    """Evaluate P1.3 + P2.1 + P2.2 admission and risk scaling for one signal."""
+    """Evaluate P1.3 + P2.1 + P2.2 + Funding Crowding Guard admission and risk scaling."""
     if (
         config.first_attempt_only_wave
         and wave_key
@@ -79,6 +81,18 @@ def evaluate_adaptive_signal(
             risk_multiplier=0.0,
             tier="rejected",
             reason="wave_first_attempt_missed",
+        )
+
+    if (
+        config.require_nonnegative_funding
+        and funding_rate is not None
+        and float(funding_rate) < 0.0
+    ):
+        return AdaptiveDecision(
+            allowed=False,
+            risk_multiplier=0.0,
+            tier="rejected",
+            reason="negative_funding_short_squeeze_guard",
         )
 
     risk_mult = 1.0

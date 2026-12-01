@@ -101,7 +101,14 @@ export function ExecutionDashboard({
             {data.config.first_attempt_only_wave && <span className="rounded-full border border-slate-700 bg-slate-900/80 px-2 py-0.5 text-slate-300">Chống vào muộn sóng</span>}
             {data.config.adaptive_regime_sizing && <span className="rounded-full border border-slate-700 bg-slate-900/80 px-2 py-0.5 text-slate-300">Phòng thủ theo BTC 0.5x</span>}
             {data.config.tiered_pit_sizing && <span className="rounded-full border border-slate-700 bg-slate-900/80 px-2 py-0.5 text-slate-300">Phân tầng Top-35 · 0.5x</span>}
+            {data.config.require_nonnegative_funding && <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-emerald-200">Chặn Funding Âm (≥ 0)</span>}
+            {data.config.entry_order_mode === 'limit_pullback' && <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-sky-200">Vào lệnh Limit Pullback</span>}
           </div>
+        )}
+        {!data?.read_only && (data?.microstructure_summary?.samples ?? 0) > 0 && (
+          <p className="mt-1.5 text-[11px] text-slate-500">
+            Đo lường sổ lệnh L1/L2 ({data?.microstructure_summary?.samples} mẫu): Spread trung vị {data?.microstructure_summary?.median_spread_bps?.toFixed(2) ?? '—'} bps · Trượt giá L2 {data?.microstructure_summary?.median_l2_impact_bps?.toFixed(2) ?? '—'} bps · Độ trễ quote {data?.microstructure_summary?.median_quote_latency_ms?.toFixed(0) ?? '—'} ms
+          </p>
         )}
       </div>
       <div className="space-y-2 sm:text-right"><span data-testid="trading-environment" className={`inline-flex rounded-full border px-3 py-1 text-[10px] font-bold tracking-wider ${data?.environment === 'live' ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-amber-500/40 bg-amber-500/10 text-amber-300'}`}>{environment}{data?.read_only ? ' · CHỈ ĐỌC' : ''}</span>

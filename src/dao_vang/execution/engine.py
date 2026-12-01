@@ -190,10 +190,33 @@ class ExecutionEngine:
             return  # Never resubmit an uncertain entry, including after restart.
         filled = float(entry["executedQty"])
         if entry["status"] not in TERMINAL:
-            if filled:
+            if trade.get("entry_mode") == "limit_pullback":
+                exp_raw = trade.get("entry_expires_at")
+                expired = False
+                if exp_raw:
+                    try:
+                        expired = utc_now() >= datetime.fromisoformat(exp_raw)
+                    except ValueError:
+                        expired = True
+                if not expired:
+                    return  # Wait for maker limit pullback fill within TTL
                 self.broker.cancel(trade["symbol"], trade["entry_id"])
-            self.pause("entry_not_terminal")
-            return
+                entry = self.broker.order(trade["symbol"], trade["entry_id"]) or entry
+                filled = float(entry["executedQty"])
+                if filled == 0:
+                    trade["status"] = "rejected"
+                    trade["auto_close_reason"] = "limit_entry_expired"
+                    self.store.trade(trade)
+                    self.store.record(
+                        "limit_entry_expired",
+                        {"trade": trade["id"], "symbol": trade["symbol"]},
+                    )
+                    return
+            else:
+                if filled:
+                    self.broker.cancel(trade["symbol"], trade["entry_id"])
+                self.pause("entry_not_terminal")
+                return
         if filled == 0:
             trade["status"] = "rejected"
             self.store.trade(trade)
@@ -612,7 +635,56 @@ class ExecutionEngine:
                 getattr(self.settings, "adaptive_regime_sizing", False)
             ),
             tiered_pit_sizing=bool(getattr(self.settings, "tiered_pit_sizing", False)),
+            require_nonnegative_funding=bool(
+                getattr(self.settings, "require_nonnegative_funding", False)
+            ),
         )
+
+    @staticmethod
+    def _measure_entry_microstructure(
+        quote: dict,
+        qty: float,
+        reference_price: float,
+        quote_latency_ms: float,
+        max_slippage_bps: float,
+    ) -> dict:
+        """Compute L1/L2 orderbook telemetry at exact entry decision time."""
+        bid = float(quote["bid"])
+        ask = float(quote["ask"])
+        spread_bps = (ask - bid) / bid * 10000.0 if bid > 0 else 0.0
+        ref_to_bid_bps = (
+            (reference_price - bid) / reference_price * 10000.0
+            if reference_price > 0
+            else 0.0
+        )
+        bids = quote.get("bids") or []
+        rem = qty
+        cost_acc = 0.0
+        filled_acc = 0.0
+        depth_usd = 0.0
+        min_px = bid * (1.0 - max_slippage_bps / 10000.0)
+        for level in bids:
+            px, sz = float(level[0]), float(level[1])
+            if px >= min_px:
+                depth_usd += px * sz
+            if rem > 0 and sz > 0:
+                take = min(rem, sz)
+                cost_acc += take * px
+                filled_acc += take
+                rem -= take
+        vwap_sell = (cost_acc / filled_acc) if filled_acc > 0 else bid
+        l2_impact_bps = (bid - vwap_sell) / bid * 10000.0 if bid > 0 else 0.0
+        return {
+            "reference_price": round(reference_price, 8),
+            "bid": round(bid, 8),
+            "ask": round(ask, 8),
+            "spread_bps": round(spread_bps, 3),
+            "reference_to_bid_slip_bps": round(ref_to_bid_bps, 3),
+            "l2_vwap_sell_price": round(vwap_sell, 8),
+            "l2_market_impact_bps": round(max(0.0, l2_impact_bps), 3),
+            "depth_usd_within_max_slip": round(depth_usd, 2),
+            "quote_latency_ms": round(quote_latency_ms, 2),
+        }
 
     def _record_attempted_wave(self, wave_key: str | None) -> None:
         if not wave_key or not getattr(self.settings, "first_attempt_only_wave", False):
@@ -665,6 +737,7 @@ class ExecutionEngine:
             matched_policies=getattr(signal, "matched_policies", None),
             pit_rank=getattr(signal, "pit_rank", None),
             pit_wick_p90_pct=getattr(signal, "pit_wick_p90_pct", None),
+            funding_rate=getattr(signal, "funding_rate", None),
             wave_key=getattr(signal, "wave_key", None),
             attempted_waves=attempted_waves,
             config=adaptive_cfg,
@@ -686,7 +759,9 @@ class ExecutionEngine:
             self._record_attempted_wave(getattr(signal, "wave_key", None))
             return "insufficient_margin"
         rules = self.broker.get_symbol_rules(signal.symbol)
+        t_q0 = time.perf_counter()
         quote = self.broker.quote(signal.symbol)
+        quote_latency_ms = (time.perf_counter() - t_q0) * 1000.0
         bid, ask = quote["bid"], quote["ask"]
         if (
             not 0 < bid <= ask
@@ -749,6 +824,31 @@ class ExecutionEngine:
         if acceptable_depth < qty:
             return "insufficient_depth"
         target = target_profit(qty, bid, signal.atr, self.settings)
+        micro = self._measure_entry_microstructure(
+            quote,
+            qty,
+            signal.reference_price,
+            quote_latency_ms,
+            self.settings.max_slippage_bps,
+        )
+        entry_mode = getattr(self.settings, "entry_order_mode", "market")
+        entry_limit_price = None
+        entry_expires_at = None
+        if entry_mode == "limit_pullback":
+            from datetime import timedelta
+
+            offset_bps = float(getattr(self.settings, "entry_limit_offset_bps", 10.0))
+            ttl_sec = int(getattr(self.settings, "entry_limit_ttl_seconds", 120))
+            raw_limit = ask * (1.0 + offset_bps / 10000.0)
+            entry_limit_price = floor_step(raw_limit, rules["tick_size"])
+            if entry_limit_price <= 0:
+                entry_limit_price = floor_step(ask, rules["tick_size"])
+            entry_expires_at = (now + timedelta(seconds=ttl_sec)).isoformat()
+            micro["entry_limit_price"] = entry_limit_price
+        micro["entry_mode"] = entry_mode
+        micro["symbol"] = signal.symbol
+        micro["event_id"] = signal.event_id
+
         self.broker.prepare_symbol(signal.symbol)
         identity = digest(
             {
@@ -763,6 +863,10 @@ class ExecutionEngine:
             "signal": signal.model_dump(mode="json"),
             "status": "entry_pending",
             "entry_id": "dv-e-" + identity[:24],
+            "entry_mode": entry_mode,
+            "entry_limit_price": entry_limit_price,
+            "entry_expires_at": entry_expires_at,
+            "entry_microstructure": micro,
             "target": target,
             "requested_qty": qty,
             "risk_multiplier": risk_mult,
@@ -771,6 +875,7 @@ class ExecutionEngine:
             "rules": rules,
             "created_at": now.isoformat(),
         }
+        self.store.record("execution_microstructure", micro)
         # After a restored journal, a deterministic client id may already exist
         # on Binance even though the local record was lost.
         previous = self.broker.order(signal.symbol, trade["entry_id"])
@@ -781,12 +886,21 @@ class ExecutionEngine:
             self.pause("recovered_exchange_entry")
             return "submitted"
         try:
-            self.broker.submit(
-                signal.symbol,
-                trade["entry_id"],
-                "SELL",
-                format_to_step(qty, rules["market_step"]),
-            )
+            if entry_mode == "limit_pullback" and entry_limit_price is not None:
+                self.broker.submit(
+                    signal.symbol,
+                    trade["entry_id"],
+                    "SELL",
+                    format_to_step(qty, rules["step_size"]),
+                    price=format_to_step(entry_limit_price, rules["tick_size"]),
+                )
+            else:
+                self.broker.submit(
+                    signal.symbol,
+                    trade["entry_id"],
+                    "SELL",
+                    format_to_step(qty, rules["market_step"]),
+                )
         except ExchangeError as exc:
             if not exc.uncertain:
                 trade["status"] = "rejected"

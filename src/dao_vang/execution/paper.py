@@ -109,10 +109,14 @@ class PaperBroker:
                     start = next_start
             self.data["funding_cursor"] = now
             for order in list(self.data["orders"].values()):
-                if order["status"] == "NEW" and self.quote(order["symbol"])[
-                    "ask"
-                ] <= float(order["price"]):
-                    self._fill(order, float(order["price"]))
+                if order["status"] != "NEW":
+                    continue
+                q = self.quote(order["symbol"])
+                limit_px = float(order["price"])
+                if order["side"] == "BUY" and q["ask"] <= limit_px:
+                    self._fill(order, limit_px)
+                elif order["side"] == "SELL" and q["bid"] >= limit_px:
+                    self._fill(order, limit_px)
             self.save()
         except Exception:
             self.data = before

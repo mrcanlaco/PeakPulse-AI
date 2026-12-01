@@ -310,13 +310,24 @@ def fibo_short_signals(
             continue
 
         pit_row = pit_by_symbol.get(symbol) or {}
-        raw_rank = pit_row.get("rank")
-        raw_wick = pit_row.get("wick_p90_pct")
-        alpha_layers = item.get("alpha_layers") or {}
-        btc_weak_val = wave.get("btc_weak")
-        if btc_weak_val is None and isinstance(alpha_layers, dict):
-            btc_weak_val = alpha_layers.get("btc_weak")
+        alpha_layers = item.get("alpha_layers") if isinstance(item.get("alpha_layers"), dict) else {}
+        raw_rank = alpha_layers.get("pit_top50_rank")
+        if raw_rank is None:
+            raw_rank = pit_row.get("rank")
+        raw_wick = alpha_layers.get("wick_p90_pct")
+        if raw_wick is None:
+            raw_wick = pit_row.get("wick_p90_pct")
         htf = str(item.get("higher_timeframe") or "").strip().lower() or None
+        btc_weak_val = wave.get("btc_weak")
+        if btc_weak_val is None:
+            btc_weak_val = alpha_layers.get("btc_weak")
+        if btc_weak_val is None and htf:
+            btc_ctx = payload.get("btc_context")
+            if isinstance(btc_ctx, dict):
+                tf_entry = (btc_ctx.get("by_tf") or {}).get(htf)
+                if isinstance(tf_entry, dict):
+                    btc_weak_val = tf_entry.get("btc_weak")
+        raw_funding = alpha_layers.get("funding_rate")
         swing_hi_t = str(wave.get("swing_high_time") or "")
         imp_lo_t = str(wave.get("impulse_low_time") or "")
         w_key = (
@@ -344,6 +355,7 @@ def fibo_short_signals(
             btc_weak=bool(btc_weak_val) if btc_weak_val is not None else None,
             pit_rank=int(raw_rank) if raw_rank is not None else None,
             pit_wick_p90_pct=float(raw_wick) if raw_wick is not None else None,
+            funding_rate=float(raw_funding) if raw_funding is not None else None,
             matched_policies=sorted(matched),
             eligible=not reasons,
             reasons=reasons,

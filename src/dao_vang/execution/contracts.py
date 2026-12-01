@@ -99,6 +99,7 @@ class TradeSignal(BaseModel):
     btc_weak: bool | None = None
     pit_rank: int | None = Field(default=None, ge=1)
     pit_wick_p90_pct: float | None = Field(default=None, ge=0.0)
+    funding_rate: float | None = None
     matched_policies: list[str] = Field(default_factory=list)
     eligible: bool
     reasons: list[str] = Field(default_factory=list)
