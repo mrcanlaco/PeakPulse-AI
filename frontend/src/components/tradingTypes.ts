@@ -24,6 +24,13 @@ export type TradingSnapshot = {
     stop_loss?: boolean;
     sl_max_loss?: number;
     signal_source?: string;
+    execution_policy_version?: string;
+    risk_based_sizing?: boolean;
+    enable_staged_tp?: boolean;
+    prioritize_d1?: boolean;
+    first_attempt_only_wave?: boolean;
+    adaptive_regime_sizing?: boolean;
+    tiered_pit_sizing?: boolean;
   }; account: {
     equity: number; wallet: number; available: number; unrealized: number;
     peak: number; drawdown: number; at: string; maintenance_margin?: number;
@@ -66,6 +73,8 @@ const messages: Record<string, string> = {
   'binance_error_-1021': 'Đồng hồ máy lệch so với Binance; cần đồng bộ thời gian',
   'binance_error_-1022': 'Binance chưa chấp nhận chữ ký; kiểm tra API Secret HMAC',
   account_monitor_unavailable: 'Chưa đọc được tài khoản; kiểm tra kết nối',
+  wave_first_attempt_missed: 'Đã bỏ qua sóng do lỡ lần xác nhận đầu (P1.3)',
+  regime_requires_elite_sniper: 'BTC chưa suy yếu · yêu cầu chuẩn Elite Sniper (P2.1)',
 };
 export const explainTrading = (value?: string) => !value ? '—' : messages[value] ?? value;
 export const tradingMoney = (value?: number | null) => value == null || !Number.isFinite(value) ? '—' : `${value.toFixed(2)} USDT`;

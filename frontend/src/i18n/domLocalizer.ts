@@ -339,6 +339,34 @@ const PHRASE_MAP: ReadonlyArray<readonly [vi: string, LangTuple]> = [
     ['Live Account & Execution', '实盘账户与执行引擎', '실계좌 및 주문 실행'],
   ],
   [
+    'Thực thi v4.0.27',
+    ['Execution v4.0.27', '执行引擎 v4.0.27', '실행 엔진 v4.0.27'],
+  ],
+  [
+    'Đi vốn theo rủi ro ATR',
+    ['ATR Risk-Based Sizing', 'ATR 风险动态仓位', 'ATR 리스크 기반 사이징'],
+  ],
+  [
+    'Limit TP 50/30/20 + BE',
+    ['Limit TP 50/30/20 + BE', '限价分批止盈 50/30/20 + 保本', '지정가 분할 익절 50/30/20 + 본절'],
+  ],
+  [
+    'Ưu tiên khung 1D',
+    ['1D Timeframe Priority', '1D 周期优先', '1D 타임프레임 우선'],
+  ],
+  [
+    'Chống vào muộn sóng',
+    ['First-Attempt Wave Only', '仅首轮信号入场', '첫 시그널만 진입'],
+  ],
+  [
+    'Phòng thủ theo BTC 0.5x',
+    ['BTC Regime Defensive 0.5x', 'BTC 周期防御 0.5x', 'BTC 레짐 방어 0.5x'],
+  ],
+  [
+    'Phân tầng Top-35 · 0.5x',
+    ['PIT Top-35 Tiered 0.5x', 'Top-35 分层风控 0.5x', 'Top-35 계층 사이징 0.5x'],
+  ],
+  [
     'MÔ PHỎNG',
     ['SIMULATION', '模拟盘', '시뮬레이션'],
   ],

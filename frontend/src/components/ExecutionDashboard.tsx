@@ -91,7 +91,18 @@ export function ExecutionDashboard({
       <div>
         {onClose && <button onClick={onClose} className="mb-3 flex items-center gap-1.5 text-xs text-slate-400 hover:text-white"><ArrowLeft size={14} /> Về ứng dụng</button>}
         <div className="flex items-center gap-3"><span className="rounded-xl bg-amber-400/10 p-2.5 text-amber-300"><Wallet size={24} /></span><div><p className="text-[10px] tracking-[.2em] text-slate-500 uppercase">Đảo Vàng · Binance USDⓈ-M</p><h1 className="text-xl sm:text-2xl font-semibold text-white">{data?.environment === 'simulation' ? 'Tài khoản Paper Test & Giao dịch' : 'Tài khoản & giao dịch'}</h1></div></div>
-        <p className="mt-3 text-xs text-slate-400">{data?.read_only ? 'Chỉ đọc Binance thật · Không đặt/hủy lệnh · Không đổi ký quỹ hoặc đòn bẩy' : `Vốn cấu hình ${money(data?.config.capital ?? 10000)} · ${data?.config.margin_type ?? 'Cross'} x${data?.config.leverage ?? 5} · chỉ Short (${data?.config.signal_source === 'fibo_short' ? 'Fibo Short v4.0.21' : 'Scanner'}) · ${money(data?.config.margin ?? 200)} ký quỹ/vị thế`}</p>
+        <p className="mt-3 text-xs text-slate-400">{data?.read_only ? 'Chỉ đọc Binance thật · Không đặt/hủy lệnh · Không đổi ký quỹ hoặc đòn bẩy' : `Vốn cấu hình ${money(data?.config.capital ?? 10000)} · ${data?.config.margin_type ?? 'Cross'} x${data?.config.leverage ?? 5} · chỉ Short (${data?.config.signal_source === 'fibo_short' ? (data?.config.execution_policy_version === 'v4.0.27' ? 'Fibo Short v4.0.21 → Thực thi v4.0.27' : 'Fibo Short v4.0.21') : 'Scanner'}) · ${money(data?.config.margin ?? 200)} ký quỹ/vị thế`}</p>
+        {!data?.read_only && data?.config.execution_policy_version === 'v4.0.27' && (
+          <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
+            <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 font-semibold text-emerald-300">Thực thi v4.0.27</span>
+            {data.config.risk_based_sizing && <span className="rounded-full border border-slate-700 bg-slate-900/80 px-2 py-0.5 text-slate-300">Đi vốn theo rủi ro ATR</span>}
+            {data.config.enable_staged_tp && <span className="rounded-full border border-slate-700 bg-slate-900/80 px-2 py-0.5 text-slate-300">Limit TP 50/30/20 + BE</span>}
+            {data.config.prioritize_d1 && <span className="rounded-full border border-slate-700 bg-slate-900/80 px-2 py-0.5 text-slate-300">Ưu tiên khung 1D</span>}
+            {data.config.first_attempt_only_wave && <span className="rounded-full border border-slate-700 bg-slate-900/80 px-2 py-0.5 text-slate-300">Chống vào muộn sóng</span>}
+            {data.config.adaptive_regime_sizing && <span className="rounded-full border border-slate-700 bg-slate-900/80 px-2 py-0.5 text-slate-300">Phòng thủ theo BTC 0.5x</span>}
+            {data.config.tiered_pit_sizing && <span className="rounded-full border border-slate-700 bg-slate-900/80 px-2 py-0.5 text-slate-300">Phân tầng Top-35 · 0.5x</span>}
+          </div>
+        )}
       </div>
       <div className="space-y-2 sm:text-right"><span data-testid="trading-environment" className={`inline-flex rounded-full border px-3 py-1 text-[10px] font-bold tracking-wider ${data?.environment === 'live' ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-amber-500/40 bg-amber-500/10 text-amber-300'}`}>{environment}{data?.read_only ? ' · CHỈ ĐỌC' : ''}</span>
         <p className="text-xs text-slate-400">{!data?.account ? 'Chưa kết nối dữ liệu tài khoản' : stale ? 'Dữ liệu cũ · cần đối soát' : 'Dữ liệu tài khoản đang cập nhật'}</p>

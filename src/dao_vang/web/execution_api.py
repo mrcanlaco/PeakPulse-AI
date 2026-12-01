@@ -50,6 +50,35 @@ def status(settings):
             "sl_max_loss": settings.execution.sl_max_loss_usdt,
             "signal_source": getattr(settings.execution, "signal_source", "scanner"),
             "pause_drawdown": settings.execution.entry_pause_drawdown,
+            "risk_based_sizing": bool(
+                getattr(settings.execution, "risk_based_sizing", False)
+            ),
+            "enable_staged_tp": bool(
+                getattr(settings.execution, "enable_staged_tp", False)
+            ),
+            "prioritize_d1": bool(getattr(settings.execution, "prioritize_d1", False)),
+            "first_attempt_only_wave": bool(
+                getattr(settings.execution, "first_attempt_only_wave", False)
+            ),
+            "adaptive_regime_sizing": bool(
+                getattr(settings.execution, "adaptive_regime_sizing", False)
+            ),
+            "tiered_pit_sizing": bool(
+                getattr(settings.execution, "tiered_pit_sizing", False)
+            ),
+            "execution_policy_version": "v4.0.27"
+            if any(
+                bool(getattr(settings.execution, flag, False))
+                for flag in (
+                    "risk_based_sizing",
+                    "enable_staged_tp",
+                    "prioritize_d1",
+                    "first_attempt_only_wave",
+                    "adaptive_regime_sizing",
+                    "tiered_pit_sizing",
+                )
+            )
+            else "v4.0.21",
         },
         "healthy": bool(fresh and heartbeat.get("healthy")),
         "heartbeat_age_seconds": age,
