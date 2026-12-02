@@ -252,6 +252,113 @@ class BlendedShadowStore:
             "matrix": matrix,
         }
 
+    def build_nav_comparison(
+        self,
+        series_ids: Sequence[str] = ("A_fibo", "B_pump", "C_dikibagast", "BLENDED"),
+        weights: dict[str, float] | None = None,
+    ) -> dict[str, Any]:
+        """Build 4-series daily NAV overlay curve and diversification benefit metrics."""
+        with closing(sqlite3.connect(str(self.db_path), timeout=5)) as conn:
+            rows = conn.execute(
+                "SELECT date_utc, series_id, nav FROM daily_nav_series ORDER BY date_utc ASC"
+            ).fetchall()
+
+        by_date: dict[str, dict[str, float]] = {}
+        by_series: dict[str, list[tuple[str, float]]] = {}
+        for d_utc, sid, nav in rows:
+            s = str(sid)
+            val = float(nav)
+            if not math.isfinite(val) or val <= 0:
+                continue
+            by_date.setdefault(str(d_utc), {})[s] = val
+            by_series.setdefault(s, []).append((str(d_utc), val))
+
+        dates = sorted(by_date.keys())
+        nav_curve: list[dict[str, Any]] = []
+        for d in dates:
+            point: dict[str, Any] = {"date_utc": d}
+            for sid in series_ids:
+                val = by_date[d].get(sid)
+                if val is not None:
+                    point[f"{sid}_usd"] = round(val, 2)
+                    point[f"{sid}_pct"] = round((val / BASE_EQUITY - 1.0) * 100.0, 4)
+                else:
+                    point[f"{sid}_usd"] = None
+                    point[f"{sid}_pct"] = None
+            nav_curve.append(point)
+
+        # Compute per-series return, max_dd, and daily volatility
+        series_stats: dict[str, dict[str, Any]] = {}
+        daily_rets_by_series: dict[str, dict[str, float]] = {}
+        for sid in series_ids:
+            pts = by_series.get(sid) or []
+            if not pts:
+                series_stats[sid] = {
+                    "days": 0,
+                    "latest_equity_10k": BASE_EQUITY,
+                    "return_pct": 0.0,
+                    "max_dd_pct": 0.0,
+                    "return_to_dd": None,
+                    "daily_vol_pct": None,
+                }
+                daily_rets_by_series[sid] = {}
+                continue
+
+            peak = BASE_EQUITY
+            max_dd = 0.0
+            rets: dict[str, float] = {}
+            for i, (d_utc, nav) in enumerate(pts):
+                peak = max(peak, nav)
+                if peak > 0:
+                    max_dd = max(max_dd, (1.0 - nav / peak) * 100.0)
+                if i > 0 and pts[i - 1][1] > 0:
+                    rets[d_utc] = (nav - pts[i - 1][1]) / pts[i - 1][1]
+            daily_rets_by_series[sid] = rets
+            latest_nav = pts[-1][1]
+            ret_pct = (latest_nav / BASE_EQUITY - 1.0) * 100.0
+            vol_pct: float | None = None
+            if len(rets) >= 2:
+                vals = list(rets.values())
+                mean = sum(vals) / len(vals)
+                var = sum((x - mean) ** 2 for x in vals) / (len(vals) - 1)
+                vol_pct = round(math.sqrt(var) * 100.0, 4)
+
+            series_stats[sid] = {
+                "days": len(pts),
+                "latest_equity_10k": round(latest_nav, 2),
+                "return_pct": round(ret_pct, 4),
+                "max_dd_pct": round(max_dd, 4),
+                "return_to_dd": round(ret_pct / max_dd, 3) if max_dd > 1e-6 else None,
+                "daily_vol_pct": vol_pct,
+            }
+
+        # Diversification Ratio = (sum w_i * sigma_i) / sigma_blended (only when >= MIN_CORR_DAYS)
+        default_w = weights or {"A_fibo": 0.50, "B_pump": 0.20, "C_dikibagast": 0.30}
+        div_ratio: float | None = None
+        blended_rets = daily_rets_by_series.get("BLENDED") or {}
+        if len(blended_rets) >= MIN_CORR_DAYS:
+            b_vol = series_stats["BLENDED"].get("daily_vol_pct")
+            weighted_vol_sum = 0.0
+            all_have_vol = True
+            for comp_sid, w in default_w.items():
+                v = (series_stats.get(comp_sid) or {}).get("daily_vol_pct")
+                if v is None:
+                    all_have_vol = False
+                    break
+                weighted_vol_sum += w * float(v)
+            if all_have_vol and b_vol is not None and float(b_vol) > 1e-9:
+                div_ratio = round(weighted_vol_sum / float(b_vol), 3)
+
+        return {
+            "nav_curve": nav_curve,
+            "diversification": {
+                "observed_days": len(dates),
+                "min_days_for_ratio": MIN_CORR_DAYS,
+                "diversification_ratio": div_ratio,
+                "series_stats": series_stats,
+            },
+        }
+
 
 def _unrealized_pnl(pos: dict[str, Any]) -> float:
     qty = float(pos["qty"])
@@ -528,6 +635,7 @@ def build_blended_summary(
     *,
     manifest: StrategiesManifest,
     correlation: dict[str, Any],
+    nav_comparison: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     state, _ = _ensure_base_equity_migrated(state)
 
@@ -581,6 +689,7 @@ def build_blended_summary(
             )
         return out
 
+    comp = nav_comparison or {"nav_curve": [], "diversification": {"observed_days": 0, "min_days_for_ratio": MIN_CORR_DAYS, "diversification_ratio": None, "series_stats": {}}}
     return {
         "status": "ok",
         "version": state.get("version", "blended_portfolio_shadow_v1"),
@@ -592,6 +701,8 @@ def build_blended_summary(
         "accounts": _summarize_group(state.get("accounts") or {}),
         "track_c_standalone": _summarize_group(state.get("track_c_standalone") or {}),
         "correlation": correlation,
+        "nav_curve": comp.get("nav_curve") or [],
+        "diversification": comp.get("diversification") or {},
     }
 
 
@@ -699,4 +810,15 @@ def update_blended_shadow(
     store.record_daily_nav(now_utc.strftime("%Y-%m-%d"), nav_points, now_iso)
 
     corr = store.compute_correlation_matrix()
-    return build_blended_summary(state, manifest=manifest, correlation=corr)
+    track_weights = {
+        "A_fibo": manifest.strategies["fibo_short_v421"].weight if "fibo_short_v421" in manifest.strategies else 0.50,
+        "B_pump": manifest.strategies["pump_microcap_v1"].weight if "pump_microcap_v1" in manifest.strategies else 0.20,
+        "C_dikibagast": manifest.strategies["dikibagast_ema_rsi_1h"].weight if "dikibagast_ema_rsi_1h" in manifest.strategies else 0.30,
+    }
+    nav_comp = store.build_nav_comparison(weights=track_weights)
+    return build_blended_summary(
+        state,
+        manifest=manifest,
+        correlation=corr,
+        nav_comparison=nav_comp,
+    )

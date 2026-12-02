@@ -8,6 +8,8 @@ from typing import Any
 
 import yaml
 
+from dao_vang.strategies.handoff import load_handoff_bundle
+
 
 @dataclass(frozen=True)
 class PortfolioRiskConfig:
@@ -58,6 +60,11 @@ class StrategyRegistration:
     max_positions: int
     source: str
     provenance_sha256: str
+    handoff_path: str = ""
+    handoff_run_id: str = ""
+    handoff_sha256: str = ""
+    handoff_verified: bool = False
+    handoff_summary: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -74,6 +81,11 @@ class StrategyRegistration:
             "max_positions": self.max_positions,
             "source": self.source,
             "provenance_sha256": self.provenance_sha256,
+            "handoff_path": self.handoff_path,
+            "handoff_run_id": self.handoff_run_id,
+            "handoff_sha256": self.handoff_sha256,
+            "handoff_verified": self.handoff_verified,
+            "handoff_summary": self.handoff_summary,
         }
 
 
@@ -172,6 +184,27 @@ def load_strategies_manifest(path: Path | str | None = None) -> StrategiesManife
             universe = str(raw_univ).strip()
 
         sides = tuple(str(s).strip().upper() for s in (entry.get("sides") or ["SHORT"]))
+        handoff_path = str(entry.get("handoff_path") or "").strip()
+        handoff_run_id = str(entry.get("handoff_run_id") or "").strip()
+        handoff_sha256 = str(entry.get("handoff_sha256") or "").strip()
+        handoff_verified = False
+        handoff_summary: dict[str, Any] | None = None
+        if handoff_path:
+            bundle = load_handoff_bundle(
+                handoff_path,
+                expected_sha256=handoff_sha256 or None,
+                expected_strategy_id=str(sid),
+                config_dir=cfg_path.parent,
+            )
+            if handoff_run_id and bundle.run_id != handoff_run_id:
+                raise ValueError(
+                    f"Strategy {sid} handoff_run_id mismatch: expected {handoff_run_id}, got {bundle.run_id}"
+                )
+            handoff_run_id = bundle.run_id
+            handoff_sha256 = bundle.handoff_sha256
+            handoff_verified = True
+            handoff_summary = bundle.to_summary_dict()
+
         strategies[str(sid)] = StrategyRegistration(
             strategy_id=str(sid),
             display_name=str(entry.get("display_name") or sid),
@@ -186,6 +219,11 @@ def load_strategies_manifest(path: Path | str | None = None) -> StrategiesManife
             max_positions=max_pos,
             source=str(entry.get("source") or ""),
             provenance_sha256=str(entry.get("provenance_sha256") or ""),
+            handoff_path=handoff_path,
+            handoff_run_id=handoff_run_id,
+            handoff_sha256=handoff_sha256,
+            handoff_verified=handoff_verified,
+            handoff_summary=handoff_summary,
         )
 
     return StrategiesManifest(

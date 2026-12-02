@@ -118,6 +118,30 @@ def test_correlation_matrix_requires_min_14_days_then_computes_pearson(tmp_path:
     assert c_ready["matrix"]["A_fibo"]["C_dikibagast"] is not None
     assert c_ready["matrix"]["A_fibo"]["C_dikibagast"] < -0.99
 
+    # Also verify 4-series NAV curve & diversification metrics
+    nav_b = 10_000.0
+    nav_mix = 10_000.0
+    nav_a_10k = 10_000.0
+    nav_c_10k = 10_000.0
+    store2 = BlendedShadowStore(tmp_path / "nav_curve_test.sqlite3")
+    for i, dl in enumerate(deltas):
+        day = (base + timedelta(days=i)).strftime("%Y-%m-%d")
+        nav_a_10k *= 1.0 + dl
+        nav_b *= 1.0 + 0.5 * dl
+        nav_c_10k *= 1.0 - dl
+        # Blended with 50% A + 20% B + 30% C has lower volatility than weighted sum of vols
+        nav_mix *= 1.0 + (0.5 * dl + 0.2 * 0.5 * dl - 0.3 * dl)
+        store2.record_daily_nav(
+            day,
+            {"A_fibo": nav_a_10k, "B_pump": nav_b, "C_dikibagast": nav_c_10k, "BLENDED": nav_mix},
+            base.isoformat(),
+        )
+    comp = store2.build_nav_comparison()
+    assert len(comp["nav_curve"]) == len(deltas)
+    assert comp["diversification"]["observed_days"] == len(deltas)
+    assert comp["diversification"]["diversification_ratio"] is not None
+    assert comp["diversification"]["diversification_ratio"] > 1.0
+
 
 def test_run_portfolio_cycle_writes_atomic_snapshot(tmp_path: Path) -> None:
     settings = AppSettings.model_validate({"paths": {"data_dir": str(tmp_path)}})

@@ -1,14 +1,47 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { GitMerge, CheckCircle2, BarChart3, Lock, ShieldCheck } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useCapital } from '../contexts/CapitalContext';
 import { LiquidityCapacityBanner } from './LiquidityCapacityBanner';
 
+interface HandoffRegInfo {
+  handoff_verified?: boolean;
+  handoff_run_id?: string;
+  handoff_sha256?: string;
+  handoff_summary?: {
+    reference_entries_count?: number;
+    archive_sha256?: string;
+  } | null;
+}
+
 export const DikibagastDocPanel: React.FC = () => {
   const { language } = useTranslation();
   const { scaleUsdFromBase, formatUsd, tierLabel, isScaledReference } = useCapital();
+  const [handoff, setHandoff] = useState<HandoffRegInfo | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/strategies/registry')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !json?.strategies) return;
+        const found = (json.strategies as Array<{ strategy_id: string } & HandoffRegInfo>).find(
+          (s) => s.strategy_id === 'dikibagast_ema_rsi_1h'
+        );
+        if (found) setHandoff(found);
+      })
+      .catch(() => {
+        // fallback to frozen static metadata
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const tr = (vi: string, en: string, zh: string, ko: string) =>
     language === 'en' ? en : language === 'zh' ? zh : language === 'ko' ? ko : vi;
+  const handoffShortSha = handoff?.handoff_sha256 ? handoff.handoff_sha256.slice(0, 12) : 'af4af28e7c9d';
+  const refCount = handoff?.handoff_summary?.reference_entries_count ?? 30;
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto pr-1 pb-16 space-y-4 text-xs text-slate-300">
@@ -22,7 +55,7 @@ export const DikibagastDocPanel: React.FC = () => {
           </span>
           <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-mono text-emerald-300">
             <CheckCircle2 className="w-3 h-3" />
-            Parity 30/30 (100%) · SHA-256 355afab9d5
+            Parity {refCount}/{refCount} (100%) · Handoff SHA {handoffShortSha}
           </span>
           <span className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-950 px-2.5 py-0.5 text-[10px] font-mono text-slate-300">
             <Lock className="w-3 h-3 text-amber-400" />

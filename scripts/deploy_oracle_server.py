@@ -21,6 +21,7 @@ SYNC_PATHS = (
     "configs/dev.yaml",
     "configs/default.example.yaml",
     "configs/strategies.yaml",
+    "configs/handoffs/dikibagast_ema_rsi_1h.handoff.json",
     "docs/PRODUCTION_DEPLOYMENT_GUIDE.md",
     "docs/DEPLOYMENT_ENVIRONMENT.md",
     "docs/OPERATIONS_RUNBOOK.md",
@@ -62,6 +63,7 @@ SYNC_PATHS = (
     "src/dao_vang/strategies/dikibagast_ema_rsi_1h/__init__.py",
     "src/dao_vang/strategies/dikibagast_ema_rsi_1h/indicators.py",
     "src/dao_vang/strategies/dikibagast_ema_rsi_1h/strategy.py",
+    "src/dao_vang/strategies/handoff.py",
     "src/dao_vang/strategies/registry.py",
     "src/dao_vang/web/api_server.py",
     "src/dao_vang/web/execution_api.py",
@@ -88,7 +90,7 @@ done
 sudo rm -rf "$RT/frontend/dist"
 sudo mkdir -p "$RT/frontend/dist"
 sudo tar -xzf - -C "$RT"
-sudo chown -R root:root "$RT/src" "$RT/scripts" "$RT/frontend/dist" "$RT/docs" "$RT/CHANGELOG.md" "$RT/configs/live.yaml" "$RT/configs/dev.yaml" "$RT/configs/default.example.yaml" "$RT/configs/strategies.yaml"
+sudo chown -R root:root "$RT/src" "$RT/scripts" "$RT/frontend/dist" "$RT/docs" "$RT/CHANGELOG.md" "$RT/configs/live.yaml" "$RT/configs/dev.yaml" "$RT/configs/default.example.yaml" "$RT/configs/strategies.yaml" "$RT/configs/handoffs"
 sudo python3 - "$RT/configs/msi-production.yaml" <<'PY'
 import os
 import pathlib
@@ -276,7 +278,7 @@ http:
 YML
 fi
 echo "$REV" | sudo tee "$RT/.git/refs/heads/main" >/dev/null
-sudo docker exec daovang-oracle-scanner python -c "from pathlib import Path; from dao_vang.config.settings import AppSettings; from dao_vang.strategies.registry import load_strategies_manifest; from dao_vang.portfolio.service import run_portfolio_cycle; s = AppSettings.from_yaml(Path('/app/configs/msi-production.yaml')); m = load_strategies_manifest(Path('/app/configs/strategies.yaml')); assert s.scanner.shadow_telegram_enabled is False and s.execution.enabled is True and s.execution.initial_equity == 10000.0 and s.execution.live_activated is False and s.execution.risk_based_sizing is True and s.execution.enable_staged_tp is True and s.execution.require_nonnegative_funding is True and m.portfolio.orders_allowed is False and len(m.enabled_strategies()) == 3"
+sudo docker exec daovang-oracle-scanner python -c "from pathlib import Path; from dao_vang.config.settings import AppSettings; from dao_vang.strategies.registry import load_strategies_manifest; from dao_vang.portfolio.service import run_portfolio_cycle; s = AppSettings.from_yaml(Path('/app/configs/msi-production.yaml')); m = load_strategies_manifest(Path('/app/configs/strategies.yaml')); assert s.scanner.shadow_telegram_enabled is False and s.execution.enabled is True and s.execution.initial_equity == 10000.0 and s.execution.live_activated is False and s.execution.risk_based_sizing is True and s.execution.enable_staged_tp is True and s.execution.require_nonnegative_funding is True and m.portfolio.orders_allowed is False and len(m.enabled_strategies()) == 3 and m.strategies['dikibagast_ema_rsi_1h'].handoff_verified is True"
 COMPOSE_DIR="$(dirname "$(dirname "$RT")")/code"
 COMPOSE_PROJECT="$(basename "$(dirname "$COMPOSE_DIR")")"
 if sudo test -f /tmp/daovang_compose_changed; then

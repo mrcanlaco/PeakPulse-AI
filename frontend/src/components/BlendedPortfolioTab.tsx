@@ -1,5 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { GitMerge, Lock, RefreshCw, ShieldCheck, Layers } from 'lucide-react';
+import { CheckCircle2, GitMerge, Lock, RefreshCw, ShieldCheck, Layers, TrendingUp } from 'lucide-react';
+import {
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useCapital } from '../contexts/CapitalContext';
 import { LiquidityCapacityBanner } from './LiquidityCapacityBanner';
@@ -66,6 +77,30 @@ interface StrategyRegItem {
   sides: string[];
   weight: number;
   provenance_sha256: string;
+  handoff_verified?: boolean;
+  handoff_run_id?: string;
+  handoff_sha256?: string;
+}
+
+interface NavCurvePoint {
+  date_utc: string;
+  A_fibo_pct?: number | null;
+  B_pump_pct?: number | null;
+  C_dikibagast_pct?: number | null;
+  BLENDED_pct?: number | null;
+  A_fibo_usd?: number | null;
+  B_pump_usd?: number | null;
+  C_dikibagast_usd?: number | null;
+  BLENDED_usd?: number | null;
+}
+
+interface SeriesStatItem {
+  days: number;
+  latest_equity_10k: number;
+  return_pct: number;
+  max_dd_pct: number;
+  return_to_dd: number | null;
+  daily_vol_pct: number | null;
 }
 
 interface PortfolioSnapshot {
@@ -90,6 +125,13 @@ interface PortfolioSnapshot {
     observed_return_days: number;
     ready: boolean;
     matrix: Record<string, Record<string, number | null>>;
+  };
+  nav_curve?: NavCurvePoint[];
+  diversification?: {
+    observed_days: number;
+    min_days_for_ratio: number;
+    diversification_ratio: number | null;
+    series_stats?: Record<string, SeriesStatItem>;
   };
 }
 
@@ -149,6 +191,9 @@ export const BlendedPortfolioTab: React.FC<{
   const strategies = data?.manifest?.strategies ?? [];
   const portCfg = data?.manifest?.portfolio ?? {};
   const corr = data?.correlation;
+  const navCurve = data?.nav_curve ?? [];
+  const divInfo = data?.diversification;
+  const seriesStats = divInfo?.series_stats ?? {};
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto pr-1 pb-16 space-y-4">
@@ -169,9 +214,17 @@ export const BlendedPortfolioTab: React.FC<{
             {strategies.map((s) => (
               <span
                 key={s.strategy_id}
-                className={`px-2 py-0.5 rounded border ${TRACK_BADGE[s.track_code] || 'bg-slate-900 text-slate-300 border-slate-700'}`}
+                title={
+                  s.handoff_verified
+                    ? `FreqPilot Handoff Verified · run=${(s.handoff_run_id || '').slice(0, 10)} · sha256=${(s.handoff_sha256 || '').slice(0, 12)}`
+                    : undefined
+                }
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border ${TRACK_BADGE[s.track_code] || 'bg-slate-900 text-slate-300 border-slate-700'}`}
               >
-                {s.track_code} · {(s.weight * 100).toFixed(0)}% ({s.sides.join('/')})
+                <span>{s.track_code} · {(s.weight * 100).toFixed(0)}% ({s.sides.join('/')})</span>
+                {s.handoff_verified && (
+                  <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                )}
               </span>
             ))}
             <span className="text-slate-500">
@@ -288,6 +341,99 @@ export const BlendedPortfolioTab: React.FC<{
             </div>
           </div>
         </div>
+      </div>
+
+      {/* 4-Series NAV Overlay Curve & Diversification Benefit */}
+      <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+            <TrendingUp className="w-4 h-4" />
+            {tr(
+              `Đường Cong Tài Sản 4 Nhánh (A · B · C · Mix A+B+C) & Lợi Ích Đa Dạng Hóa (${tierLabel})`,
+              `4-Series NAV Overlay (A · B · C · Mix A+B+C) & Diversification Benefit (${tierLabel})`,
+              `四分支净值对比曲线 (A · B · C · Mix A+B+C) 与分散化收益 (${tierLabel})`,
+              `4개 트랙 NAV 비교 곡선 (A · B · C · Mix A+B+C) 및 분산 효과 (${tierLabel})`
+            )}
+          </h3>
+          <div className="flex items-center gap-2 text-[11px] font-mono">
+            <span className="px-2 py-0.5 rounded border border-slate-700 bg-slate-950 text-slate-300">
+              {tr('Tỷ số Đa dạng hóa:', 'Diversification Ratio:', '分散化比率:', '분산 비율:')}{' '}
+              <strong className={divInfo?.diversification_ratio && divInfo.diversification_ratio > 1 ? 'text-emerald-400' : 'text-slate-400'}>
+                {divInfo?.diversification_ratio != null
+                  ? `${divInfo.diversification_ratio.toFixed(2)}×`
+                  : `${divInfo?.observed_days ?? navCurve.length}/${divInfo?.min_days_for_ratio ?? 14}d`}
+              </strong>
+            </span>
+          </div>
+        </div>
+
+        {/* 4-Track Live Snapshot Comparison Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 font-mono text-xs">
+          {(
+            [
+              { id: 'A_fibo', label: 'A · Fibo (50%)', accent: 'border-amber-500/35 text-amber-300' },
+              { id: 'B_pump', label: 'B · Pump (20%)', accent: 'border-orange-500/35 text-orange-300' },
+              { id: 'C_dikibagast', label: 'C · Diki (30%)', accent: 'border-cyan-500/35 text-cyan-300' },
+              { id: 'BLENDED', label: 'Mix A+B+C', accent: 'border-emerald-500/45 text-emerald-300 bg-emerald-950/15' },
+            ] as const
+          ).map((item) => {
+            const st = seriesStats[item.id];
+            const eqScaled = scaleEquityFromBase(st?.latest_equity_10k ?? 10000, 10000);
+            const ret = st?.return_pct ?? 0;
+            const dd = st?.max_dd_pct ?? 0;
+            return (
+              <div key={item.id} className={`rounded-lg border bg-slate-950/75 px-3 py-2 ${item.accent}`}>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] font-bold">{item.label}</span>
+                  <span className={`text-[11px] font-bold ${ret >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    {ret >= 0 ? '+' : ''}
+                    {ret.toFixed(2)}%
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-1 mt-1 text-[10px] text-slate-400">
+                  <span className="text-slate-200 font-semibold">{formatUsd(eqScaled)}</span>
+                  <span>DD {dd.toFixed(2)}%</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* 4-Line Overlay Chart */}
+        {navCurve.length >= 2 ? (
+          <div className="h-52 w-full pt-1">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={navCurve} margin={{ left: -8, right: 10, top: 6, bottom: 2 }}>
+                <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
+                <XAxis dataKey="date_utc" stroke="#64748b" fontSize={10} />
+                <YAxis stroke="#64748b" fontSize={10} tickFormatter={(v) => `${Number(v).toFixed(1)}%`} />
+                <ReferenceLine y={0} stroke="#475569" strokeDasharray="2 2" />
+                <Tooltip
+                  formatter={(v, name) => {
+                    const num = Number(v);
+                    if (!Number.isFinite(num)) return ['—', String(name)];
+                    return [`${num >= 0 ? '+' : ''}${num.toFixed(3)}% (${formatUsd(pnlFromReturnPct(num), { signed: true })})`, String(name)];
+                  }}
+                  contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 10, fontSize: 11 }}
+                />
+                <Legend wrapperStyle={{ fontSize: 11 }} />
+                <Line type="monotone" dataKey="A_fibo_pct" name="A · Fibo" stroke="#fbbf24" strokeWidth={1.6} dot={false} connectNulls isAnimationActive={false} />
+                <Line type="monotone" dataKey="B_pump_pct" name="B · Pump" stroke="#fb923c" strokeWidth={1.6} dot={false} connectNulls isAnimationActive={false} />
+                <Line type="monotone" dataKey="C_dikibagast_pct" name="C · Diki" stroke="#22d3ee" strokeWidth={1.6} dot={false} connectNulls isAnimationActive={false} />
+                <Line type="monotone" dataKey="BLENDED_pct" name="Mix A+B+C" stroke="#34d399" strokeWidth={2.5} dot={false} connectNulls isAnimationActive={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-2.5 text-[11px] text-slate-400">
+            {tr(
+              `Đã ghi nhận mốc NAV ngày đầu tiên (${navCurve.length}/2 ngày tối thiểu). Biểu đồ chồng lớp 4 đường (A · B · C · Mix A+B+C) sẽ tự động vẽ từ ngày quan sát thứ 2 trở đi; Tỷ số Đa dạng hóa mở khóa cùng Ma trận tương quan ở ngày thứ 14.`,
+              `Recorded Day-1 NAV baseline (${navCurve.length}/2 minimum days). The 4-line overlay chart (A · B · C · Mix A+B+C) renders automatically starting Day 2; Diversification Ratio unlocks alongside the Correlation Matrix on Day 14.`,
+              `已记录首日净值基准 (${navCurve.length}/2 天)。四分支叠加曲线 (A · B · C · Mix A+B+C) 将于第 2 个观察日自动绘制，分散化比率将在第 14 天与相关性矩阵同步解锁。`,
+              `1일차 NAV 기준점이 기록되었습니다 (${navCurve.length}/2일). 4개 트랙 비교 곡선은 2일차부터 자동 렌더링되며, 분산 비율은 14일차에 상관행렬과 함께 활성화됩니다.`
+            )}
+          </div>
+        )}
       </div>
 
       {/* Blended Open Positions Table with Strategy Attribution */}

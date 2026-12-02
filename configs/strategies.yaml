@@ -56,3 +56,6 @@ strategies:
     max_positions: 2
     source: "freqpilot:DikibagastEmaRsi1h"
     provenance_sha256: "355afab9d5"
+    handoff_path: "configs/handoffs/dikibagast_ema_rsi_1h.handoff.json"
+    handoff_run_id: "b9f8eb39c3c24f6fb621ac4cebac7884"
+    handoff_sha256: "af4af28e7c9d920b89d8b044b84396a1983cf48bdf3b2a27c50fc8ccce698b2f"
