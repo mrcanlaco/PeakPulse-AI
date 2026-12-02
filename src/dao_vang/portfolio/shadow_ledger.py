@@ -1,0 +1,642 @@
+"""Isolated SQLite Shadow Ledger for the Blended Multi-Strategy Portfolio (A+B+C).
+
+Maintains:
+- Two blended shadow accounts (`blended__standard_vip6` and `blended__stress_regular`)
+  with real 8h funding settlements, per-strategy PnL attribution, conflict audit log,
+  and daily NAV snapshots.
+- A standalone Track C (`DikibagastEmaRsi1h`) shadow sub-ledger so Track C performance
+  can be compared apples-to-apples alongside Track A, Track B, and the Blended Portfolio.
+- Pearson 3x3 daily return correlation matrix (only populated once >= 14 overlapping
+  daily observations exist; never fabricates numbers).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import sqlite3
+from collections import Counter
+from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Sequence
+
+from dao_vang.portfolio.mixer import mix_strategy_intents
+from dao_vang.portfolio.models import ApprovedAllocation
+from dao_vang.pump_microcap.shadow_ledger import fetch_funding_settlements
+from dao_vang.strategies.base import StrategyIntent
+from dao_vang.strategies.registry import StrategiesManifest
+
+BLENDED_SCENARIOS: dict[str, dict[str, float]] = {
+    "standard_vip6": {"fee_bps": 2.5, "slippage_bps": 10.0},
+    "stress_regular": {"fee_bps": 5.0, "slippage_bps": 50.0},
+}
+MAKER_TP_SCENARIO: dict[str, float] = {"fee_bps": 2.0, "slippage_bps": 0.0}
+BASE_EQUITY = 100.0
+MIN_CORR_DAYS = 14
+
+
+def _fill(side_action: str, reference: float, qty: float, fee_bps: float, slippage_bps: float) -> dict[str, float]:
+    """`side_action` is `'BUY'` or `'SELL'`."""
+    price = reference * (1.0 + (1.0 if side_action == "BUY" else -1.0) * slippage_bps / 10_000.0)
+    notional = qty * price
+    fee = notional * fee_bps / 10_000.0
+    slip = qty * abs(price - reference)
+    return {"execution_price": price, "notional": notional, "fee": fee, "slippage": slip}
+
+
+def _init_account(account_id: str, scenario_id: str, started_at: str) -> dict[str, Any]:
+    return {
+        "account_id": account_id,
+        "scenario_id": scenario_id,
+        "started_at_utc": started_at,
+        "equity": BASE_EQUITY,
+        "peak_equity": BASE_EQUITY,
+        "max_dd_pct": 0.0,
+        "fees_pct": 0.0,
+        "slippage_pct": 0.0,
+        "funding_pct": 0.0,
+        "positions": {},
+        "closed_trades": [],
+        "consumed_intents": [],
+        "rejected": {},
+        "attribution_pnl": {},  # strategy_id -> cumulative realized nav_pnl_pct
+        "conflicts": [],
+    }
+
+
+class BlendedShadowStore:
+    """Self-contained SQLite persistence for Blended Multi-Strategy Shadow OOS."""
+
+    def __init__(self, db_path: Path) -> None:
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(str(self.db_path), timeout=5)) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS blended_state (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    updated_at TEXT NOT NULL,
+                    payload TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS daily_nav_series (
+                    date_utc TEXT NOT NULL,
+                    series_id TEXT NOT NULL,
+                    nav REAL NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (date_utc, series_id)
+                )
+                """
+            )
+            conn.commit()
+
+    def load(self, now_iso: str) -> dict[str, Any]:
+        with closing(sqlite3.connect(str(self.db_path), timeout=5)) as conn:
+            row = conn.execute("SELECT payload FROM blended_state WHERE id = 1").fetchone()
+        if row and row[0]:
+            try:
+                data = json.loads(row[0])
+                if isinstance(data, dict) and isinstance(data.get("accounts"), dict):
+                    return data
+            except json.JSONDecodeError:
+                pass
+        return {
+            "version": "blended_portfolio_shadow_v1",
+            "orders_allowed": False,
+            "started_at_utc": now_iso,
+            "updated_at_utc": now_iso,
+            "accounts": {
+                f"blended__{sid}": _init_account(f"blended__{sid}", sid, now_iso)
+                for sid in BLENDED_SCENARIOS
+            },
+            "track_c_standalone": {
+                f"dikibagast__{sid}": _init_account(f"dikibagast__{sid}", sid, now_iso)
+                for sid in BLENDED_SCENARIOS
+            },
+        }
+
+    def save(self, state: dict[str, Any], now_iso: str) -> None:
+        state["updated_at_utc"] = now_iso
+        state["orders_allowed"] = False
+        payload = json.dumps(state, ensure_ascii=False)
+        with closing(sqlite3.connect(str(self.db_path), timeout=5)) as conn:
+            conn.execute(
+                """
+                INSERT INTO blended_state (id, updated_at, payload)
+                VALUES (1, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET updated_at = excluded.updated_at, payload = excluded.payload
+                """,
+                (now_iso, payload),
+            )
+            conn.commit()
+
+    def record_daily_nav(self, date_utc: str, nav_map: dict[str, float], now_iso: str) -> None:
+        if not nav_map:
+            return
+        with closing(sqlite3.connect(str(self.db_path), timeout=5)) as conn:
+            for sid, nav in nav_map.items():
+                if math.isfinite(nav) and nav > 0:
+                    conn.execute(
+                        """
+                        INSERT INTO daily_nav_series (date_utc, series_id, nav, updated_at)
+                        VALUES (?, ?, ?, ?)
+                        ON CONFLICT(date_utc, series_id) DO UPDATE SET nav = excluded.nav, updated_at = excluded.updated_at
+                        """,
+                        (date_utc, sid, float(nav), now_iso),
+                    )
+            conn.commit()
+
+    def compute_correlation_matrix(
+        self,
+        series_ids: Sequence[str] = ("A_fibo", "B_pump", "C_dikibagast", "BLENDED"),
+    ) -> dict[str, Any]:
+        """Compute Pearson daily return correlation matrix (returns `null` cells if < MIN_CORR_DAYS)."""
+        with closing(sqlite3.connect(str(self.db_path), timeout=5)) as conn:
+            rows = conn.execute(
+                "SELECT date_utc, series_id, nav FROM daily_nav_series ORDER BY date_utc ASC"
+            ).fetchall()
+
+        by_series: dict[str, list[tuple[str, float]]] = {}
+        for d_utc, sid, nav in rows:
+            by_series.setdefault(str(sid), []).append((str(d_utc), float(nav)))
+
+        daily_returns: dict[str, dict[str, float]] = {}
+        for sid, pts in by_series.items():
+            rets: dict[str, float] = {}
+            for i in range(1, len(pts)):
+                prev_nav = pts[i - 1][1]
+                cur_date, cur_nav = pts[i]
+                if prev_nav > 0:
+                    rets[cur_date] = (cur_nav - prev_nav) / prev_nav
+            daily_returns[sid] = rets
+
+        matrix: dict[str, dict[str, float | None]] = {}
+        min_overlap = 999_999
+        for s1 in series_ids:
+            matrix[s1] = {}
+            r1 = daily_returns.get(s1, {})
+            for s2 in series_ids:
+                if s1 == s2:
+                    matrix[s1][s2] = 1.0 if len(r1) >= MIN_CORR_DAYS else None
+                    continue
+                r2 = daily_returns.get(s2, {})
+                common = sorted(set(r1.keys()) & set(r2.keys()))
+                min_overlap = min(min_overlap, len(common))
+                if len(common) < MIN_CORR_DAYS:
+                    matrix[s1][s2] = None
+                    continue
+                xs = [r1[d] for d in common]
+                ys = [r2[d] for d in common]
+                mx = sum(xs) / len(xs)
+                my = sum(ys) / len(ys)
+                cov = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+                vx = sum((x - mx) ** 2 for x in xs)
+                vy = sum((y - my) ** 2 for y in ys)
+                denom = math.sqrt(vx * vy)
+                matrix[s1][s2] = round(cov / denom, 4) if denom > 1e-12 else 0.0
+
+        observed_days = max((len(v) for v in daily_returns.values()), default=0)
+        return {
+            "series": list(series_ids),
+            "min_days_required": MIN_CORR_DAYS,
+            "observed_return_days": observed_days,
+            "ready": observed_days >= MIN_CORR_DAYS,
+            "matrix": matrix,
+        }
+
+
+def _unrealized_pnl(pos: dict[str, Any]) -> float:
+    qty = float(pos["qty"])
+    rem = float(pos["rem"])
+    entry = float(pos["entry_price"])
+    mark = float(pos["mark_price"])
+    sign = 1.0 if pos["side"] == "LONG" else -1.0
+    return sign * qty * rem * (mark - entry)
+
+
+def _update_peak_dd(acc: dict[str, Any]) -> float:
+    unreal = sum(_unrealized_pnl(p) for p in (acc.get("positions") or {}).values())
+    mark_eq = float(acc.get("equity", BASE_EQUITY)) + unreal
+    acc["peak_equity"] = max(float(acc.get("peak_equity", BASE_EQUITY)), mark_eq)
+    if acc["peak_equity"] > 0:
+        dd = (1.0 - mark_eq / acc["peak_equity"]) * 100.0
+        acc["max_dd_pct"] = max(float(acc.get("max_dd_pct", 0.0)), dd)
+    return mark_eq
+
+
+def _close_position(
+    acc: dict[str, Any],
+    pid: str,
+    pos: dict[str, Any],
+    *,
+    exit_price: float,
+    exit_reason: str,
+    now_iso: str,
+    scen: dict[str, float],
+    maker: bool = False,
+) -> None:
+    qty = float(pos["qty"])
+    rem = float(pos["rem"])
+    entry = float(pos["entry_price"])
+    side = pos["side"]
+    close_action = "SELL" if side == "LONG" else "BUY"
+    fill_cfg = MAKER_TP_SCENARIO if maker else scen
+    out = _fill(close_action, exit_price, qty * rem, **fill_cfg)
+    sign = 1.0 if side == "LONG" else -1.0
+    gross = sign * qty * rem * (exit_price - entry)
+    net = gross - out["fee"] - out["slippage"]
+    acc["equity"] += net
+    acc["fees_pct"] += out["fee"]
+    acc["slippage_pct"] += out["slippage"]
+    pos["realized_pnl"] += net
+    pos["fees"] += out["fee"]
+    pos["slippage"] += out["slippage"]
+    pos["rem"] = 0.0
+
+    # Attribute realized PnL across contributing strategies
+    attr_map = acc.setdefault("attribution_pnl", {})
+    for leg in pos.get("attributions") or []:
+        sid = str(leg.get("strategy_id") or "")
+        share = float(leg.get("share") or 0.0)
+        if sid and share > 0:
+            attr_map[sid] = round(float(attr_map.get(sid, 0.0)) + float(pos["realized_pnl"]) * share, 4)
+
+    closed_rec = {
+        "id": pid,
+        "symbol": pos["symbol"],
+        "side": side,
+        "entry_utc": pos["entry_utc"],
+        "exit_utc": now_iso,
+        "entry_price": entry,
+        "exit_price": exit_price,
+        "nav_pnl_pct": round(float(pos["realized_pnl"]), 4),
+        "fees_pct": round(float(pos["fees"]), 4),
+        "slippage_pct": round(float(pos["slippage"]), 4),
+        "funding_pct": round(float(pos.get("funding", 0.0)), 4),
+        "exit_reason": exit_reason,
+        "attributions": pos.get("attributions") or [],
+    }
+    acc["closed_trades"].append(closed_rec)
+    if len(acc["closed_trades"]) > 500:
+        acc["closed_trades"] = acc["closed_trades"][-500:]
+    del acc["positions"][pid]
+
+
+def _mark_and_manage_positions(
+    acc: dict[str, Any],
+    live_prices: dict[str, float],
+    funding_by_symbol: dict[str, list[dict[str, Any]]],
+    exit_intents: Sequence[StrategyIntent],
+    now_ms: int,
+    now_iso: str,
+    scen: dict[str, float],
+) -> None:
+    positions = acc["positions"]
+    exit_keys = {(e.strategy_id, e.symbol.upper(), e.side) for e in exit_intents}
+
+    for pid, pos in list(positions.items()):
+        sym = pos["symbol"]
+        side = pos["side"]
+        px = float(live_prices.get(sym) or pos.get("mark_price") or pos["entry_price"])
+        if px <= 0:
+            continue
+        pos["mark_price"] = px
+
+        # Apply real Binance 8h funding settlements (SHORT receives +, LONG pays +)
+        last_ft = int(pos.get("last_funding_ms") or pos["entry_ts_ms"])
+        for f_ev in funding_by_symbol.get(sym) or []:
+            ft = int(f_ev["fundingTime"])
+            if ft > last_ft and ft <= now_ms:
+                rate = float(f_ev["fundingRate"])
+                notional = float(pos["qty"]) * float(pos["rem"]) * px
+                delta_f = (-notional * rate) if side == "LONG" else (notional * rate)
+                acc["equity"] += delta_f
+                acc["funding_pct"] += delta_f
+                pos["realized_pnl"] += delta_f
+                pos["funding"] = float(pos.get("funding", 0.0)) + delta_f
+                pos["funding_events_count"] = int(pos.get("funding_events_count", 0)) + 1
+                last_ft = ft
+        pos["last_funding_ms"] = last_ft
+
+        entry = float(pos["entry_price"])
+        active_sl = float(pos["active_stop"])
+
+        # 1. Stop-loss check first (conservative)
+        sl_hit = (px <= active_sl) if side == "LONG" else (px >= active_sl)
+        if sl_hit:
+            is_ratchet = (active_sl >= entry - 1e-12) if side == "LONG" else (active_sl <= entry + 1e-12)
+            _close_position(
+                acc,
+                pid,
+                pos,
+                exit_price=active_sl,
+                exit_reason="ratchet_be" if is_ratchet else "stop_loss",
+                now_iso=now_iso,
+                scen=scen,
+            )
+            continue
+
+        # 2. Signal-exit check (e.g., DikibagastEmaRsi1h exit_long / exit_short)
+        if pos.get("exit_mode") == "signal_exit":
+            should_exit = any(
+                (str(leg.get("strategy_id") or ""), sym, side) in exit_keys
+                for leg in (pos.get("attributions") or [])
+            )
+            if should_exit:
+                _close_position(
+                    acc,
+                    pid,
+                    pos,
+                    exit_price=px,
+                    exit_reason="signal_exit",
+                    now_iso=now_iso,
+                    scen=scen,
+                )
+                continue
+
+        # 3. Price-ladder staged Maker TP legs
+        tp_legs = pos.get("tp_legs") or []
+        for leg in tp_legs:
+            if leg.get("hit") or float(pos["rem"]) <= 1e-9:
+                continue
+            tp_px = float(leg["price"])
+            hit = (px >= tp_px) if side == "LONG" else (px <= tp_px)
+            if hit:
+                take = min(float(pos["rem"]), float(leg["fraction"]))
+                close_action = "SELL" if side == "LONG" else "BUY"
+                out = _fill(close_action, tp_px, float(pos["qty"]) * take, **MAKER_TP_SCENARIO)
+                sign = 1.0 if side == "LONG" else -1.0
+                net = sign * float(pos["qty"]) * take * (tp_px - entry) - out["fee"]
+                acc["equity"] += net
+                acc["fees_pct"] += out["fee"]
+                pos["realized_pnl"] += net
+                pos["fees"] += out["fee"]
+                pos["rem"] = max(0.0, float(pos["rem"]) - take)
+                leg["hit"] = True
+                if leg.get("ratchet_sl_to") is not None:
+                    pos["active_stop"] = float(leg["ratchet_sl_to"])
+                    pos["sl_ratchet_state"] = "RATCHETED"
+
+        if float(pos["rem"]) <= 1e-9:
+            # All TP legs filled
+            _close_position(
+                acc,
+                pid,
+                pos,
+                exit_price=px,
+                exit_reason="tp_complete",
+                now_iso=now_iso,
+                scen=scen,
+                maker=True,
+            )
+            continue
+
+        # 4. Horizon timeout
+        deadline_ms = pos.get("deadline_ms")
+        if deadline_ms is not None and now_ms >= int(deadline_ms):
+            _close_position(
+                acc,
+                pid,
+                pos,
+                exit_price=px,
+                exit_reason="horizon",
+                now_iso=now_iso,
+                scen=scen,
+            )
+
+    _update_peak_dd(acc)
+
+
+def _open_allocations(
+    acc: dict[str, Any],
+    allocations: Sequence[ApprovedAllocation],
+    now_ms: int,
+    now_iso: str,
+    scen: dict[str, float],
+) -> None:
+    consumed = set(acc.get("consumed_intents") or [])
+    positions = acc["positions"]
+    for alloc in allocations:
+        if any(iid in consumed for iid in alloc.source_intent_ids):
+            continue
+        entry = float(alloc.reference_price)
+        if entry <= 0:
+            continue
+        notional_usd_eq = max(0.0, float(acc["equity"]) * (alloc.total_notional_pct / 100.0))
+        qty = notional_usd_eq / entry
+        if qty <= 0:
+            continue
+        open_action = "BUY" if alloc.side == "LONG" else "SELL"
+        entry_fill = _fill(open_action, entry, qty, **scen)
+        entry_cost = entry_fill["fee"] + entry_fill["slippage"]
+        acc["equity"] -= entry_cost
+        acc["fees_pct"] += entry_fill["fee"]
+        acc["slippage_pct"] += entry_fill["slippage"]
+
+        pid = f"blend_{alloc.symbol}_{alloc.side}_{now_ms}"
+        deadline_ms = (now_ms + int(alloc.horizon_hours) * 3_600_000) if alloc.horizon_hours else None
+        positions[pid] = {
+            "id": pid,
+            "symbol": alloc.symbol,
+            "side": alloc.side,
+            "timeframe": alloc.timeframe,
+            "entry_utc": now_iso,
+            "entry_ts_ms": now_ms,
+            "last_funding_ms": now_ms,
+            "deadline_ms": deadline_ms,
+            "entry_price": entry,
+            "execution_price": entry_fill["execution_price"],
+            "mark_price": entry,
+            "initial_stop": alloc.stop_loss,
+            "active_stop": alloc.stop_loss,
+            "sl_ratchet_state": "INITIAL_SL",
+            "exit_mode": alloc.exit_mode,
+            "tp_legs": [{**leg.to_dict(), "hit": False} for leg in alloc.tp_legs],
+            "qty": qty,
+            "rem": 1.0,
+            "notional_pct": round(alloc.total_notional_pct, 4),
+            "stop_risk_pct": round(alloc.total_risk_pct, 4),
+            "realized_pnl": -entry_cost,
+            "fees": entry_fill["fee"],
+            "slippage": entry_fill["slippage"],
+            "funding": 0.0,
+            "funding_events_count": 0,
+            "conflict_resolution": alloc.conflict_resolution,
+            "attributions": [a.to_dict() for a in alloc.attributions],
+        }
+        consumed.update(alloc.source_intent_ids)
+
+    consumed_list = list(consumed)
+    if len(consumed_list) > 3000:
+        consumed_list = consumed_list[-3000:]
+    acc["consumed_intents"] = consumed_list
+    _update_peak_dd(acc)
+
+
+def build_blended_summary(
+    state: dict[str, Any],
+    *,
+    manifest: StrategiesManifest,
+    correlation: dict[str, Any],
+) -> dict[str, Any]:
+    def _summarize_group(group: dict[str, Any]) -> list[dict[str, Any]]:
+        out = []
+        for acc_id, acc in group.items():
+            positions = list((acc.get("positions") or {}).values())
+            closed = acc.get("closed_trades") or []
+            unreal = sum(_unrealized_pnl(p) for p in positions)
+            mark_eq = float(acc.get("equity", BASE_EQUITY)) + unreal
+            wins = sum(1 for t in closed if float(t.get("nav_pnl_pct", 0.0)) > 0)
+            out.append(
+                {
+                    "account_id": acc_id,
+                    "scenario_id": acc.get("scenario_id"),
+                    "started_at_utc": acc.get("started_at_utc"),
+                    "equity": round(mark_eq, 4),
+                    "net_return_pct": round(mark_eq - BASE_EQUITY, 4),
+                    "max_dd_pct": round(float(acc.get("max_dd_pct", 0.0)), 4),
+                    "open_positions_count": len(positions),
+                    "closed_trades_count": len(closed),
+                    "win_rate_pct": round(100.0 * wins / len(closed), 2) if closed else None,
+                    "fees_pct": round(float(acc.get("fees_pct", 0.0)), 4),
+                    "slippage_pct": round(float(acc.get("slippage_pct", 0.0)), 4),
+                    "funding_pct": round(float(acc.get("funding_pct", 0.0)), 4),
+                    "attribution_pnl": acc.get("attribution_pnl") or {},
+                    "rejected": acc.get("rejected") or {},
+                    "conflicts_count": len(acc.get("conflicts") or []),
+                    "recent_conflicts": (acc.get("conflicts") or [])[-20:],
+                    "open_positions": [
+                        {
+                            **p,
+                            "unrealized_pnl_pct": round(_unrealized_pnl(p), 4),
+                            "nav_pnl_pct": round(float(p.get("realized_pnl", 0.0)) + _unrealized_pnl(p), 4),
+                        }
+                        for p in positions
+                    ],
+                    "recent_closed_trades": closed[-30:],
+                }
+            )
+        return out
+
+    return {
+        "status": "ok",
+        "version": state.get("version", "blended_portfolio_shadow_v1"),
+        "orders_allowed": False,
+        "started_at_utc": state.get("started_at_utc"),
+        "updated_at_utc": state.get("updated_at_utc"),
+        "manifest": manifest.to_dict(),
+        "accounts": _summarize_group(state.get("accounts") or {}),
+        "track_c_standalone": _summarize_group(state.get("track_c_standalone") or {}),
+        "correlation": correlation,
+    }
+
+
+def update_blended_shadow(
+    *,
+    storage_dir: Path,
+    manifest: StrategiesManifest,
+    intents: Sequence[StrategyIntent],
+    live_prices: dict[str, float],
+    now: datetime,
+    track_navs: dict[str, float] | None = None,
+    base_url: str = "https://fapi.binance.com",
+    fetch_funding: bool = True,
+) -> dict[str, Any]:
+    """Advance Blended Shadow accounts & standalone Track C shadow on each scan cycle."""
+    now_utc = now.astimezone(timezone.utc)
+    now_iso = now_utc.isoformat()
+    now_ms = int(now_utc.timestamp() * 1000)
+    store = BlendedShadowStore(Path(storage_dir) / "blended_shadow.sqlite3")
+    state = store.load(now_iso)
+
+    # Fetch real funding settlements once per open symbol across blended + track C accounts
+    funding_by_symbol: dict[str, list[dict[str, Any]]] = {}
+    if fetch_funding:
+        earliest: dict[str, int] = {}
+        for grp_key in ("accounts", "track_c_standalone"):
+            for acc in (state.get(grp_key) or {}).values():
+                for pos in (acc.get("positions") or {}).values():
+                    sym = pos["symbol"]
+                    last_ft = int(pos.get("last_funding_ms") or pos["entry_ts_ms"])
+                    if sym not in earliest or last_ft < earliest[sym]:
+                        earliest[sym] = last_ft
+        for sym, start_ms in earliest.items():
+            if now_ms - start_ms >= 3_600_000:
+                funding_by_symbol[sym] = fetch_funding_settlements(
+                    sym, start_ms, now_ms, base_url=base_url
+                )
+
+    # 1. Advance Blended Portfolio accounts (A + B + C)
+    for sid, scen in BLENDED_SCENARIOS.items():
+        acc_id = f"blended__{sid}"
+        acc = state["accounts"].setdefault(acc_id, _init_account(acc_id, sid, now_iso))
+        dd_now = float(acc.get("max_dd_pct", 0.0))
+        mark_eq = _update_peak_dd(acc)
+        cur_dd = (1.0 - mark_eq / float(acc["peak_equity"])) * 100.0 if float(acc.get("peak_equity", 0)) > 0 else dd_now
+
+        mix_res = mix_strategy_intents(
+            intents,
+            manifest=manifest,
+            current_open_positions=acc["positions"],
+            current_drawdown_pct=cur_dd,
+            now_utc=now_utc,
+        )
+        _mark_and_manage_positions(
+            acc, live_prices, funding_by_symbol, mix_res.exit_intents, now_ms, now_iso, scen
+        )
+        _open_allocations(acc, mix_res.approved_entries, now_ms, now_iso, scen)
+
+        rej = Counter(acc.get("rejected") or {})
+        rej.update(mix_res.rejected_counts)
+        acc["rejected"] = dict(rej)
+        if mix_res.conflicts:
+            acc.setdefault("conflicts", []).extend(c.to_dict() for c in mix_res.conflicts)
+            acc["conflicts"] = acc["conflicts"][-200:]
+
+    # 2. Advance Standalone Track C (`DikibagastEmaRsi1h`) shadow accounts
+    track_c_intents = [i for i in intents if i.strategy_id == "dikibagast_ema_rsi_1h"]
+    track_c_manifest = StrategiesManifest(
+        version=manifest.version,
+        portfolio=manifest.portfolio,
+        strategies={
+            k: v
+            for k, v in manifest.strategies.items()
+            if k == "dikibagast_ema_rsi_1h"
+        },
+    )
+    if track_c_manifest.strategies:
+        for sid, scen in BLENDED_SCENARIOS.items():
+            acc_id = f"dikibagast__{sid}"
+            acc = state.setdefault("track_c_standalone", {}).setdefault(
+                acc_id, _init_account(acc_id, sid, now_iso)
+            )
+            mix_c = mix_strategy_intents(
+                track_c_intents,
+                manifest=track_c_manifest,
+                current_open_positions=acc["positions"],
+                current_drawdown_pct=0.0,
+                now_utc=now_utc,
+            )
+            _mark_and_manage_positions(
+                acc, live_prices, funding_by_symbol, mix_c.exit_intents, now_ms, now_iso, scen
+            )
+            _open_allocations(acc, mix_c.approved_entries, now_ms, now_iso, scen)
+
+    store.save(state, now_iso)
+
+    # Record daily NAV points for correlation tracking
+    nav_points: dict[str, float] = dict(track_navs or {})
+    blended_vip = (state.get("accounts") or {}).get("blended__standard_vip6")
+    if blended_vip:
+        nav_points["BLENDED"] = _update_peak_dd(blended_vip)
+    c_vip = (state.get("track_c_standalone") or {}).get("dikibagast__standard_vip6")
+    if c_vip:
+        nav_points["C_dikibagast"] = _update_peak_dd(c_vip)
+    store.record_daily_nav(now_utc.strftime("%Y-%m-%d"), nav_points, now_iso)
+
+    corr = store.compute_correlation_matrix()
+    return build_blended_summary(state, manifest=manifest, correlation=corr)

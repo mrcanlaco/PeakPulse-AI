@@ -76,6 +76,12 @@ const PumpMicrocapShadowTab = lazy(() =>
 const PumpMicrocapDocPanel = lazy(() =>
   import('./PumpMicrocapDocPanel').then(({ PumpMicrocapDocPanel: component }) => ({ default: component }))
 );
+const BlendedPortfolioTab = lazy(() =>
+  import('./BlendedPortfolioTab').then(({ BlendedPortfolioTab: component }) => ({ default: component }))
+);
+const DikibagastDocPanel = lazy(() =>
+  import('./DikibagastDocPanel').then(({ DikibagastDocPanel: component }) => ({ default: component }))
+);
 
 interface MainWorkspaceProps {
   signals: SignalItem[];
@@ -224,7 +230,7 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
   const [decisionSubTab, setDecisionSubTab] = useState<'TRADE' | 'AI'>('TRADE');
   const [isChartHidden, setIsChartHidden] = useState(false);
   const [localCountdown, setLocalCountdown] = useState<number | null>(telemetryData?.next_scan_in_seconds ?? null);
-  const [methodologySubView, setMethodologySubView] = useState<'FIBO_AUDIT' | 'PUMP_DOC' | 'ARCH_DOCS'>('FIBO_AUDIT');
+  const [methodologySubView, setMethodologySubView] = useState<'FIBO_AUDIT' | 'PUMP_DOC' | 'DIKIBAGAST_DOC' | 'ARCH_DOCS'>('FIBO_AUDIT');
   const [fiboCounts, setFiboCounts] = useState<{
     actionableCount: number;
     armedCount: number;
@@ -784,6 +790,12 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
             onSelectCoin={onSelectCandidate}
             onSummaryChange={setFiboCounts}
           />
+        </ErrorBoundary>
+      )}
+
+      {activeTab === 'BLENDED_PORTFOLIO' && (
+        <ErrorBoundary fallbackTitle="Lỗi hiển thị Danh mục Hỗn hợp (A+B+C)">
+          <BlendedPortfolioTab onSelectCoin={onSelectCandidate} />
         </ErrorBoundary>
       )}
 
@@ -1951,6 +1963,23 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
                 </button>
                 <button
                   type="button"
+                  onClick={() => setMethodologySubView('DIKIBAGAST_DOC')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer border ${
+                    methodologySubView === 'DIKIBAGAST_DOC'
+                      ? 'bg-slate-800 text-cyan-300 border-cyan-500/40'
+                      : 'text-slate-400 border-transparent hover:text-slate-200 hover:bg-slate-900'
+                  }`}
+                >
+                  {language === 'en'
+                    ? 'C · Dikibagast EMA-RSI (FreqPilot)'
+                    : language === 'zh'
+                      ? 'C · Dikibagast EMA-RSI (FreqPilot)'
+                      : language === 'ko'
+                        ? 'C · Dikibagast EMA-RSI (FreqPilot)'
+                        : 'C · Dikibagast EMA-RSI (FreqPilot)'}
+                </button>
+                <button
+                  type="button"
                   onClick={() => setMethodologySubView('ARCH_DOCS')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer border ${
                     methodologySubView === 'ARCH_DOCS'
@@ -1959,22 +1988,22 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
                   }`}
                 >
                   {language === 'en'
-                    ? '2-Track Architecture & Papers'
+                    ? 'Multi-Strategy Arch & Papers'
                     : language === 'zh'
-                      ? '双分支架构与研究文库'
+                      ? '多策略混合架构与文库'
                       : language === 'ko'
-                        ? '2트랙 아키텍처 & 논문'
-                        : 'Kiến trúc 2 Nhánh & Thư viện'}
+                        ? '다중 전략 아키텍처 & 논문'
+                        : 'Kiến trúc Đa Chiến Lược & Thư viện'}
                 </button>
               </div>
               <span className="text-[11px] text-slate-500 font-mono px-2">
                 {language === 'en'
-                  ? 'Track A: Fibo Top-50 · Track B: Pump $10M–$500M'
+                  ? 'A: Fibo · B: Pump · C: Dikibagast (FreqPilot)'
                   : language === 'zh'
-                    ? '分支 A：Fibo Top-50 · 分支 B：小市值 $10M–$500M'
+                    ? 'A：Fibo · B：小市值 · C：Dikibagast (FreqPilot)'
                     : language === 'ko'
-                      ? '트랙 A: Fibo Top-50 · 트랙 B: 펌프 $10M–$500M'
-                      : 'Nhánh A: Fibo Top-50 · Nhánh B: Pump $10M–$500M'}
+                      ? 'A: Fibo · B: 펌프 · C: Dikibagast (FreqPilot)'
+                      : 'A: Fibo · B: Pump · C: Dikibagast (FreqPilot)'}
               </span>
             </div>
 
@@ -1987,6 +2016,8 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
               />
             ) : methodologySubView === 'PUMP_DOC' ? (
               <PumpMicrocapDocPanel />
+            ) : methodologySubView === 'DIKIBAGAST_DOC' ? (
+              <DikibagastDocPanel />
             ) : (
               <ModelsDocTab />
             )}

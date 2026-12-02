@@ -1864,6 +1864,58 @@ class APIHandler(BaseHTTPRequestHandler):
         self._set_headers(200, content_length=len(body))
         self.wfile.write(body)
 
+    def get_portfolio_snapshot(self):
+        """Serve Multi-Strategy Blended Portfolio Shadow snapshot (Tracks A + B + C)."""
+        snapshot_path = _settings.paths.data_dir / "portfolio" / "snapshot.json"
+        payload: dict[str, Any]
+        if snapshot_path.is_file():
+            try:
+                raw = json.loads(snapshot_path.read_text(encoding="utf-8"))
+                payload = raw if isinstance(raw, dict) else {"status": "waiting", "orders_allowed": False}
+            except Exception as exc:
+                logger.warning("portfolio_snapshot_read_failed error=%s", exc)
+                payload = {"status": "error", "error": str(exc), "orders_allowed": False}
+        else:
+            manifest_dict: dict[str, Any] = {}
+            try:
+                from dao_vang.strategies.registry import load_strategies_manifest
+
+                manifest_dict = load_strategies_manifest().to_dict()
+            except Exception:
+                pass
+            payload = {
+                "status": "waiting",
+                "version": "blended_portfolio_shadow_v1",
+                "orders_allowed": False,
+                "updated_at_utc": None,
+                "manifest": manifest_dict,
+                "accounts": [],
+                "track_c_standalone": [],
+                "correlation": {
+                    "series": ["A_fibo", "B_pump", "C_dikibagast", "BLENDED"],
+                    "min_days_required": 14,
+                    "observed_return_days": 0,
+                    "ready": False,
+                    "matrix": {},
+                },
+            }
+        body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+        self._set_headers(200, content_length=len(body))
+        self.wfile.write(body)
+
+    def get_strategies_registry(self):
+        """Serve validated `configs/strategies.yaml` manifest."""
+        try:
+            from dao_vang.strategies.registry import load_strategies_manifest
+
+            payload = {"status": "ok", **load_strategies_manifest().to_dict()}
+        except Exception as exc:
+            logger.warning("strategies_registry_read_failed error=%s", exc)
+            payload = {"status": "error", "error": str(exc), "strategies": []}
+        body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+        self._set_headers(200, content_length=len(body))
+        self.wfile.write(body)
+
     def post_fibo_short_scan(self, data: dict[str, Any]):
         try:
             from dao_vang.fibo_short.scanner_lane import run_cycle as run_fibo_cycle
@@ -1931,6 +1983,10 @@ class APIHandler(BaseHTTPRequestHandler):
                 self.get_fibo_short_paper_oos()
             elif path in ('/api/pump-microcap/snapshot', '/api/pump-microcap'):
                 self.get_pump_microcap_snapshot()
+            elif path in ('/api/portfolio/snapshot', '/api/portfolio'):
+                self.get_portfolio_snapshot()
+            elif path == '/api/strategies/registry':
+                self.get_strategies_registry()
             elif path == '/api/signals':
                 self.get_signals()
             elif path == '/api/candidates':

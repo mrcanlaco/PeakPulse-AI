@@ -10,6 +10,7 @@ Tài liệu của dự án được tách rõ thành **3 nhóm** để dễ tra 
 | :--- | :--- | :--- |
 | [`CHANGELOG.md`](../CHANGELOG.md) | Nhật ký phát hành chính thức (hiện thị trực tiếp trên tab `Hệ thống → Cập nhật → Changelog`) | Mỗi bản phát hành / nâng cấp |
 | [`docs/ARCHITECTURE.md`](./ARCHITECTURE.md) | Tổng quan kiến trúc 3 tầng (`V3.1 Radar` → `Fibo Short v4.0.21` → `Execution v4.0.27`) | Khi thay đổi kiến trúc / luồng dữ liệu |
+| [`docs/MULTI_STRATEGY_ARCHITECTURE.md`](./MULTI_STRATEGY_ARCHITECTURE.md) | Đặc tả kiến trúc Nền tảng Đa Chiến Lược 4 tầng (`StrategyIntent` · `PortfolioMixer` · `Blended Shadow` · Nhánh C `DikibagastEmaRsi1h` từ FreqPilot) | Khi mở rộng chiến lược hoặc chỉnh quy tắc trộn danh mục |
 | [`docs/PRODUCTION_MODEL.md`](./PRODUCTION_MODEL.md) | Hợp đồng mô hình, chốt chặn an toàn & chính sách đang bật trên production | Khi đổi model đóng băng hoặc policy |
 | [`docs/PRODUCTION_DEPLOYMENT_GUIDE.md`](./PRODUCTION_DEPLOYMENT_GUIDE.md) | Quy trình triển khai lên Oracle Cloud (OCI Dokploy + Cloudflare Tunnel) | Khi đổi hạ tầng / dịch vụ Docker |
 | [`docs/DEPLOYMENT_ENVIRONMENT.md`](./DEPLOYMENT_ENVIRONMENT.md) | Bản đồ máy chủ, cổng, biến môi trường & container đang chạy | Khi thay đổi hạ tầng |

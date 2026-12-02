@@ -324,37 +324,45 @@ export const ModelsDocTab: React.FC = () => {
       ) : (
         /* Overview Sub-tab */
         <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6">
-          {/* Official 2-Track Independent Architecture Banner */}
+          {/* Official Multi-Strategy + PortfolioMixer Architecture Banner */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
             <div className="flex items-center space-x-2 mb-3">
               <Shield className="w-4 h-4 text-emerald-400" />
               <h3 className="text-xs font-bold text-slate-100 uppercase tracking-wider">
-                Kiến Trúc 2 Nhánh Chiến Lược Độc Lập (1 Repo · 2 Module · 0 Trộn Lẫn Dữ Liệu)
+                Kiến Trúc Đa Chiến Lược &amp; Bộ Trộn Hỗn Hợp (3 Nhánh Độc Lập · 1 PortfolioMixer · Khóa Live)
               </h3>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[11px]">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-[11px]">
               <div className="bg-slate-950 p-3 rounded-lg border border-amber-500/35">
                 <div className="font-semibold text-amber-300 mb-1">
-                  Nhánh A · Fibo Short (Top-50 · Production)
+                  Nhánh A · Fibo Short (50% · Top-50)
                 </div>
                 <p className="text-slate-300 leading-relaxed">
-                  Động cơ chính trên rổ <code>rolling_pit_top50</code> (<code>v4.0.21</code> phát Telegram + <code>v4.0.27 + G2</code> thực thi <strong>Paper $10k</strong>). Có sổ Shadow độc lập gồm <strong>12 TK Paper OOS</strong> (khóa SHA-256) + <strong>2 TK Challenger v4.0.27</strong>. Tiền thật đang khóa (<code>live_activated: false</code>).
+                  Động cơ chính trên <code>rolling_pit_top50</code> (<code>v4.0.21</code> Telegram + <code>v4.0.27 + G2</code> Paper $10k). Sổ Shadow riêng: <strong>12 TK Paper OOS</strong> (khóa SHA-256) + <strong>2 TK Challenger</strong>.
                 </p>
               </div>
               <div className="bg-slate-950 p-3 rounded-lg border border-orange-500/35">
                 <div className="font-semibold text-orange-300 mb-1">
-                  Nhánh B · Pump-Dump ($10M–$500M · Pha 2)
+                  Nhánh B · Pump-Dump (20% · $10M–$500M)
                 </div>
                 <p className="text-slate-300 leading-relaxed">
-                  Module tách biệt hoàn toàn (<code>dao_vang.pump_microcap</code>) săn coin vốn hóa nhỏ bơm nóng ≥12%/24h sau đỉnh. Dùng vốn hóa đã đối chiếu giá, tách <code>oi_qty</code>, ghi sổ PIT SQLite riêng và chạy <strong>Shadow Paper 2 TK</strong> (<code>VIP6</code> &amp; <code>Stress</code>). Chưa nối thực thi (<code>orders_allowed: false</code>).
+                  Module <code>dao_vang.pump_microcap</code> săn coin vốn hóa nhỏ bơm nóng ≥12%/24h sau đỉnh, cổng sinh tồn Pha 2 &amp; sổ <strong>Shadow 2 TK</strong> (<code>VIP6</code>/<code>Stress</code>) độc lập.
                 </p>
               </div>
-              <div className="bg-slate-950 p-3 rounded-lg border border-slate-800">
+              <div className="bg-slate-950 p-3 rounded-lg border border-cyan-500/35">
                 <div className="font-semibold text-cyan-300 mb-1">
-                  Hạ Tầng Dùng Chung (Shared Core)
+                  Nhánh C · Dikibagast 1H (30% · FreqPilot)
                 </div>
                 <p className="text-slate-300 leading-relaxed">
-                  Dùng chung kết nối Binance Futures, đo lường sổ lệnh <code>L1/L2</code>, đối chiếu giá vốn hóa, watchdog dọn đĩa tự động trên Oracle VPS và bản tin vận hành 08:00 VN gửi riêng về <code>shadow_chat_id</code>.
+                  Port thuần NumPy từ <code>freqpilot.dev</code> (<code>b9f8eb39c3</code>, <strong>30/30 = 100% parity</strong>). Giao dịch hai chiều <strong>LONG + SHORT</strong> trên <code>BTCUSDT</code> &amp; <code>ETHUSDT</code> (EMA 5/20 + RSI 14 + ATR 14) giúp bù pha xu hướng tăng.
+                </p>
+              </div>
+              <div className="bg-slate-950 p-3 rounded-lg border border-emerald-500/35">
+                <div className="font-semibold text-emerald-300 mb-1">
+                  Bộ Trộn PortfolioMixer (A+B+C · Shadow)
+                </div>
+                <p className="text-slate-300 leading-relaxed">
+                  Đọc <code>StrategyIntent</code> chuẩn hóa từ A/B/C qua <code>configs/strategies.yaml</code>, chia Risk-Budget, bù trừ xung đột, cầu dao DD 12% &amp; ghi sổ <code>blended_shadow.sqlite3</code> (<code>orders_allowed: false</code>).
                 </p>
               </div>
             </div>

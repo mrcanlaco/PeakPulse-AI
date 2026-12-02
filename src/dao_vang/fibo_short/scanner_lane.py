@@ -1629,6 +1629,7 @@ def format_shadow_daily_telegram_report(
     challenger_v427: dict[str, Any] | None = None,
     execution_summary: dict[str, Any] | None = None,
     pump_microcap_summary: dict[str, Any] | None = None,
+    portfolio_summary: dict[str, Any] | None = None,
     disk_free_gb: float | None = None,
 ) -> str:
     """Format a concise Vietnamese daily Telegram digest covering both Track A & Track B."""
@@ -1715,6 +1716,19 @@ def format_shadow_daily_telegram_report(
         if p_vip or pit_total > 0:
             lines.append(
                 f"🔥 <b>Nhánh B · Pump-Dump ($10M–$500M):</b> VIP6 <code>{float(p_vip.get('net_return_pct') or 0):+.2f}%</code> · Stress <code>{float(p_str.get('net_return_pct') or 0):+.2f}%</code> · Mở <code>{int(p_vip.get('open_positions_count') or 0)}/4</code> / Đóng <code>{int(p_vip.get('closed_trades_count') or 0)}</code> · FR <code>{float(p_vip.get('funding_pct') or 0):+.3f}%</code> · PIT <code>{pit_total}</code> (<code>{pit_band}</code> trong dải)"
+            )
+
+    if isinstance(portfolio_summary, dict):
+        b_accs = {
+            str(a.get("scenario_id")): a
+            for a in (portfolio_summary.get("accounts") or [])
+            if isinstance(a, dict)
+        }
+        b_vip = b_accs.get("standard_vip6") or {}
+        b_str = b_accs.get("stress_regular") or {}
+        if b_vip:
+            lines.append(
+                f"🔀 <b>Hỗn hợp (A+B+C):</b> VIP6 <code>{float(b_vip.get('net_return_pct') or 0):+.2f}%</code> (DD <code>{float(b_vip.get('max_dd_pct') or 0):.2f}%</code>) · Stress <code>{float(b_str.get('net_return_pct') or 0):+.2f}%</code> · Mở <code>{int(b_vip.get('open_positions_count') or 0)}</code> / Đóng <code>{int(b_vip.get('closed_trades_count') or 0)}</code> · Xung đột <code>{int(b_vip.get('conflicts_count') or 0)}</code>"
             )
 
     if public_url:
@@ -1903,6 +1917,7 @@ def evaluate_and_report_shadow_health(
                 challenger_sum: dict[str, Any] | None = None
                 exec_sum: dict[str, Any] | None = None
                 pump_sum: dict[str, Any] | None = None
+                port_sum: dict[str, Any] | None = None
                 disk_free_gb: float | None = None
                 try:
                     import shutil
@@ -1934,6 +1949,12 @@ def evaluate_and_report_shadow_health(
                         pump_sum = json.loads(pump_snap.read_text(encoding="utf-8"))
                 except Exception:
                     pass
+                try:
+                    port_snap = settings.paths.data_dir / "portfolio" / "snapshot.json"
+                    if port_snap.is_file():
+                        port_sum = json.loads(port_snap.read_text(encoding="utf-8"))
+                except Exception:
+                    pass
 
                 msg = format_shadow_daily_telegram_report(
                     shadow_comparison=shadow_comparison,
@@ -1944,6 +1965,7 @@ def evaluate_and_report_shadow_health(
                     challenger_v427=challenger_sum,
                     execution_summary=exec_sum,
                     pump_microcap_summary=pump_sum,
+                    portfolio_summary=port_sum,
                     disk_free_gb=disk_free_gb,
                 )
                 if notifier.send_message(msg, parse_mode="HTML", chat_id=shadow_chat_id):

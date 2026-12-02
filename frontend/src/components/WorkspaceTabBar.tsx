@@ -11,6 +11,7 @@ import {
   Radio,
   Clock,
   GitPullRequest,
+  GitMerge,
   Zap,
   Settings,
   HelpCircle,
@@ -33,6 +34,7 @@ export type WorkspaceTab =
   | 'RANKING'
   | 'MARKET'
   // 2. Shadow Live (SHADOW_LIVE) — Các version & các bản cải tiến giả lập thời gian thực
+  | 'BLENDED_PORTFOLIO'
   | 'PAPER_OOS'
   | 'SHADOW_COMPARE'
   | 'PUMP_SHADOW'
@@ -109,6 +111,7 @@ export function getCategoryForTab(tab: WorkspaceTab): TabCategory {
     case 'RANKING':
     case 'MARKET':
       return 'SIGNALS';
+    case 'BLENDED_PORTFOLIO':
     case 'PAPER_OOS':
     case 'SHADOW_COMPARE':
     case 'PUMP_SHADOW':
@@ -208,6 +211,14 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
 
   const shadowLiveTabs: TabItemConfig[] = useMemo(() => {
     const base: TabItemConfig[] = [
+      {
+        id: 'BLENDED_PORTFOLIO',
+        labelKey: 'ws_tab_blended_portfolio',
+        descKey: 'ws_tab_blended_portfolio_desc',
+        icon: GitMerge,
+        badge: 'A+B+C',
+        category: 'SHADOW_LIVE',
+      },
       {
         id: 'PAPER_OOS',
         labelKey: 'ws_tab_paper_oos',

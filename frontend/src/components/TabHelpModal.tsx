@@ -13,6 +13,7 @@ import {
   Cpu,
   Clock,
   GitPullRequest,
+  GitMerge,
   Settings,
   Radio,
   ChevronRight,
@@ -446,6 +447,26 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
             'Use this ledger to verify how N3 (Live Sniper) and N2–N6 outperform raw unfiltered M1 entries in live market conditions.'
           ]
         },
+        BLENDED_PORTFOLIO: {
+          id: 'BLENDED_PORTFOLIO',
+          name: 'Blended Multi-Strategy (A+B+C)',
+          nameEn: 'Blended Multi-Strategy Portfolio Shadow (A+B+C)',
+          icon: GitMerge,
+          category: 'LAB',
+          badge: 'A 50% · B 20% · C 30% · Shadow Only',
+          purpose: 'Unified Risk-Budget PortfolioMixer combining Track A (Fibo Short Top-50), Track B (Pump-Dump $10M–$500M), and Track C (FreqPilot DikibagastEmaRsi1h Long+Short on BTC/ETH) in an isolated Shadow ledger with Attribution PnL and 4×4 Correlation Matrix.',
+          mechanism: [
+            'Risk-Budget Sizing & Caps: Allocates 1.0% portfolio risk budget weighted 50/20/30 across A/B/C with hard per-symbol (0.75% risk / 25% notional), portfolio stop-risk (3.0%), directional (80% net Long/Short), and 12% Drawdown Circuit Breaker caps.',
+            'Same-Symbol Conflict Resolution: Stacks same-direction intents using the tightest conservative stop (capped_stack) and nets opposite LONG vs SHORT exposure (net_exposure) with full conflict audit logging.'
+          ],
+          metrics: [
+            { label: 'Blended VIP6 vs Stress', desc: 'Evaluates combined portfolio equity under realistic VIP6 fees (2.5+15 bps) vs Stress slippage (5+50 bps).' },
+            { label: 'Strategy Attribution & 4×4 Correlation', desc: 'Tracks each track’s independent PnL contribution and daily return correlation (unlocked once ≥ 14 overlap days accumulate).' }
+          ],
+          playbook: [
+            'Use Blended (A+B+C) to verify that mixing Track C (Long+Short BTC/ETH) lowers drawdown and correlation against Track A & B before any future capital allocation; real-money orders stay locked (orders_allowed: false).'
+          ]
+        },
         PUMP_SHADOW: {
           id: 'PUMP_SHADOW',
           name: 'Track B · Pump-Dump Shadow Paper',
@@ -862,6 +883,26 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
         ],
         playbook: [
           'Kiểm tra sổ đối chứng này để thấy rõ hiệu quả thực tế của nhánh N3 ★ Live và các nhánh N1–N6 so với bản M1 gốc.'
+        ]
+      },
+      BLENDED_PORTFOLIO: {
+        id: 'BLENDED_PORTFOLIO',
+        name: 'Danh mục Hỗn hợp (A+B+C)',
+        nameEn: 'Blended Multi-Strategy Portfolio Shadow (A+B+C)',
+        icon: GitMerge,
+        category: 'LAB',
+        badge: 'A 50% · B 20% · C 30% · Shadow',
+        purpose: 'Sổ Shadow độc lập của bộ trộn đa chiến lược (PortfolioMixer) kết hợp Nhánh A (Fibo Short Top-50), Nhánh B (Pump-Dump $10M–$500M) và Nhánh C (FreqPilot DikibagastEmaRsi1h Long+Short trên BTC/ETH) theo Risk-Budget, kèm Phân rã PnL và Ma trận tương quan 4×4.',
+        mechanism: [
+          'Định cỡ theo Ngân sách Rủi ro: Phân bổ 1.0% NAV rủi ro theo tỷ trọng 50/20/30 kèm trần rủi ro từng mã (0.75% / 25% notional), trần tổng rủi ro danh mục (3.0%), trần 1 chiều (80%) và cầu dao dừng mở mới khi DD ≥ 12%.',
+          'Xử lý Xung đột Cùng Mã: Cộng gộp cùng chiều theo SL bảo thủ nhất (capped_stack) và bù trừ ngược chiều LONG vs SHORT (net_exposure) có ghi nhật ký kiểm toán đầy đủ.'
+        ],
+        metrics: [
+          { label: 'Hỗn hợp VIP6 vs Stress', desc: 'So sánh đường cong tài sản kết hợp ở mức phí thực tế VIP6 (2.5+15 bps) với kịch bản trượt giá khắc nghiệt (5+50 bps).' },
+          { label: 'Attribution PnL & Tương quan 4×4', desc: 'Tách rõ đóng góp lời/lỗ từng nhánh A/B/C và đo hệ số tương quan lợi nhuận ngày (mở khóa khi đủ ≥ 14 ngày trùng nhau).' }
+        ],
+        playbook: [
+          'Dùng tab Hỗn hợp để kiểm chứng tác dụng giảm sụt giảm (MaxDD) của Nhánh C hai chiều Long+Short khi trộn cùng A & B; chế độ đặt lệnh tiền thật luôn khóa cứng (orders_allowed: false).'
         ]
       },
       PUMP_SHADOW: {
