@@ -1730,6 +1730,9 @@ class APIHandler(BaseHTTPRequestHandler):
                     total_open += open_cnt
                     total_closed += closed_cnt
                     costs = a.get("costs", {})
+                    nav_val = float(a.get("nav", 100.0))
+                    ret_pct = float(a.get("return_pct", 0.0))
+                    eq_usd = round(nav_val * 100.0, 2)
                     accounts.append(
                         {
                             "account_id": acc_id,
@@ -1741,8 +1744,11 @@ class APIHandler(BaseHTTPRequestHandler):
                             "rr_min": 1.0 if "rr1" in a["policy"] else None,
                             "fee_bps": 2.5 if a["scenario"] == "standard_vip6" else 5.0,
                             "slippage_bps": 10.0 if a["scenario"] == "standard_vip6" else 50.0,
-                            "equity": float(a.get("nav", 100.0)),
-                            "net_return_pct": float(a.get("return_pct", 0.0)),
+                            "initial_equity": 10000.0,
+                            "nav": nav_val,
+                            "equity": eq_usd,
+                            "pnl_usd": round(eq_usd - 10000.0, 2),
+                            "net_return_pct": ret_pct,
                             "max_dd_pct": float(a.get("max_dd_pct", 0.0)),
                             "accepted_trades_count": int(a.get("accepted", 0)),
                             "open_positions_count": open_cnt,

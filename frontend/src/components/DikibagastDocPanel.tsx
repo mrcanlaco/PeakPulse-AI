@@ -1,14 +1,18 @@
 import React from 'react';
 import { GitMerge, CheckCircle2, BarChart3, Lock, ShieldCheck } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
+import { useCapital } from '../contexts/CapitalContext';
+import { LiquidityCapacityBanner } from './LiquidityCapacityBanner';
 
 export const DikibagastDocPanel: React.FC = () => {
   const { language } = useTranslation();
+  const { scaleUsdFromBase, formatUsd, tierLabel, isScaledReference } = useCapital();
   const tr = (vi: string, en: string, zh: string, ko: string) =>
     language === 'en' ? en : language === 'zh' ? zh : language === 'ko' ? ko : vi;
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto pr-1 pb-16 space-y-4 text-xs text-slate-300">
+      <LiquidityCapacityBanner track="C_DIKIBAGAST" />
       {/* Header */}
       <div className="rounded-xl border border-cyan-500/30 bg-slate-900/80 p-4">
         <div className="flex flex-wrap items-center gap-2 mb-2">
@@ -51,18 +55,28 @@ export const DikibagastDocPanel: React.FC = () => {
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 font-mono">
           <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-3">
-            <div className="text-[10px] text-slate-500">{tr('Kỳ 6,7 tháng (10k · 5m)', '6.7m Audit (10k · 5m)', '6.7个月审计 (10k · 5m)', '6.7개월 감사 (10k · 5m)')}</div>
-            <div className="text-sm font-bold text-emerald-400 mt-1">+4.79% (+$478.54)</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">30 {tr('lệnh', 'trades', '笔', '건')} · MaxDD 0.86% · PF 3.69</div>
+            <div className="text-[10px] text-slate-500">
+              {tr(`Kỳ 6,7 tháng (${tierLabel} · 5m)`, `6.7m Audit (${tierLabel} · 5m)`, `6.7个月审计 (${tierLabel} · 5m)`, `6.7개월 감사 (${tierLabel} · 5m)`)}
+            </div>
+            <div className="text-sm font-bold text-emerald-400 mt-1">
+              +4.79% ({formatUsd(scaleUsdFromBase(478.54), { signed: true })})
+            </div>
+            <div className="text-[11px] text-slate-400 mt-0.5">
+              30 {tr('lệnh', 'trades', '笔', '건')} · MaxDD 0.86% · PF 3.69{isScaledReference ? ' · 5× ref' : ''}
+            </div>
           </div>
           <div className="rounded-lg border border-emerald-900/50 bg-emerald-950/15 p-3">
             <div className="text-[10px] text-emerald-300">{tr('Ma trận Độ nhạy 2D (3×3)', '2D Sensitivity Matrix (3×3)', '二维敏感度矩阵 (3×3)', '2D 민감도 행렬 (3×3)')}</div>
             <div className="text-sm font-bold text-emerald-300 mt-1">9/9 {tr('ô đều dương', 'cells positive', '格全正', '셀 모두 플러스')}</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">+$279.89 → +$497.65 · DD 0.40%–1.91%</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">
+              {formatUsd(scaleUsdFromBase(279.89), { signed: true })} → {formatUsd(scaleUsdFromBase(497.65), { signed: true })} · DD 0.40%–1.91%
+            </div>
           </div>
           <div className="rounded-lg border border-cyan-900/50 bg-cyan-950/15 p-3">
             <div className="text-[10px] text-cyan-300">{tr('Holdout niêm phong & Parity', 'Sealed Holdout & Parity', '封存样本外与一致性', '홀드아웃 & 패리티')}</div>
-            <div className="text-sm font-bold text-cyan-300 mt-1">Baseline +$94.44 (PF 3.29)</div>
+            <div className="text-sm font-bold text-cyan-300 mt-1">
+              Baseline {formatUsd(scaleUsdFromBase(94.44), { signed: true })} (PF 3.29)
+            </div>
             <div className="text-[11px] text-slate-400 mt-0.5">Lookahead=false · Parity 30/30 (17 BTC + 13 ETH)</div>
           </div>
         </div>

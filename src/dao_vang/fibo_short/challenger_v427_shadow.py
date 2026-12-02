@@ -33,7 +33,40 @@ CHALLENGER_SCENARIOS: dict[str, dict[str, float]] = {
     "stress_regular": {"fee_bps": 5.0, "slippage_bps": 50.0},
 }
 MAKER_TP_SCENARIO: dict[str, float] = {"fee_bps": 2.0, "slippage_bps": 0.0}
-BASE_EQUITY = 100.0
+BASE_EQUITY = 10_000.0
+
+
+def _pct_of_base(amount_usd: float) -> float:
+    return (float(amount_usd) / BASE_EQUITY) * 100.0
+
+
+def _migrate_account_base_equity(acc: dict[str, Any], scale: float) -> None:
+    acc["equity"] = float(acc.get("equity", 100.0)) * scale
+    acc["peak_equity"] = float(acc.get("peak_equity", 100.0)) * scale
+    for pos in (acc.get("positions") or {}).values():
+        if not isinstance(pos, dict):
+            continue
+        pos["qty"] = float(pos.get("qty", 0.0)) * scale
+        pos["realized_pnl"] = float(pos.get("realized_pnl", 0.0)) * scale
+        pos["fees"] = float(pos.get("fees", 0.0)) * scale
+        pos["slippage"] = float(pos.get("slippage", 0.0)) * scale
+    for tr in acc.get("closed_trades") or []:
+        if isinstance(tr, dict) and "pnl_usd" not in tr:
+            tr["pnl_usd"] = round(float(tr.get("nav_pnl_pct", 0.0)) * BASE_EQUITY / 100.0, 2)
+
+
+def _ensure_base_equity_migrated(state: dict[str, Any]) -> dict[str, Any]:
+    """Idempotently migrate legacy 100-NAV state to 10,000 USD base without altering returns or DD."""
+    old_base = float(state.get("base_equity") or 100.0)
+    if abs(old_base - BASE_EQUITY) > 1e-6 and old_base > 0:
+        scale = BASE_EQUITY / old_base
+        for acc in (state.get("accounts") or {}).values():
+            if isinstance(acc, dict):
+                _migrate_account_base_equity(acc, scale)
+        state["base_equity"] = BASE_EQUITY
+    else:
+        state["base_equity"] = BASE_EQUITY
+    return state
 
 
 def _fill(direction: str, reference: float, qty: float, fee_bps: float, slippage_bps: float) -> dict[str, float]:
@@ -99,11 +132,12 @@ class ChallengerV427ShadowStore:
             try:
                 data = json.loads(row[0])
                 if isinstance(data, dict) and isinstance(data.get("accounts"), dict):
-                    return data
+                    return _ensure_base_equity_migrated(data)
             except json.JSONDecodeError:
                 pass
         return {
             "version": "v4.0.27_shadow_challenger",
+            "base_equity": BASE_EQUITY,
             "started_at_utc": now_iso,
             "updated_at_utc": now_iso,
             "accounts": {
@@ -134,7 +168,7 @@ class ChallengerV427ShadowStore:
         if not row or not row[0]:
             return None
         try:
-            state = json.loads(row[0])
+            state = _ensure_base_equity_migrated(json.loads(row[0]))
         except json.JSONDecodeError:
             return None
         return build_challenger_summary(state)
@@ -173,8 +207,8 @@ def _mark_and_exit_positions(
             gross_delta = qty * rem * (entry - active_sl)
             net_delta = gross_delta - out["fee"] - out["slippage"]
             acc["equity"] += net_delta
-            acc["fees_pct"] += out["fee"]
-            acc["slippage_pct"] += out["slippage"]
+            acc["fees_pct"] += _pct_of_base(out["fee"])
+            acc["slippage_pct"] += _pct_of_base(out["slippage"])
             pos["realized_pnl"] += net_delta
             pos["fees"] += out["fee"]
             pos["slippage"] += out["slippage"]
@@ -187,7 +221,7 @@ def _mark_and_exit_positions(
                 out = _fill("BUY", float(pos["tp1"]), qty * take, **MAKER_TP_SCENARIO)
                 net_delta = qty * take * (entry - float(pos["tp1"])) - out["fee"]
                 acc["equity"] += net_delta
-                acc["fees_pct"] += out["fee"]
+                acc["fees_pct"] += _pct_of_base(out["fee"])
                 pos["realized_pnl"] += net_delta
                 pos["fees"] += out["fee"]
                 rem = max(0.0, rem - take)
@@ -200,7 +234,7 @@ def _mark_and_exit_positions(
                 out = _fill("BUY", float(pos["tp2"]), qty * take, **MAKER_TP_SCENARIO)
                 net_delta = qty * take * (entry - float(pos["tp2"])) - out["fee"]
                 acc["equity"] += net_delta
-                acc["fees_pct"] += out["fee"]
+                acc["fees_pct"] += _pct_of_base(out["fee"])
                 pos["realized_pnl"] += net_delta
                 pos["fees"] += out["fee"]
                 rem = max(0.0, rem - take)
@@ -212,7 +246,7 @@ def _mark_and_exit_positions(
                 out = _fill("BUY", float(pos["tp3"]), qty * rem, **MAKER_TP_SCENARIO)
                 net_delta = qty * rem * (entry - float(pos["tp3"])) - out["fee"]
                 acc["equity"] += net_delta
-                acc["fees_pct"] += out["fee"]
+                acc["fees_pct"] += _pct_of_base(out["fee"])
                 pos["realized_pnl"] += net_delta
                 pos["fees"] += out["fee"]
                 pos["rem"] = 0.0
@@ -222,8 +256,8 @@ def _mark_and_exit_positions(
                 out = _fill("BUY", px, qty * pos["rem"], **scen)
                 net_delta = qty * pos["rem"] * (entry - px) - out["fee"] - out["slippage"]
                 acc["equity"] += net_delta
-                acc["fees_pct"] += out["fee"]
-                acc["slippage_pct"] += out["slippage"]
+                acc["fees_pct"] += _pct_of_base(out["fee"])
+                acc["slippage_pct"] += _pct_of_base(out["slippage"])
                 pos["realized_pnl"] += net_delta
                 pos["fees"] += out["fee"]
                 pos["slippage"] += out["slippage"]
@@ -239,9 +273,10 @@ def _mark_and_exit_positions(
                 "exit_utc": now_iso,
                 "entry_price": entry,
                 "exit_price": px,
-                "nav_pnl_pct": round(float(pos["realized_pnl"]), 4),
-                "fees_pct": round(float(pos["fees"]), 4),
-                "slippage_pct": round(float(pos["slippage"]), 4),
+                "pnl_usd": round(float(pos["realized_pnl"]), 2),
+                "nav_pnl_pct": round(_pct_of_base(float(pos["realized_pnl"])), 4),
+                "fees_pct": round(_pct_of_base(float(pos["fees"])), 4),
+                "slippage_pct": round(_pct_of_base(float(pos["slippage"])), 4),
                 "risk_multiplier": pos["risk_multiplier"],
                 "tier": pos["tier"],
                 "btc_weak": pos["btc_weak"],
@@ -350,8 +385,8 @@ def _admit_candidates(
         horizon_h = 120 if tf == "1d" else 72
         pid = f"{cand.symbol}:{tf}:{now_ms}"
         acc["equity"] = after_cost
-        acc["fees_pct"] += entry_fill["fee"]
-        acc["slippage_pct"] += entry_fill["slippage"]
+        acc["fees_pct"] += _pct_of_base(entry_fill["fee"])
+        acc["slippage_pct"] += _pct_of_base(entry_fill["slippage"])
         positions[pid] = {
             "id": pid,
             "symbol": cand.symbol,
@@ -401,6 +436,7 @@ class _SignalSortProxy:
 
 
 def build_challenger_summary(state: dict[str, Any]) -> dict[str, Any]:
+    state = _ensure_base_equity_migrated(state)
     accounts_out = []
     for acc_id, acc in (state.get("accounts") or {}).items():
         closed = acc.get("closed_trades") or []
@@ -411,14 +447,29 @@ def build_challenger_summary(state: dict[str, Any]) -> dict[str, Any]:
         )
         mark_equity = float(acc.get("equity", BASE_EQUITY)) + unrealized
         wins = sum(1 for t in closed if float(t.get("nav_pnl_pct", 0.0)) > 0)
+        enriched_positions = []
+        for p in positions:
+            p_unreal = float(p["qty"]) * float(p["rem"]) * (float(p["entry_price"]) - float(p["mark_price"]))
+            p_total = float(p.get("realized_pnl", 0.0)) + p_unreal
+            enriched_positions.append(
+                {
+                    **p,
+                    "notional_usd": round(float(p["qty"]) * float(p["rem"]) * float(p["mark_price"]), 2),
+                    "unrealized_pnl_usd": round(p_unreal, 2),
+                    "nav_pnl_usd": round(p_total, 2),
+                    "nav_pnl_pct": round(_pct_of_base(p_total), 4),
+                }
+            )
         accounts_out.append(
             {
                 "account_id": acc_id,
                 "policy_id": acc.get("policy_id", "v427_def_tiered"),
                 "scenario_id": acc.get("scenario_id"),
                 "started_at_utc": acc.get("started_at_utc"),
-                "equity": round(mark_equity, 4),
-                "net_return_pct": round(mark_equity - BASE_EQUITY, 4),
+                "initial_equity": BASE_EQUITY,
+                "equity": round(mark_equity, 2),
+                "pnl_usd": round(mark_equity - BASE_EQUITY, 2),
+                "net_return_pct": round((mark_equity / BASE_EQUITY - 1.0) * 100.0, 4),
                 "max_dd_pct": round(float(acc.get("max_dd_pct", 0.0)), 4),
                 "open_positions_count": len(positions),
                 "closed_trades_count": len(closed),
@@ -426,12 +477,13 @@ def build_challenger_summary(state: dict[str, Any]) -> dict[str, Any]:
                 "fees_pct": round(float(acc.get("fees_pct", 0.0)), 4),
                 "slippage_pct": round(float(acc.get("slippage_pct", 0.0)), 4),
                 "rejected": acc.get("rejected") or {},
-                "open_positions": positions,
+                "open_positions": enriched_positions,
                 "recent_closed_trades": closed[-50:],
             }
         )
     return {
         "version": state.get("version", "v4.0.27_shadow_challenger"),
+        "base_equity": BASE_EQUITY,
         "started_at_utc": state.get("started_at_utc"),
         "updated_at_utc": state.get("updated_at_utc"),
         "accounts": accounts_out,

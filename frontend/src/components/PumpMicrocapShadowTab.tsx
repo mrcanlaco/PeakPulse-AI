@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Flame, Lock, RefreshCw, ShieldCheck, Database } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
+import { useCapital } from '../contexts/CapitalContext';
+import { LiquidityCapacityBanner } from './LiquidityCapacityBanner';
 
 interface ShadowOpenPosition {
   id: string;
@@ -16,6 +18,8 @@ interface ShadowOpenPosition {
   rem: number;
   qty: number;
   realized_pnl?: number;
+  nav_pnl_pct?: number;
+  nav_pnl_usd?: number;
   funding?: number;
   funding_events_count?: number;
   market_cap_usd?: number | null;
@@ -38,7 +42,9 @@ interface ShadowClosedTrade {
 interface ShadowAccountSummary {
   account_id: string;
   scenario_id: string;
+  initial_equity?: number;
   equity: number;
+  pnl_usd?: number;
   net_return_pct: number;
   max_dd_pct: number;
   open_positions_count: number;
@@ -94,6 +100,7 @@ export const PumpMicrocapShadowTab: React.FC<{
   onOpenScanner?: () => void;
 }> = ({ onSelectCoin, onOpenScanner }) => {
   const { language } = useTranslation();
+  const { scaleEquityFromBase, pnlFromReturnPct, scaleUsdFromBase, formatUsd, tierLabel } = useCapital();
   const tr = (vi: string, en: string, zh: string, ko: string) =>
     language === 'en' ? en : language === 'zh' ? zh : language === 'ko' ? ko : vi;
 
@@ -178,12 +185,17 @@ export const PumpMicrocapShadowTab: React.FC<{
         </div>
       </div>
 
+      {/* Unified $10k Base / $50k L2 Liquidity Capacity Guard */}
+      <LiquidityCapacityBanner track="B_PUMP" />
+
       {/* 2 Shadow Accounts Selector Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {accounts.map((acc) => {
           const isVip = acc.scenario_id === 'standard_vip6';
           const isSelected = activeAcc?.scenario_id === acc.scenario_id;
           const totalRej = Object.values(acc.rejected ?? {}).reduce((s, v) => s + Number(v || 0), 0);
+          const scaledEq = scaleEquityFromBase(acc.equity, acc.initial_equity);
+          const scaledPnl = pnlFromReturnPct(acc.net_return_pct);
           return (
             <button
               key={acc.account_id}
@@ -206,16 +218,24 @@ export const PumpMicrocapShadowTab: React.FC<{
                   >
                     {isVip ? 'B-VIP6 (2.5+15bps)' : 'B-Stress (5+50bps)'}
                   </span>
-                  <span className="text-xs font-mono text-slate-400">NAV {acc.equity.toFixed(2)}</span>
+                  <span className="text-xs font-mono text-slate-200 font-semibold">
+                    {formatUsd(scaledEq)}
+                    <span className="ml-1 text-[10px] font-normal text-slate-500">({tierLabel})</span>
+                  </span>
                 </div>
-                <span
-                  className={`text-sm font-mono font-bold ${
-                    acc.net_return_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                  }`}
-                >
-                  {acc.net_return_pct >= 0 ? '+' : ''}
-                  {acc.net_return_pct.toFixed(3)}%
-                </span>
+                <div className="text-right font-mono">
+                  <span
+                    className={`block text-sm font-bold ${
+                      acc.net_return_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                    }`}
+                  >
+                    {acc.net_return_pct >= 0 ? '+' : ''}
+                    {acc.net_return_pct.toFixed(3)}%
+                  </span>
+                  <span className={`block text-[10px] ${scaledPnl >= 0 ? 'text-emerald-400/80' : 'text-rose-400/80'}`}>
+                    {formatUsd(scaledPnl, { signed: true })}
+                  </span>
+                </div>
               </div>
               <div className="grid grid-cols-4 gap-2 mt-3 pt-2.5 border-t border-slate-800/80 text-[11px] font-mono">
                 <div>
@@ -280,8 +300,11 @@ export const PumpMicrocapShadowTab: React.FC<{
               </thead>
               <tbody className="divide-y divide-slate-800/70">
                 {activeAcc.open_positions.map((pos) => {
+                  const baseEq = activeAcc.initial_equity ?? (activeAcc.equity < 500 ? 100 : 10000);
                   const unreal = pos.qty * pos.rem * (pos.entry_price - pos.mark_price);
-                  const navPnl = Number(pos.realized_pnl ?? 0) + unreal;
+                  const totalRaw = Number(pos.realized_pnl ?? 0) + unreal;
+                  const navPnlPct = pos.nav_pnl_pct ?? (baseEq > 0 ? (totalRaw / baseEq) * 100 : 0);
+                  const fundingUsd10k = (Number(pos.funding ?? 0) / baseEq) * 10000;
                   const movePct = pos.entry_price > 0 ? ((pos.mark_price - pos.entry_price) / pos.entry_price) * 100 : 0;
                   return (
                     <tr key={pos.id} className="hover:bg-slate-950/60">
@@ -313,16 +336,18 @@ export const PumpMicrocapShadowTab: React.FC<{
                         {fmtPrice(pos.tp1)} / {fmtPrice(pos.tp2)}
                       </td>
                       <td className="py-2 px-2.5 text-right text-slate-400 whitespace-nowrap">
-                        {(pos.funding ?? 0) >= 0 ? '+' : ''}
-                        {Number(pos.funding ?? 0).toFixed(3)}%
+                        {formatUsd(scaleUsdFromBase(fundingUsd10k), { signed: true })}
                       </td>
                       <td
                         className={`py-2 px-2.5 text-right font-bold whitespace-nowrap ${
-                          navPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                          navPnlPct >= 0 ? 'text-emerald-400' : 'text-rose-400'
                         }`}
                       >
-                        {navPnl >= 0 ? '+' : ''}
-                        {navPnl.toFixed(3)}%
+                        <div>{formatUsd(pnlFromReturnPct(navPnlPct), { signed: true })}</div>
+                        <div className="text-[10px] font-normal opacity-80">
+                          {navPnlPct >= 0 ? '+' : ''}
+                          {navPnlPct.toFixed(3)}%
+                        </div>
                       </td>
                     </tr>
                   );

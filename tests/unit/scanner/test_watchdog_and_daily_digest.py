@@ -225,7 +225,7 @@ def test_format_shadow_daily_telegram_report_includes_both_tracks_and_disk() -> 
         disk_free_gb=27.4,
     )
 
-    assert "BÁO CÁO SHADOW HÀNG NGÀY · 2 NHÁNH" in msg
+    assert "BÁO CÁO SHADOW HÀNG NGÀY · NỀN $10,000" in msg
     assert "Đĩa trống <code>27.4GB</code>" in msg
     assert "Nhánh A · Sniper v4.0.21:" in msg
     assert "Paper OOS (12 TK):" in msg
@@ -247,7 +247,7 @@ def test_format_shadow_daily_telegram_report_backward_compatible() -> None:
         paper_oos_summary={"status": "OBSERVING", "revision": 1},
         now=now,
     )
-    assert "BÁO CÁO SHADOW HÀNG NGÀY · 2 NHÁNH" in msg
+    assert "BÁO CÁO SHADOW HÀNG NGÀY · NỀN $10,000" in msg
     assert "Challenger v4.0.27+G2" not in msg
     assert "Nhánh B · Pump-Dump" not in msg
     assert "Đĩa trống" not in msg

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 import { LanguageProvider } from './i18n/LanguageContext'
+import { CapitalProvider } from './contexts/CapitalContext'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 import { setupFetchAuthInterceptor } from './utils/auth.ts'
 
@@ -44,7 +45,9 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary fallbackTitle="Hệ thống đã gặp lỗi giao diện">
       <LanguageProvider>
-        <App />
+        <CapitalProvider>
+          <App />
+        </CapitalProvider>
       </LanguageProvider>
     </ErrorBoundary>
   </StrictMode>,

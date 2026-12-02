@@ -32,8 +32,43 @@ BLENDED_SCENARIOS: dict[str, dict[str, float]] = {
     "stress_regular": {"fee_bps": 5.0, "slippage_bps": 50.0},
 }
 MAKER_TP_SCENARIO: dict[str, float] = {"fee_bps": 2.0, "slippage_bps": 0.0}
-BASE_EQUITY = 100.0
+BASE_EQUITY = 10_000.0
 MIN_CORR_DAYS = 14
+
+
+def _pct_of_base(amount_usd: float) -> float:
+    return (float(amount_usd) / BASE_EQUITY) * 100.0
+
+
+def _migrate_account_base_equity(acc: dict[str, Any], scale: float) -> None:
+    acc["equity"] = float(acc.get("equity", 100.0)) * scale
+    acc["peak_equity"] = float(acc.get("peak_equity", 100.0)) * scale
+    for pos in (acc.get("positions") or {}).values():
+        if not isinstance(pos, dict):
+            continue
+        pos["qty"] = float(pos.get("qty", 0.0)) * scale
+        pos["realized_pnl"] = float(pos.get("realized_pnl", 0.0)) * scale
+        pos["fees"] = float(pos.get("fees", 0.0)) * scale
+        pos["slippage"] = float(pos.get("slippage", 0.0)) * scale
+        pos["funding"] = float(pos.get("funding", 0.0)) * scale
+    for tr in acc.get("closed_trades") or []:
+        if isinstance(tr, dict) and "pnl_usd" not in tr:
+            tr["pnl_usd"] = round(float(tr.get("nav_pnl_pct", 0.0)) * BASE_EQUITY / 100.0, 2)
+
+
+def _ensure_base_equity_migrated(state: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """Idempotently migrate legacy 100-NAV state to 10,000 USD base without altering returns or DD."""
+    old_base = float(state.get("base_equity") or 100.0)
+    migrated = False
+    if abs(old_base - BASE_EQUITY) > 1e-6 and old_base > 0:
+        scale = BASE_EQUITY / old_base
+        for grp_key in ("accounts", "track_c_standalone"):
+            for acc in (state.get(grp_key) or {}).values():
+                if isinstance(acc, dict):
+                    _migrate_account_base_equity(acc, scale)
+        migrated = True
+    state["base_equity"] = BASE_EQUITY
+    return state, migrated
 
 
 def _fill(side_action: str, reference: float, qty: float, fee_bps: float, slippage_bps: float) -> dict[str, float]:
@@ -101,11 +136,20 @@ class BlendedShadowStore:
             try:
                 data = json.loads(row[0])
                 if isinstance(data, dict) and isinstance(data.get("accounts"), dict):
+                    data, migrated = _ensure_base_equity_migrated(data)
+                    if migrated:
+                        with closing(sqlite3.connect(str(self.db_path), timeout=5)) as conn:
+                            conn.execute(
+                                "UPDATE daily_nav_series SET nav = nav * ? WHERE nav < 1000.0",
+                                (BASE_EQUITY / 100.0,),
+                            )
+                            conn.commit()
                     return data
             except json.JSONDecodeError:
                 pass
         return {
             "version": "blended_portfolio_shadow_v1",
+            "base_equity": BASE_EQUITY,
             "orders_allowed": False,
             "started_at_utc": now_iso,
             "updated_at_utc": now_iso,
@@ -250,20 +294,21 @@ def _close_position(
     gross = sign * qty * rem * (exit_price - entry)
     net = gross - out["fee"] - out["slippage"]
     acc["equity"] += net
-    acc["fees_pct"] += out["fee"]
-    acc["slippage_pct"] += out["slippage"]
+    acc["fees_pct"] += _pct_of_base(out["fee"])
+    acc["slippage_pct"] += _pct_of_base(out["slippage"])
     pos["realized_pnl"] += net
     pos["fees"] += out["fee"]
     pos["slippage"] += out["slippage"]
     pos["rem"] = 0.0
 
-    # Attribute realized PnL across contributing strategies
+    # Attribute realized PnL (% NAV) across contributing strategies
+    realized_pct = _pct_of_base(float(pos["realized_pnl"]))
     attr_map = acc.setdefault("attribution_pnl", {})
     for leg in pos.get("attributions") or []:
         sid = str(leg.get("strategy_id") or "")
         share = float(leg.get("share") or 0.0)
         if sid and share > 0:
-            attr_map[sid] = round(float(attr_map.get(sid, 0.0)) + float(pos["realized_pnl"]) * share, 4)
+            attr_map[sid] = round(float(attr_map.get(sid, 0.0)) + realized_pct * share, 4)
 
     closed_rec = {
         "id": pid,
@@ -273,10 +318,11 @@ def _close_position(
         "exit_utc": now_iso,
         "entry_price": entry,
         "exit_price": exit_price,
-        "nav_pnl_pct": round(float(pos["realized_pnl"]), 4),
-        "fees_pct": round(float(pos["fees"]), 4),
-        "slippage_pct": round(float(pos["slippage"]), 4),
-        "funding_pct": round(float(pos.get("funding", 0.0)), 4),
+        "pnl_usd": round(float(pos["realized_pnl"]), 2),
+        "nav_pnl_pct": round(realized_pct, 4),
+        "fees_pct": round(_pct_of_base(float(pos["fees"])), 4),
+        "slippage_pct": round(_pct_of_base(float(pos["slippage"])), 4),
+        "funding_pct": round(_pct_of_base(float(pos.get("funding", 0.0))), 4),
         "exit_reason": exit_reason,
         "attributions": pos.get("attributions") or [],
     }
@@ -309,13 +355,13 @@ def _mark_and_manage_positions(
         # Apply real Binance 8h funding settlements (SHORT receives +, LONG pays +)
         last_ft = int(pos.get("last_funding_ms") or pos["entry_ts_ms"])
         for f_ev in funding_by_symbol.get(sym) or []:
-            ft = int(f_ev["fundingTime"])
+            ft = int(f_ev.get("funding_time") or f_ev.get("fundingTime") or 0)
             if ft > last_ft and ft <= now_ms:
-                rate = float(f_ev["fundingRate"])
+                rate = float(f_ev.get("funding_rate") if "funding_rate" in f_ev else f_ev.get("fundingRate", 0.0))
                 notional = float(pos["qty"]) * float(pos["rem"]) * px
                 delta_f = (-notional * rate) if side == "LONG" else (notional * rate)
                 acc["equity"] += delta_f
-                acc["funding_pct"] += delta_f
+                acc["funding_pct"] += _pct_of_base(delta_f)
                 pos["realized_pnl"] += delta_f
                 pos["funding"] = float(pos.get("funding", 0.0)) + delta_f
                 pos["funding_events_count"] = int(pos.get("funding_events_count", 0)) + 1
@@ -372,7 +418,7 @@ def _mark_and_manage_positions(
                 sign = 1.0 if side == "LONG" else -1.0
                 net = sign * float(pos["qty"]) * take * (tp_px - entry) - out["fee"]
                 acc["equity"] += net
-                acc["fees_pct"] += out["fee"]
+                acc["fees_pct"] += _pct_of_base(out["fee"])
                 pos["realized_pnl"] += net
                 pos["fees"] += out["fee"]
                 pos["rem"] = max(0.0, float(pos["rem"]) - take)
@@ -434,8 +480,8 @@ def _open_allocations(
         entry_fill = _fill(open_action, entry, qty, **scen)
         entry_cost = entry_fill["fee"] + entry_fill["slippage"]
         acc["equity"] -= entry_cost
-        acc["fees_pct"] += entry_fill["fee"]
-        acc["slippage_pct"] += entry_fill["slippage"]
+        acc["fees_pct"] += _pct_of_base(entry_fill["fee"])
+        acc["slippage_pct"] += _pct_of_base(entry_fill["slippage"])
 
         pid = f"blend_{alloc.symbol}_{alloc.side}_{now_ms}"
         deadline_ms = (now_ms + int(alloc.horizon_hours) * 3_600_000) if alloc.horizon_hours else None
@@ -483,6 +529,8 @@ def build_blended_summary(
     manifest: StrategiesManifest,
     correlation: dict[str, Any],
 ) -> dict[str, Any]:
+    state, _ = _ensure_base_equity_migrated(state)
+
     def _summarize_group(group: dict[str, Any]) -> list[dict[str, Any]]:
         out = []
         for acc_id, acc in group.items():
@@ -491,13 +539,20 @@ def build_blended_summary(
             unreal = sum(_unrealized_pnl(p) for p in positions)
             mark_eq = float(acc.get("equity", BASE_EQUITY)) + unreal
             wins = sum(1 for t in closed if float(t.get("nav_pnl_pct", 0.0)) > 0)
+            attr_pct = acc.get("attribution_pnl") or {}
+            attr_usd = {
+                str(sid): round(float(pct) * BASE_EQUITY / 100.0, 2)
+                for sid, pct in attr_pct.items()
+            }
             out.append(
                 {
                     "account_id": acc_id,
                     "scenario_id": acc.get("scenario_id"),
                     "started_at_utc": acc.get("started_at_utc"),
-                    "equity": round(mark_eq, 4),
-                    "net_return_pct": round(mark_eq - BASE_EQUITY, 4),
+                    "initial_equity": BASE_EQUITY,
+                    "equity": round(mark_eq, 2),
+                    "pnl_usd": round(mark_eq - BASE_EQUITY, 2),
+                    "net_return_pct": round((mark_eq / BASE_EQUITY - 1.0) * 100.0, 4),
                     "max_dd_pct": round(float(acc.get("max_dd_pct", 0.0)), 4),
                     "open_positions_count": len(positions),
                     "closed_trades_count": len(closed),
@@ -505,15 +560,19 @@ def build_blended_summary(
                     "fees_pct": round(float(acc.get("fees_pct", 0.0)), 4),
                     "slippage_pct": round(float(acc.get("slippage_pct", 0.0)), 4),
                     "funding_pct": round(float(acc.get("funding_pct", 0.0)), 4),
-                    "attribution_pnl": acc.get("attribution_pnl") or {},
+                    "attribution_pnl": attr_pct,
+                    "attribution_pnl_usd": attr_usd,
                     "rejected": acc.get("rejected") or {},
                     "conflicts_count": len(acc.get("conflicts") or []),
                     "recent_conflicts": (acc.get("conflicts") or [])[-20:],
                     "open_positions": [
                         {
                             **p,
-                            "unrealized_pnl_pct": round(_unrealized_pnl(p), 4),
-                            "nav_pnl_pct": round(float(p.get("realized_pnl", 0.0)) + _unrealized_pnl(p), 4),
+                            "notional_usd": round(float(p["qty"]) * float(p["rem"]) * float(p["mark_price"]), 2),
+                            "unrealized_pnl_usd": round(_unrealized_pnl(p), 2),
+                            "unrealized_pnl_pct": round(_pct_of_base(_unrealized_pnl(p)), 4),
+                            "nav_pnl_usd": round(float(p.get("realized_pnl", 0.0)) + _unrealized_pnl(p), 2),
+                            "nav_pnl_pct": round(_pct_of_base(float(p.get("realized_pnl", 0.0)) + _unrealized_pnl(p)), 4),
                         }
                         for p in positions
                     ],
@@ -525,6 +584,7 @@ def build_blended_summary(
     return {
         "status": "ok",
         "version": state.get("version", "blended_portfolio_shadow_v1"),
+        "base_equity": BASE_EQUITY,
         "orders_allowed": False,
         "started_at_utc": state.get("started_at_utc"),
         "updated_at_utc": state.get("updated_at_utc"),

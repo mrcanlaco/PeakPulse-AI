@@ -1,6 +1,6 @@
 version: "1.0"
 portfolio:
-  base_equity: 100.0
+  base_equity: 10000.0
   orders_allowed: false
   portfolio_risk_budget_pct: 1.0
   max_single_symbol_risk_pct: 0.75

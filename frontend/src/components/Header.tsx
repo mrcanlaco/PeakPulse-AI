@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import type { SystemStatus, ModelChoice } from '../types';
 import type { MobileTabType } from './v2/MobileBottomNav';
 import { useTranslation, LANGUAGES, type LanguageOption } from '../i18n/LanguageContext';
+import { CapitalTierToggle } from './CapitalTierToggle';
 import {
   ChevronDown,
   ChevronLeft,
@@ -463,6 +464,9 @@ export const Header: React.FC<HeaderProps> = ({
                 <span>Live 24/7</span>
               </span>
             )}
+
+            {/* Global Capital Tier Selector ($10k Base / $50k Reference) */}
+            <CapitalTierToggle />
 
             {/* Tracking Watchlist Quick Button */}
             <button

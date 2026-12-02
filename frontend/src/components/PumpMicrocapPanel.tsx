@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Database, Flame, RefreshCw, ShieldAlert } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
+import { useCapital } from '../contexts/CapitalContext';
+import { LiquidityCapacityBanner } from './LiquidityCapacityBanner';
 
 interface PumpMicrocapItem {
   symbol: string;
@@ -30,6 +32,7 @@ interface PumpMicrocapItem {
 interface ShadowAccount {
   account_id: string;
   scenario_id: string;
+  initial_equity?: number;
   equity: number;
   net_return_pct: number;
   max_dd_pct: number;
@@ -102,6 +105,7 @@ export const PumpMicrocapPanel: React.FC<{
   onSelectSymbol: (symbol: string) => void;
 }> = ({ onSelectSymbol }) => {
   const { language } = useTranslation();
+  const { scaleEquityFromBase, formatUsd, tierLabel, isScaledReference } = useCapital();
   const tr = (vi: string, en: string, zh: string, ko: string) =>
     language === 'en' ? en : language === 'zh' ? zh : language === 'ko' ? ko : vi;
 
@@ -209,6 +213,8 @@ export const PumpMicrocapPanel: React.FC<{
         </div>
       </div>
 
+      {isScaledReference && <LiquidityCapacityBanner track="B_PUMP" />}
+
       {snapshot?.shadow_paper?.accounts && snapshot.shadow_paper.accounts.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
           {snapshot.shadow_paper.accounts.map((acc) => {
@@ -235,7 +241,10 @@ export const PumpMicrocapPanel: React.FC<{
                         ? tr('Shadow Paper · VIP6 (2.5+15bps)', 'Shadow Paper · VIP6 (2.5+15bps)', '模拟盘 · VIP6 (2.5+15bps)', '섀도우 페이퍼 · VIP6 (2.5+15bps)')
                         : tr('Shadow Paper · Stress (5+50bps)', 'Shadow Paper · Stress (5+50bps)', '模拟盘 · 压力 (5+50bps)', '섀도우 페이퍼 · 스트레스 (5+50bps)')}
                     </span>
-                    <span className="text-[11px] text-slate-300">NAV {acc.equity.toFixed(2)}</span>
+                    <span className="text-[11px] text-slate-200 font-semibold">
+                      {formatUsd(scaleEquityFromBase(acc.equity, acc.initial_equity))}
+                      <span className="ml-1 text-[10px] font-normal text-slate-500">({tierLabel})</span>
+                    </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className={`font-bold ${acc.net_return_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>

@@ -132,5 +132,126 @@ def test_run_portfolio_cycle_writes_atomic_snapshot(tmp_path: Path) -> None:
     )
     assert out["status"] == "ok"
     assert out["orders_allowed"] is False
+    assert out["base_equity"] == 10_000.0
     assert (tmp_path / "portfolio" / "snapshot.json").is_file()
     assert (tmp_path / "portfolio" / "blended_shadow.sqlite3").is_file()
+
+
+def test_legacy_100_nav_migrates_idempotently_to_10000_usd(tmp_path: Path) -> None:
+    """Existing SQLite state stored on 100-NAV base scales cleanly to $10,000 with identical % metrics."""
+    from dao_vang.fibo_short.challenger_v427_shadow import ChallengerV427ShadowStore
+    from dao_vang.pump_microcap.shadow_ledger import PumpMicrocapShadowStore
+
+    now_iso = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc).isoformat()
+
+    # 1. BlendedShadowStore migration (including daily_nav_series)
+    b_store = BlendedShadowStore(tmp_path / "blended_shadow.sqlite3")
+    legacy_blended = {
+        "version": "blended_portfolio_shadow_v1",
+        "orders_allowed": False,
+        "started_at_utc": now_iso,
+        "updated_at_utc": now_iso,
+        "accounts": {
+            "blended__standard_vip6": {
+                "account_id": "blended__standard_vip6",
+                "scenario_id": "standard_vip6",
+                "started_at_utc": now_iso,
+                "equity": 102.5,
+                "peak_equity": 103.0,
+                "max_dd_pct": 0.4854,
+                "fees_pct": 0.05,
+                "slippage_pct": 0.02,
+                "funding_pct": 0.01,
+                "positions": {
+                    "p1": {
+                        "id": "p1",
+                        "symbol": "BTCUSDT",
+                        "side": "LONG",
+                        "entry_price": 100.0,
+                        "mark_price": 105.0,
+                        "qty": 0.2,
+                        "rem": 1.0,
+                        "realized_pnl": -0.02,
+                        "fees": 0.01,
+                        "slippage": 0.01,
+                        "funding": 0.0,
+                    }
+                },
+                "closed_trades": [{"id": "c1", "nav_pnl_pct": 2.5}],
+                "attribution_pnl": {"fibo_short_v421": 2.5},
+                "conflicts": [],
+            }
+        },
+        "track_c_standalone": {},
+    }
+    b_store.save(legacy_blended, now_iso)
+    b_store.record_daily_nav("2026-12-01", {"BLENDED": 100.0}, now_iso)
+    loaded = b_store.load(now_iso)
+    acc = loaded["accounts"]["blended__standard_vip6"]
+    assert loaded["base_equity"] == 10_000.0
+    assert acc["equity"] == 10_250.0
+    assert acc["peak_equity"] == 10_300.0
+    assert acc["positions"]["p1"]["qty"] == 20.0
+    assert acc["closed_trades"][0]["pnl_usd"] == 250.0
+    # Second load must be strictly idempotent (never scale twice)
+    b_store.save(loaded, now_iso)
+    loaded2 = b_store.load(now_iso)
+    assert loaded2["accounts"]["blended__standard_vip6"]["equity"] == 10_250.0
+
+    # 2. ChallengerV427ShadowStore & PumpMicrocapShadowStore migration
+    ch_store = ChallengerV427ShadowStore(tmp_path / "ch.sqlite3")
+    ch_store.save(
+        {
+            "version": "v4.0.27_shadow_challenger",
+            "accounts": {
+                "v427_def_tiered__standard_vip6": {
+                    "account_id": "v427_def_tiered__standard_vip6",
+                    "scenario_id": "standard_vip6",
+                    "equity": 100.6605,
+                    "peak_equity": 100.6605,
+                    "max_dd_pct": 0.0,
+                    "fees_pct": 0.01,
+                    "slippage_pct": 0.01,
+                    "positions": {},
+                    "closed_trades": [{"id": "t1", "nav_pnl_pct": 0.6605}],
+                }
+            },
+        },
+        now_iso,
+    )
+    ch_sum = ch_store.read_summary()
+    assert ch_sum is not None
+    ch_vip = ch_sum["accounts"][0]
+    assert ch_vip["initial_equity"] == 10_000.0
+    assert ch_vip["equity"] == 10_066.05
+    assert ch_vip["pnl_usd"] == 66.05
+    assert abs(ch_vip["net_return_pct"] - 0.6605) < 1e-4
+
+    pm_store = PumpMicrocapShadowStore(tmp_path / "pm.sqlite3")
+    pm_store.save(
+        {
+            "version": "pump_microcap_shadow_v1",
+            "accounts": {
+                "pump_microcap_v1__standard_vip6": {
+                    "account_id": "pump_microcap_v1__standard_vip6",
+                    "scenario_id": "standard_vip6",
+                    "equity": 99.6108,
+                    "peak_equity": 100.0,
+                    "max_dd_pct": 0.3892,
+                    "fees_pct": 0.02,
+                    "slippage_pct": 0.02,
+                    "funding_pct": 0.0,
+                    "positions": {},
+                    "closed_trades": [],
+                }
+            },
+        },
+        now_iso,
+    )
+    pm_sum = pm_store.read_summary()
+    assert pm_sum is not None
+    pm_vip = pm_sum["accounts"][0]
+    assert pm_vip["initial_equity"] == 10_000.0
+    assert pm_vip["equity"] == 9_961.08
+    assert pm_vip["pnl_usd"] == -38.92
+    assert abs(pm_vip["net_return_pct"] - (-0.3892)) < 1e-4

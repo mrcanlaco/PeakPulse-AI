@@ -11,7 +11,7 @@ import yaml
 
 @dataclass(frozen=True)
 class PortfolioRiskConfig:
-    base_equity: float = 100.0
+    base_equity: float = 10_000.0
     orders_allowed: bool = False
     portfolio_risk_budget_pct: float = 1.0
     max_single_symbol_risk_pct: float = 0.75
@@ -128,7 +128,7 @@ def load_strategies_manifest(path: Path | str | None = None) -> StrategiesManife
         raise ValueError(f"Unsupported conflict_policy: {conflict_policy}")
 
     portfolio = PortfolioRiskConfig(
-        base_equity=float(port_raw.get("base_equity", 100.0)),
+        base_equity=float(port_raw.get("base_equity", 10_000.0)),
         orders_allowed=orders_allowed,
         portfolio_risk_budget_pct=float(port_raw.get("portfolio_risk_budget_pct", 1.0)),
         max_single_symbol_risk_pct=float(port_raw.get("max_single_symbol_risk_pct", 0.75)),

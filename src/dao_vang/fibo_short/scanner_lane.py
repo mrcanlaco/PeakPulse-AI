@@ -1659,7 +1659,7 @@ def format_shadow_daily_telegram_report(
 
     disk_part = f" · Đĩa trống <code>{disk_free_gb:.1f}GB</code>" if disk_free_gb is not None else ""
     lines = [
-        f"📊 <b>BÁO CÁO SHADOW HÀNG NGÀY · 2 NHÁNH ({date_str})</b>",
+        f"📊 <b>BÁO CÁO SHADOW HÀNG NGÀY · NỀN $10,000 ({date_str})</b>",
         f"✅ <b>Hệ thống:</b> <code>{healthy_h}/{total_h}h</code> xanh · Paper OOS <code>{oos_status}</code> (rev <code>#{oos_rev}</code>){disk_part}",
         f"🎯 <b>Nhánh A · Sniper v4.0.21:</b> WR <code>{sniper_wr:.1f}%</code> (<code>{sniper_wr_delta:+.1f}%</code>) · TB <code>{sniper_avg:+.2f}%</code> · DD <code>{sniper_dd:.2f}%</code>",
         f"👑 <b>Elite Sniper:</b> WR <code>{elite_wr:.1f}%</code> · TB <code>{elite_avg:+.2f}%</code> · Mở <code>{elite_open}</code> / Đóng <code>{elite_closed}</code> · Paper OOS (12 TK): Mở <code>{oos_open}</code> / Đóng <code>{oos_closed}</code>",
@@ -1675,13 +1675,14 @@ def format_shadow_daily_telegram_report(
         c_str = c_accs.get("stress_regular") or {}
         if c_vip or c_str:
             vip_ret = float(c_vip.get("net_return_pct") or 0.0)
+            vip_eq = float(c_vip.get("equity") or (10000.0 * (1.0 + vip_ret / 100.0)))
             vip_dd = float(c_vip.get("max_dd_pct") or 0.0)
             str_ret = float(c_str.get("net_return_pct") or 0.0)
             c_open = int(c_vip.get("open_positions_count") or 0)
             c_closed = int(c_vip.get("closed_trades_count") or 0)
             g2_cnt = int((c_vip.get("rejected") or {}).get("negative_funding_short_squeeze_guard") or 0)
             lines.append(
-                f"⚡ <b>Challenger v4.0.27+G2:</b> VIP6 <code>{vip_ret:+.2f}%</code> (DD <code>{vip_dd:.2f}%</code>) · Stress <code>{str_ret:+.2f}%</code> · Mở <code>{c_open}</code> / Đóng <code>{c_closed}</code> · G2 chặn <code>{g2_cnt}</code>"
+                f"⚡ <b>Challenger v4.0.27+G2:</b> VIP6 <code>${vip_eq:,.2f}</code> (<code>{vip_ret:+.2f}%</code>, DD <code>{vip_dd:.2f}%</code>) · Stress <code>{str_ret:+.2f}%</code> · Mở <code>{c_open}</code> / Đóng <code>{c_closed}</code> · G2 chặn <code>{g2_cnt}</code>"
             )
 
     if isinstance(execution_summary, dict):
@@ -1714,8 +1715,10 @@ def format_shadow_daily_telegram_report(
         pit_total = int(pit_l.get("total_pit_records") or 0)
         pit_band = int(pit_l.get("in_band_pit_records") or 0)
         if p_vip or pit_total > 0:
+            p_ret = float(p_vip.get("net_return_pct") or 0.0)
+            p_eq = float(p_vip.get("equity") or (10000.0 * (1.0 + p_ret / 100.0)))
             lines.append(
-                f"🔥 <b>Nhánh B · Pump-Dump ($10M–$500M):</b> VIP6 <code>{float(p_vip.get('net_return_pct') or 0):+.2f}%</code> · Stress <code>{float(p_str.get('net_return_pct') or 0):+.2f}%</code> · Mở <code>{int(p_vip.get('open_positions_count') or 0)}/4</code> / Đóng <code>{int(p_vip.get('closed_trades_count') or 0)}</code> · FR <code>{float(p_vip.get('funding_pct') or 0):+.3f}%</code> · PIT <code>{pit_total}</code> (<code>{pit_band}</code> trong dải)"
+                f"🔥 <b>Nhánh B · Pump-Dump ($10M–$500M):</b> VIP6 <code>${p_eq:,.2f}</code> (<code>{p_ret:+.2f}%</code>) · Stress <code>{float(p_str.get('net_return_pct') or 0):+.2f}%</code> · Mở <code>{int(p_vip.get('open_positions_count') or 0)}/4</code> / Đóng <code>{int(p_vip.get('closed_trades_count') or 0)}</code> · FR <code>{float(p_vip.get('funding_pct') or 0):+.3f}%</code> · PIT <code>{pit_total}</code> (<code>{pit_band}</code> trong dải)"
             )
 
     if isinstance(portfolio_summary, dict):
@@ -1727,8 +1730,10 @@ def format_shadow_daily_telegram_report(
         b_vip = b_accs.get("standard_vip6") or {}
         b_str = b_accs.get("stress_regular") or {}
         if b_vip:
+            b_ret = float(b_vip.get("net_return_pct") or 0.0)
+            b_eq = float(b_vip.get("equity") or (10000.0 * (1.0 + b_ret / 100.0)))
             lines.append(
-                f"🔀 <b>Hỗn hợp (A+B+C):</b> VIP6 <code>{float(b_vip.get('net_return_pct') or 0):+.2f}%</code> (DD <code>{float(b_vip.get('max_dd_pct') or 0):.2f}%</code>) · Stress <code>{float(b_str.get('net_return_pct') or 0):+.2f}%</code> · Mở <code>{int(b_vip.get('open_positions_count') or 0)}</code> / Đóng <code>{int(b_vip.get('closed_trades_count') or 0)}</code> · Xung đột <code>{int(b_vip.get('conflicts_count') or 0)}</code>"
+                f"🔀 <b>Hỗn hợp (A+B+C):</b> VIP6 <code>${b_eq:,.2f}</code> (<code>{b_ret:+.2f}%</code>, DD <code>{float(b_vip.get('max_dd_pct') or 0):.2f}%</code>) · Stress <code>{float(b_str.get('net_return_pct') or 0):+.2f}%</code> · Mở <code>{int(b_vip.get('open_positions_count') or 0)}</code> / Đóng <code>{int(b_vip.get('closed_trades_count') or 0)}</code> · Xung đột <code>{int(b_vip.get('conflicts_count') or 0)}</code>"
             )
 
     if public_url:

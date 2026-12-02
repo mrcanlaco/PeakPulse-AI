@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { GitMerge, Lock, RefreshCw, ShieldCheck, Layers } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
+import { useCapital } from '../contexts/CapitalContext';
+import { LiquidityCapacityBanner } from './LiquidityCapacityBanner';
 
 interface AttributionLeg {
   strategy_id: string;
@@ -38,7 +40,9 @@ interface ConflictItem {
 interface BlendedAccount {
   account_id: string;
   scenario_id: string;
+  initial_equity?: number;
   equity: number;
+  pnl_usd?: number;
   net_return_pct: number;
   max_dd_pct: number;
   open_positions_count: number;
@@ -113,6 +117,7 @@ export const BlendedPortfolioTab: React.FC<{
   onSelectCoin?: (symbol: string) => void;
 }> = ({ onSelectCoin }) => {
   const { language } = useTranslation();
+  const { scaleEquityFromBase, pnlFromReturnPct, formatUsd, tierLabel } = useCapital();
   const tr = (vi: string, en: string, zh: string, ko: string) =>
     language === 'en' ? en : language === 'zh' ? zh : language === 'ko' ? ko : vi;
 
@@ -185,11 +190,16 @@ export const BlendedPortfolioTab: React.FC<{
         </button>
       </div>
 
+      {/* Unified $10k Base / $50k L2 Liquidity Capacity Banner */}
+      <LiquidityCapacityBanner track="BLENDED" />
+
       {/* Top Row: Blended VIP6 + Blended Stress + Track C Standalone */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {accounts.map((acc) => {
           const isVip = acc.scenario_id === 'standard_vip6';
           const isSelected = activeAcc?.scenario_id === acc.scenario_id;
+          const scaledEq = scaleEquityFromBase(acc.equity, acc.initial_equity);
+          const scaledPnl = pnlFromReturnPct(acc.net_return_pct);
           return (
             <button
               key={acc.account_id}
@@ -217,9 +227,12 @@ export const BlendedPortfolioTab: React.FC<{
                 </span>
               </div>
               <div className="grid grid-cols-4 gap-2 mt-3 pt-2.5 border-t border-slate-800/80 text-[11px] font-mono">
-                <div>
-                  <span className="block text-[10px] text-slate-500">NAV</span>
-                  <span className="text-slate-100 font-semibold">{acc.equity.toFixed(2)}</span>
+                <div className="col-span-1">
+                  <span className="block text-[10px] text-slate-500">{tr(`Tài sản (${tierLabel})`, `Equity (${tierLabel})`, `权益 (${tierLabel})`, `자산 (${tierLabel})`)}</span>
+                  <span className="text-slate-100 font-semibold">{formatUsd(scaledEq)}</span>
+                  <span className={`block text-[10px] ${scaledPnl >= 0 ? 'text-emerald-400/80' : 'text-rose-400/80'}`}>
+                    {formatUsd(scaledPnl, { signed: true })}
+                  </span>
                 </div>
                 <div>
                   <span className="block text-[10px] text-slate-500">{tr('Mở/Đóng', 'Open/Cls', '持/平', '보유/종료')}</span>
@@ -255,8 +268,13 @@ export const BlendedPortfolioTab: React.FC<{
           </div>
           <div className="grid grid-cols-3 gap-2 mt-3 pt-2.5 border-t border-slate-800/80 text-[11px] font-mono">
             <div>
-              <span className="block text-[10px] text-slate-500">NAV ({scenario === 'standard_vip6' ? 'VIP6' : 'Stress'})</span>
-              <span className="text-slate-100 font-semibold">{(trackC?.equity ?? 100).toFixed(2)}</span>
+              <span className="block text-[10px] text-slate-500">{tr(`Tài sản (${tierLabel})`, `Equity (${tierLabel})`, `权益 (${tierLabel})`, `자산 (${tierLabel})`)}</span>
+              <span className="text-slate-100 font-semibold">
+                {formatUsd(scaleEquityFromBase(trackC?.equity ?? 10000, trackC?.initial_equity))}
+              </span>
+              <span className={`block text-[10px] ${(trackC?.net_return_pct ?? 0) >= 0 ? 'text-emerald-400/80' : 'text-rose-400/80'}`}>
+                {formatUsd(pnlFromReturnPct(trackC?.net_return_pct ?? 0), { signed: true })}
+              </span>
             </div>
             <div>
               <span className="block text-[10px] text-slate-500">{tr('Mở/Đóng', 'Open/Cls', '持/平', '보유/종료')}</span>
@@ -356,8 +374,11 @@ export const BlendedPortfolioTab: React.FC<{
                     <td className="py-2 px-2 text-right text-rose-300 whitespace-nowrap">{fmtPrice(pos.active_stop)}</td>
                     <td className="py-2 px-2 text-right text-slate-300 whitespace-nowrap">{pos.notional_pct.toFixed(1)}%</td>
                     <td className={`py-2 px-2 text-right font-bold whitespace-nowrap ${pos.nav_pnl_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                      {pos.nav_pnl_pct >= 0 ? '+' : ''}
-                      {pos.nav_pnl_pct.toFixed(3)}%
+                      <div>{formatUsd(pnlFromReturnPct(pos.nav_pnl_pct), { signed: true })}</div>
+                      <div className="text-[10px] font-normal opacity-80">
+                        {pos.nav_pnl_pct >= 0 ? '+' : ''}
+                        {pos.nav_pnl_pct.toFixed(3)}%
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -385,6 +406,9 @@ export const BlendedPortfolioTab: React.FC<{
                   <div className={`font-bold mt-1 ${val >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                     {val >= 0 ? '+' : ''}
                     {val.toFixed(3)}%
+                  </div>
+                  <div className="text-[10px] text-slate-400 mt-0.5">
+                    {formatUsd(pnlFromReturnPct(val), { signed: true })}
                   </div>
                 </div>
               );
