@@ -133,6 +133,26 @@ interface PortfolioSnapshot {
     diversification_ratio: number | null;
     series_stats?: Record<string, SeriesStatItem>;
   };
+  microstructure_summary?: {
+    samples: number;
+    median_spread_bps: number | null;
+    median_l2_impact_10k_bps: number | null;
+    median_l2_impact_50k_bps: number | null;
+    p95_l2_impact_50k_bps: number | null;
+    median_depth_50bps_usd: number | null;
+    median_quote_latency_ms: number | null;
+    depth_exhausted_50k_count: number;
+    latest?: {
+      recorded_at_utc: string;
+      symbol: string;
+      side: string;
+      tracks: string;
+      spread_bps: number;
+      l2_impact_10k_bps: number;
+      l2_impact_50k_bps: number;
+      depth_50bps_usd: number;
+    } | null;
+  };
 }
 
 function fmtPrice(v: number | null | undefined): string {
@@ -194,6 +214,7 @@ export const BlendedPortfolioTab: React.FC<{
   const navCurve = data?.nav_curve ?? [];
   const divInfo = data?.diversification;
   const seriesStats = divInfo?.series_stats ?? {};
+  const micro = data?.microstructure_summary;
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto pr-1 pb-16 space-y-4">
@@ -433,6 +454,48 @@ export const BlendedPortfolioTab: React.FC<{
               `1일차 NAV 기준점이 기록되었습니다 (${navCurve.length}/2일). 4개 트랙 비교 곡선은 2일차부터 자동 렌더링되며, 분산 비율은 14일차에 상관행렬과 함께 활성화됩니다.`
             )}
           </div>
+        )}
+      </div>
+
+      {/* Real L1/L2 Orderbook Slippage Telemetry ($10k vs $50k) */}
+      <div className="rounded-xl border border-slate-800 bg-slate-900/75 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[11px] font-mono">
+        <div className="flex items-center gap-2 text-slate-300">
+          <span className="font-bold uppercase tracking-wider text-cyan-300">
+            {tr('Đo L1/L2 Thực Khi Mở Lệnh', 'Live Entry L1/L2 Telemetry', '开仓实时 L1/L2 盘口遥测', '진입 시 실시간 L1/L2 측정')}
+          </span>
+          <span className="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-slate-400">
+            {micro?.samples ?? 0} {tr('mẫu', 'samples', '样本', '샘플')}
+          </span>
+        </div>
+        {micro && micro.samples > 0 ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-300">
+            <span>
+              Spread: <strong className="text-slate-100">{micro.median_spread_bps?.toFixed(2) ?? '—'} bps</strong>
+            </span>
+            <span>
+              L2 ($10k): <strong className="text-emerald-400">{micro.median_l2_impact_10k_bps?.toFixed(2) ?? '—'} bps</strong>
+            </span>
+            <span>
+              L2 ($50k): <strong className={(micro.median_l2_impact_50k_bps ?? 0) > 15 ? 'text-amber-300' : 'text-emerald-300'}>{micro.median_l2_impact_50k_bps?.toFixed(2) ?? '—'} bps</strong>
+              {micro.p95_l2_impact_50k_bps != null && (
+                <span className="text-slate-500"> (p95 {micro.p95_l2_impact_50k_bps.toFixed(1)})</span>
+              )}
+            </span>
+            {micro.latest && (
+              <span className="text-slate-400">
+                {tr('Gần nhất:', 'Latest:', '最新:', '최근:')} <strong className="text-amber-300">{micro.latest.symbol}</strong> ({micro.latest.tracks})
+              </span>
+            )}
+          </div>
+        ) : (
+          <span className="text-slate-500 font-sans">
+            {tr(
+              'Tự động đo Spread & trượt giá L2 thực ($10k và $50k) ngay khi có lệnh hỗn hợp mới mở để đối chứng VIP6 vs Stress.',
+              'Automatically captures live Bid–Ask spread & L2 VWAP impact ($10k & $50k) on each new blended entry to validate VIP6 vs Stress.',
+              '每次混合组合新开仓时自动采集实时价差与 $10k/$50k L2 冲击滑点，用于验证 VIP6 与 Stress 假设。',
+              '신규 혼합 진입 시 실시간 스프레드 및 $10k/$50k L2 충격을 자동 측정하여 VIP6/Stress 가정을 검증합니다.'
+            )}
+          </span>
         )}
       </div>
 

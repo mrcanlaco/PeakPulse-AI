@@ -279,3 +279,47 @@ def test_legacy_100_nav_migrates_idempotently_to_10000_usd(tmp_path: Path) -> No
     assert pm_vip["equity"] == 9_961.08
     assert pm_vip["pnl_usd"] == -38.92
     assert abs(pm_vip["net_return_pct"] - (-0.3892)) < 1e-4
+
+
+def test_l1_l2_orderbook_impact_and_sqlite_summary(tmp_path: Path) -> None:
+    from dao_vang.portfolio.shadow_ledger import compute_l2_orderbook_impact
+
+    bids = [
+        ["100.00", "10.0"],   # $1,000 at 100.00
+        ["99.90", "20.0"],    # $1,998 at 99.90
+        ["99.70", "50.0"],    # $4,985 at 99.70
+    ]
+    asks = [
+        ["100.04", "15.0"],
+        ["100.10", "40.0"],
+    ]
+    probe = compute_l2_orderbook_impact(
+        bids,
+        asks,
+        side="SHORT",
+        notional_10k_usd=1000.0,
+        notional_50k_usd=5000.0,
+        quote_latency_ms=42.5,
+    )
+    assert probe is not None
+    assert probe["spread_bps"] > 0
+    assert probe["l2_impact_10k_bps"] == 0.0  # Fully filled on top bid ($1,000)
+    assert probe["l2_impact_50k_bps"] > 10.0  # Walks through 99.90 and 99.70
+    assert probe["depth_50bps_usd"] > 7000.0
+    assert probe["depth_exhausted_50k"] is False
+
+    store = BlendedShadowStore(tmp_path / "micro.sqlite3")
+    now_iso = datetime(2026, 12, 2, 15, 0, tzinfo=timezone.utc).isoformat()
+    store.record_l1_l2_sample(
+        recorded_at_utc=now_iso,
+        symbol="ETHUSDT",
+        side="SHORT",
+        tracks="A+B",
+        probe=probe,
+    )
+    ms = store.summarize_microstructure()
+    assert ms["samples"] == 1
+    assert ms["median_l2_impact_10k_bps"] == 0.0
+    assert ms["median_l2_impact_50k_bps"] > 10.0
+    assert ms["latest"]["symbol"] == "ETHUSDT"
+    assert ms["latest"]["tracks"] == "A+B"

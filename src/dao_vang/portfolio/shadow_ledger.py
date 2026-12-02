@@ -15,11 +15,14 @@ from __future__ import annotations
 import json
 import math
 import sqlite3
+import time
 from collections import Counter
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
+
+import httpx
 
 from dao_vang.portfolio.mixer import mix_strategy_intents
 from dao_vang.portfolio.models import ApprovedAllocation
@@ -34,6 +37,127 @@ BLENDED_SCENARIOS: dict[str, dict[str, float]] = {
 MAKER_TP_SCENARIO: dict[str, float] = {"fee_bps": 2.0, "slippage_bps": 0.0}
 BASE_EQUITY = 10_000.0
 MIN_CORR_DAYS = 14
+_DEPTH_HTTP = httpx.Client(timeout=3.0)
+
+
+def _median(vals: Sequence[float]) -> float | None:
+    if not vals:
+        return None
+    s = sorted(vals)
+    n = len(s)
+    mid = n // 2
+    return round(s[mid] if n % 2 == 1 else (s[mid - 1] + s[mid]) / 2.0, 3)
+
+
+def _percentile(vals: Sequence[float], q: float) -> float | None:
+    if not vals:
+        return None
+    s = sorted(vals)
+    idx = min(len(s) - 1, max(0, int(math.ceil(q * len(s))) - 1))
+    return round(s[idx], 3)
+
+
+def compute_l2_orderbook_impact(
+    bids: Sequence[Sequence[Any]],
+    asks: Sequence[Sequence[Any]],
+    *,
+    side: str,
+    notional_10k_usd: float,
+    notional_50k_usd: float | None = None,
+    quote_latency_ms: float = 0.0,
+) -> dict[str, Any] | None:
+    """Compute real L1 spread and L2 VWAP market impact for both $10k and $50k order sizes."""
+    parsed_bids = [(float(lv[0]), float(lv[1])) for lv in bids if len(lv) >= 2 and float(lv[0]) > 0 and float(lv[1]) > 0]
+    parsed_asks = [(float(lv[0]), float(lv[1])) for lv in asks if len(lv) >= 2 and float(lv[0]) > 0 and float(lv[1]) > 0]
+    if not parsed_bids or not parsed_asks:
+        return None
+
+    best_bid = parsed_bids[0][0]
+    best_ask = parsed_asks[0][0]
+    mid = (best_bid + best_ask) / 2.0
+    if best_bid <= 0 or best_ask <= 0 or mid <= 0:
+        return None
+
+    spread_bps = (best_ask - best_bid) / mid * 10_000.0
+    side_u = side.upper()
+    book = parsed_asks if side_u == "LONG" else parsed_bids
+    top_px = best_ask if side_u == "LONG" else best_bid
+
+    if side_u == "LONG":
+        max_px = best_ask * 1.005
+        depth_50bps_usd = sum(px * qty for px, qty in parsed_asks if px <= max_px)
+    else:
+        min_px = best_bid * 0.995
+        depth_50bps_usd = sum(px * qty for px, qty in parsed_bids if px >= min_px)
+
+    def _walk(target_usd: float) -> tuple[float, bool]:
+        if target_usd <= 0:
+            return 0.0, False
+        rem_usd = target_usd
+        total_qty = 0.0
+        total_cost = 0.0
+        for px, qty in book:
+            lvl_usd = px * qty
+            take_usd = min(rem_usd, lvl_usd)
+            total_qty += take_usd / px
+            total_cost += take_usd
+            rem_usd -= take_usd
+            if rem_usd <= 1e-9:
+                break
+        exhausted = rem_usd > 1e-6
+        if exhausted and book:
+            last_px = book[-1][0]
+            total_qty += rem_usd / last_px
+            total_cost += rem_usd
+        vwap = total_cost / total_qty if total_qty > 0 else top_px
+        impact = ((vwap - top_px) / top_px * 10_000.0) if side_u == "LONG" else ((top_px - vwap) / top_px * 10_000.0)
+        return max(0.0, impact), exhausted
+
+    n10 = max(1.0, float(notional_10k_usd))
+    n50 = max(n10, float(notional_50k_usd if notional_50k_usd is not None else n10 * 5.0))
+    imp10, _ = _walk(n10)
+    imp50, exhausted50 = _walk(n50)
+
+    return {
+        "best_bid": best_bid,
+        "best_ask": best_ask,
+        "spread_bps": round(spread_bps, 3),
+        "notional_10k_usd": round(n10, 2),
+        "notional_50k_usd": round(n50, 2),
+        "l2_impact_10k_bps": round(imp10, 3),
+        "l2_impact_50k_bps": round(imp50, 3),
+        "depth_50bps_usd": round(depth_50bps_usd, 2),
+        "depth_exhausted_50k": exhausted50,
+        "quote_latency_ms": round(max(0.0, float(quote_latency_ms)), 1),
+    }
+
+
+def fetch_l1_l2_execution_probe(
+    symbol: str,
+    side: str,
+    notional_10k_usd: float,
+    *,
+    base_url: str = "https://fapi.binance.com",
+) -> dict[str, Any] | None:
+    """Fetch live Binance Futures L2 orderbook (top 20 levels) for real slippage telemetry."""
+    url = f"{base_url.rstrip('/')}/fapi/v1/depth"
+    t0 = time.perf_counter()
+    try:
+        resp = _DEPTH_HTTP.get(url, params={"symbol": symbol.upper(), "limit": 20})
+        if resp.status_code != 200:
+            return None
+        data = resp.json()
+        latency_ms = (time.perf_counter() - t0) * 1000.0
+        return compute_l2_orderbook_impact(
+            data.get("bids") or [],
+            data.get("asks") or [],
+            side=side,
+            notional_10k_usd=notional_10k_usd,
+            notional_50k_usd=notional_10k_usd * 5.0,
+            quote_latency_ms=latency_ms,
+        )
+    except Exception:
+        return None
 
 
 def _pct_of_base(amount_usd: float) -> float:
@@ -127,6 +251,24 @@ class BlendedShadowStore:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS blended_l1_l2_samples (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    recorded_at_utc TEXT NOT NULL,
+                    symbol TEXT NOT NULL,
+                    side TEXT NOT NULL,
+                    tracks TEXT NOT NULL,
+                    notional_10k_usd REAL NOT NULL,
+                    spread_bps REAL NOT NULL,
+                    l2_impact_10k_bps REAL NOT NULL,
+                    l2_impact_50k_bps REAL NOT NULL,
+                    depth_50bps_usd REAL NOT NULL,
+                    quote_latency_ms REAL NOT NULL,
+                    depth_exhausted_50k INTEGER NOT NULL DEFAULT 0
+                )
+                """
+            )
             conn.commit()
 
     def load(self, now_iso: str) -> dict[str, Any]:
@@ -193,6 +335,97 @@ class BlendedShadowStore:
                         (date_utc, sid, float(nav), now_iso),
                     )
             conn.commit()
+
+    def record_l1_l2_sample(
+        self,
+        *,
+        recorded_at_utc: str,
+        symbol: str,
+        side: str,
+        tracks: str,
+        probe: dict[str, Any],
+    ) -> None:
+        with closing(sqlite3.connect(str(self.db_path), timeout=5)) as conn:
+            conn.execute(
+                """
+                INSERT INTO blended_l1_l2_samples (
+                    recorded_at_utc, symbol, side, tracks, notional_10k_usd,
+                    spread_bps, l2_impact_10k_bps, l2_impact_50k_bps,
+                    depth_50bps_usd, quote_latency_ms, depth_exhausted_50k
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    recorded_at_utc,
+                    symbol.upper(),
+                    side.upper(),
+                    tracks,
+                    float(probe["notional_10k_usd"]),
+                    float(probe["spread_bps"]),
+                    float(probe["l2_impact_10k_bps"]),
+                    float(probe["l2_impact_50k_bps"]),
+                    float(probe["depth_50bps_usd"]),
+                    float(probe["quote_latency_ms"]),
+                    1 if probe.get("depth_exhausted_50k") else 0,
+                ),
+            )
+            conn.commit()
+
+    def summarize_microstructure(self) -> dict[str, Any]:
+        with closing(sqlite3.connect(str(self.db_path), timeout=5)) as conn:
+            rows = conn.execute(
+                """
+                SELECT recorded_at_utc, symbol, side, tracks, notional_10k_usd,
+                       spread_bps, l2_impact_10k_bps, l2_impact_50k_bps,
+                       depth_50bps_usd, quote_latency_ms, depth_exhausted_50k
+                FROM blended_l1_l2_samples
+                ORDER BY id DESC
+                LIMIT 500
+                """
+            ).fetchall()
+
+        if not rows:
+            return {
+                "samples": 0,
+                "median_spread_bps": None,
+                "median_l2_impact_10k_bps": None,
+                "median_l2_impact_50k_bps": None,
+                "p95_l2_impact_50k_bps": None,
+                "median_depth_50bps_usd": None,
+                "median_quote_latency_ms": None,
+                "depth_exhausted_50k_count": 0,
+                "latest": None,
+            }
+
+        spreads = [float(r[5]) for r in rows]
+        imp10 = [float(r[6]) for r in rows]
+        imp50 = [float(r[7]) for r in rows]
+        depths = [float(r[8]) for r in rows]
+        lats = [float(r[9]) for r in rows]
+        exhausted = sum(int(r[10]) for r in rows)
+        r0 = rows[0]
+        return {
+            "samples": len(rows),
+            "median_spread_bps": _median(spreads),
+            "median_l2_impact_10k_bps": _median(imp10),
+            "median_l2_impact_50k_bps": _median(imp50),
+            "p95_l2_impact_50k_bps": _percentile(imp50, 0.95),
+            "median_depth_50bps_usd": _median(depths),
+            "median_quote_latency_ms": _median(lats),
+            "depth_exhausted_50k_count": exhausted,
+            "latest": {
+                "recorded_at_utc": r0[0],
+                "symbol": r0[1],
+                "side": r0[2],
+                "tracks": r0[3],
+                "notional_10k_usd": round(float(r0[4]), 2),
+                "spread_bps": round(float(r0[5]), 3),
+                "l2_impact_10k_bps": round(float(r0[6]), 3),
+                "l2_impact_50k_bps": round(float(r0[7]), 3),
+                "depth_50bps_usd": round(float(r0[8]), 2),
+                "quote_latency_ms": round(float(r0[9]), 1),
+                "depth_exhausted_50k": bool(r0[10]),
+            },
+        }
 
     def compute_correlation_matrix(
         self,
@@ -570,6 +803,10 @@ def _open_allocations(
     now_ms: int,
     now_iso: str,
     scen: dict[str, float],
+    *,
+    probe_cache: dict[tuple[str, str], dict[str, Any] | None] | None = None,
+    probe_fn: Any = None,
+    on_probe: Any = None,
 ) -> None:
     consumed = set(acc.get("consumed_intents") or [])
     positions = acc["positions"]
@@ -589,6 +826,20 @@ def _open_allocations(
         acc["equity"] -= entry_cost
         acc["fees_pct"] += _pct_of_base(entry_fill["fee"])
         acc["slippage_pct"] += _pct_of_base(entry_fill["slippage"])
+
+        # Capture real L1/L2 orderbook telemetry once per opened symbol/side
+        probe_res: dict[str, Any] | None = None
+        if probe_fn is not None:
+            cache_key = (alloc.symbol.upper(), alloc.side.upper())
+            if probe_cache is not None and cache_key in probe_cache:
+                probe_res = probe_cache[cache_key]
+            else:
+                probe_res = probe_fn(alloc.symbol, alloc.side, notional_usd_eq)
+                if probe_cache is not None:
+                    probe_cache[cache_key] = probe_res
+                if probe_res is not None and on_probe is not None:
+                    tracks_str = "+".join(sorted({a.track_code for a in alloc.attributions}))
+                    on_probe(alloc.symbol, alloc.side, tracks_str, probe_res)
 
         pid = f"blend_{alloc.symbol}_{alloc.side}_{now_ms}"
         deadline_ms = (now_ms + int(alloc.horizon_hours) * 3_600_000) if alloc.horizon_hours else None
@@ -620,6 +871,7 @@ def _open_allocations(
             "funding_events_count": 0,
             "conflict_resolution": alloc.conflict_resolution,
             "attributions": [a.to_dict() for a in alloc.attributions],
+            "entry_microstructure": probe_res,
         }
         consumed.update(alloc.source_intent_ids)
 
@@ -636,6 +888,7 @@ def build_blended_summary(
     manifest: StrategiesManifest,
     correlation: dict[str, Any],
     nav_comparison: dict[str, Any] | None = None,
+    microstructure_summary: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     state, _ = _ensure_base_equity_migrated(state)
 
@@ -703,6 +956,17 @@ def build_blended_summary(
         "correlation": correlation,
         "nav_curve": comp.get("nav_curve") or [],
         "diversification": comp.get("diversification") or {},
+        "microstructure_summary": microstructure_summary or {
+            "samples": 0,
+            "median_spread_bps": None,
+            "median_l2_impact_10k_bps": None,
+            "median_l2_impact_50k_bps": None,
+            "p95_l2_impact_50k_bps": None,
+            "median_depth_50bps_usd": None,
+            "median_quote_latency_ms": None,
+            "depth_exhausted_50k_count": 0,
+            "latest": None,
+        },
     }
 
 
@@ -716,6 +980,7 @@ def update_blended_shadow(
     track_navs: dict[str, float] | None = None,
     base_url: str = "https://fapi.binance.com",
     fetch_funding: bool = True,
+    probe_l1_l2: bool = True,
 ) -> dict[str, Any]:
     """Advance Blended Shadow accounts & standalone Track C shadow on each scan cycle."""
     now_utc = now.astimezone(timezone.utc)
@@ -742,6 +1007,22 @@ def update_blended_shadow(
                 )
 
     # 1. Advance Blended Portfolio accounts (A + B + C)
+    probe_cache: dict[tuple[str, str], dict[str, Any] | None] = {}
+    probe_fn = (
+        (lambda sym, side, not10k: fetch_l1_l2_execution_probe(sym, side, not10k, base_url=base_url))
+        if (probe_l1_l2 and fetch_funding)
+        else None
+    )
+
+    def _record_probe(sym: str, side: str, tracks_str: str, probe_res: dict[str, Any]) -> None:
+        store.record_l1_l2_sample(
+            recorded_at_utc=now_iso,
+            symbol=sym,
+            side=side,
+            tracks=tracks_str,
+            probe=probe_res,
+        )
+
     for sid, scen in BLENDED_SCENARIOS.items():
         acc_id = f"blended__{sid}"
         acc = state["accounts"].setdefault(acc_id, _init_account(acc_id, sid, now_iso))
@@ -759,7 +1040,16 @@ def update_blended_shadow(
         _mark_and_manage_positions(
             acc, live_prices, funding_by_symbol, mix_res.exit_intents, now_ms, now_iso, scen
         )
-        _open_allocations(acc, mix_res.approved_entries, now_ms, now_iso, scen)
+        _open_allocations(
+            acc,
+            mix_res.approved_entries,
+            now_ms,
+            now_iso,
+            scen,
+            probe_cache=probe_cache,
+            probe_fn=probe_fn,
+            on_probe=_record_probe if sid == "standard_vip6" else None,
+        )
 
         rej = Counter(acc.get("rejected") or {})
         rej.update(mix_res.rejected_counts)
@@ -816,9 +1106,11 @@ def update_blended_shadow(
         "C_dikibagast": manifest.strategies["dikibagast_ema_rsi_1h"].weight if "dikibagast_ema_rsi_1h" in manifest.strategies else 0.30,
     }
     nav_comp = store.build_nav_comparison(weights=track_weights)
+    micro_sum = store.summarize_microstructure()
     return build_blended_summary(
         state,
         manifest=manifest,
         correlation=corr,
         nav_comparison=nav_comp,
+        microstructure_summary=micro_sum,
     )
