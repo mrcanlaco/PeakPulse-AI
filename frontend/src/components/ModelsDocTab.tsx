@@ -354,7 +354,7 @@ export const ModelsDocTab: React.FC = () => {
                   Nhánh C · Dikibagast 1H (30% · FreqPilot)
                 </div>
                 <p className="text-slate-300 leading-relaxed">
-                  Port thuần NumPy từ <code>freqpilot.dev</code> (<code>b9f8eb39c3</code>, <strong>30/30 = 100% parity</strong>). Giao dịch hai chiều <strong>LONG + SHORT</strong> trên <code>BTCUSDT</code> &amp; <code>ETHUSDT</code> (EMA 5/20 + RSI 14 + ATR 14) giúp bù pha xu hướng tăng.
+                  Port thuần NumPy từ <code>freqpilot.dev</code> (<code>b9f8eb39c3</code>, <strong>30/30 = 100% parity</strong>). Giao dịch hai chiều <strong>LONG + SHORT</strong> trên <code>BTCUSDT</code> &amp; <code>ETHUSDT</code> (EMA 50/100 + RSI 14 + ATR 14) giúp bù pha xu hướng tăng.
                 </p>
               </div>
               <div className="bg-slate-950 p-3 rounded-lg border border-emerald-500/35">
