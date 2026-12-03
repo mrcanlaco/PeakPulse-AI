@@ -114,8 +114,26 @@ interface PortfolioSnapshot {
       max_open_positions?: number;
       conflict_policy?: string;
       drawdown_pause_pct?: number;
+      btc_atr_shock_ratio_cap?: number;
+      daily_loss_pause_pct?: number;
+      daily_loss_cooldown_hours?: number;
     };
     strategies?: StrategyRegItem[];
+  };
+  market_guards?: {
+    btc_atr_ratio: number | null;
+    btc_atr14_pct: number | null;
+    btc_med30d_atr_pct: number | null;
+    btc_ret_4h_pct: number | null;
+    btc_ret_24h_pct: number | null;
+    btc_bar_close_utc: string | null;
+    btc_atr_shock_cap: number;
+    atr_shock_active: boolean;
+    daily_loss_pause_pct: number;
+    daily_loss_cooldown_hours: number;
+    daily_loss_24h_pct: number;
+    daily_loss_pause_active: boolean;
+    daily_loss_pause_until_utc: string | null;
   };
   accounts?: BlendedAccount[];
   track_c_standalone?: BlendedAccount[];
@@ -248,6 +266,7 @@ export const BlendedPortfolioTab: React.FC<{
   const divInfo = data?.diversification;
   const seriesStats = divInfo?.series_stats ?? {};
   const micro = data?.microstructure_summary;
+  const guards = data?.market_guards;
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto pr-1 pb-16 space-y-4">
@@ -285,6 +304,64 @@ export const BlendedPortfolioTab: React.FC<{
               SL Cap {portCfg.max_portfolio_stop_risk_pct ?? 3.0}% · Netting · DD Pause {portCfg.drawdown_pause_pct ?? 12.0}%
             </span>
           </div>
+          {guards && (
+            <div className="flex flex-wrap items-center gap-2 mt-2 text-[10px] font-mono">
+              <span
+                title={
+                  guards.btc_atr14_pct != null && guards.btc_med30d_atr_pct != null
+                    ? `BTC 1H ATR(14)=${guards.btc_atr14_pct.toFixed(2)}% vs 30d med=${guards.btc_med30d_atr_pct.toFixed(2)}% (6Y PIT validated)`
+                    : undefined
+                }
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border ${
+                  guards.atr_shock_active
+                    ? 'border-amber-500/50 bg-amber-950/50 text-amber-300 font-semibold'
+                    : 'border-slate-700/80 bg-slate-950/70 text-slate-300'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    guards.atr_shock_active ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400'
+                  }`}
+                />
+                <span>
+                  {tr('Sốc BTC ATR:', 'BTC ATR Shock:', 'BTC ATR 冲击:', 'BTC ATR 쇼크:')}{' '}
+                  {guards.btc_atr_ratio != null ? `${guards.btc_atr_ratio.toFixed(2)}×` : '—'} / {guards.btc_atr_shock_cap.toFixed(1)}×
+                </span>
+                <span className={guards.atr_shock_active ? 'text-amber-200 uppercase' : 'text-emerald-400'}>
+                  {guards.atr_shock_active
+                    ? tr('Tạm dừng mở mới', 'ENTRIES PAUSED', '暂停新开仓', '신규진입 정지')
+                    : tr('Bình thường', 'Normal', '正常', '정상')}
+                </span>
+              </span>
+              <span
+                title={
+                  guards.daily_loss_pause_until_utc
+                    ? `Paused until ${guards.daily_loss_pause_until_utc}`
+                    : undefined
+                }
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border ${
+                  guards.daily_loss_pause_active
+                    ? 'border-rose-500/50 bg-rose-950/50 text-rose-300 font-semibold'
+                    : 'border-slate-700/80 bg-slate-950/70 text-slate-300'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    guards.daily_loss_pause_active ? 'bg-rose-400 animate-pulse' : 'bg-emerald-400'
+                  }`}
+                />
+                <span>
+                  {tr('Lỗ 24h:', '24h Loss Cap:', '24h 亏损熔断:', '24h 손실 차단:')}{' '}
+                  {guards.daily_loss_24h_pct.toFixed(2)}% / {guards.daily_loss_pause_pct.toFixed(1)}%
+                </span>
+                {guards.daily_loss_pause_active && (
+                  <span className="text-rose-200 uppercase">
+                    {tr(`Nghỉ ${guards.daily_loss_cooldown_hours}h`, `COOLDOWN ${guards.daily_loss_cooldown_hours}H`, `冷却 ${guards.daily_loss_cooldown_hours}h`, `${guards.daily_loss_cooldown_hours}h 휴식`)}
+                  </span>
+                )}
+              </span>
+            </div>
+          )}
         </div>
         <button
           type="button"

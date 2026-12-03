@@ -160,3 +160,57 @@ def test_portfolio_stop_risk_cap_blocks_excess_positions() -> None:
     )
     assert res.approved_entries == []
     assert res.rejected_counts.get("max_portfolio_stop_risk_cap") == 1
+
+
+def test_btc_atr_shock_guard_blocks_entries_but_allows_exits() -> None:
+    manifest = load_strategies_manifest()
+    now = datetime(2026, 12, 3, 10, 0, tzinfo=timezone.utc)
+    enter_a = _make_intent(sid="fibo_short_v421", symbol="SOLUSDT", side="SHORT", action="ENTER", now=now)
+    exit_c = _make_intent(
+        sid="dikibagast_ema_rsi_1h", symbol="BTCUSDT", side="LONG", action="EXIT", exit_mode="signal_exit", now=now
+    )
+
+    # Above 2.2x cap -> blocks ENTER, preserves EXIT
+    res_paused = mix_strategy_intents(
+        [enter_a, exit_c],
+        manifest=manifest,
+        current_open_positions={},
+        current_drawdown_pct=0.0,
+        now_utc=now,
+        btc_atr_shock_ratio=2.31,
+    )
+    assert res_paused.approved_entries == []
+    assert len(res_paused.exit_intents) == 1
+    assert res_paused.rejected_counts.get("btc_atr_shock_pause") == 1
+
+    # Below 2.2x cap -> permits ENTER normally
+    res_ok = mix_strategy_intents(
+        [enter_a, exit_c],
+        manifest=manifest,
+        current_open_positions={},
+        current_drawdown_pct=0.0,
+        now_utc=now,
+        btc_atr_shock_ratio=1.85,
+    )
+    assert len(res_ok.approved_entries) == 1
+    assert len(res_ok.exit_intents) == 1
+
+
+def test_daily_loss_circuit_breaker_blocks_entries_but_allows_exits() -> None:
+    manifest = load_strategies_manifest()
+    now = datetime(2026, 12, 3, 10, 0, tzinfo=timezone.utc)
+    enter_a = _make_intent(sid="fibo_short_v421", symbol="SOLUSDT", side="SHORT", action="ENTER", now=now)
+    exit_c = _make_intent(
+        sid="dikibagast_ema_rsi_1h", symbol="BTCUSDT", side="LONG", action="EXIT", exit_mode="signal_exit", now=now
+    )
+    res = mix_strategy_intents(
+        [enter_a, exit_c],
+        manifest=manifest,
+        current_open_positions={},
+        current_drawdown_pct=2.6,
+        now_utc=now,
+        daily_loss_paused=True,
+    )
+    assert res.approved_entries == []
+    assert len(res.exit_intents) == 1
+    assert res.rejected_counts.get("daily_loss_circuit_breaker") == 1

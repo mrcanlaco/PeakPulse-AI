@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
 
+import httpx
+import numpy as np
 import structlog
 
 from dao_vang.config.settings import AppSettings
@@ -29,6 +32,129 @@ from dao_vang.strategies.dikibagast_ema_rsi_1h import DikibagastEmaRsi1hStrategy
 from dao_vang.strategies.registry import load_strategies_manifest
 
 logger = structlog.get_logger(__name__)
+
+_BTC_ATR_HTTP = httpx.Client(timeout=8.0)
+_BTC_ATR_LOCK = threading.Lock()
+_BTC_ATR_CACHE: dict[str, tuple[int, dict[str, Any]]] = {}
+
+
+def compute_btc_atr_shock_from_klines(
+    klines: Sequence[Any],
+    *,
+    now_ms: int | None = None,
+    atr_period: int = 14,
+    lookback_bars: int = 720,
+    min_bars: int = 168,
+) -> dict[str, Any] | None:
+    """Compute strict-PIT BTC 1H Wilder ATR(14)% vs 30d (720h) rolling median ratio.
+
+    Matches `artifacts/fibo_trend_short/shock_guards_20261203/study_shock_guards.py`
+    bit-for-bit, always excluding any currently forming incomplete 1H bar.
+    """
+    current_ms = now_ms if now_ms is not None else int(time.time() * 1000)
+    highs_l: list[float] = []
+    lows_l: list[float] = []
+    closes_l: list[float] = []
+    close_ms_l: list[int] = []
+
+    for row in klines:
+        if isinstance(row, dict):
+            h = float(row.get("high") or 0.0)
+            lo = float(row.get("low") or 0.0)
+            c = float(row.get("close") or 0.0)
+            c_ms = int(row.get("close_time") or row.get("close_ms") or 0)
+            if c_ms == 0 and row.get("open_time"):
+                c_ms = int(row["open_time"]) + 3_600_000
+        elif isinstance(row, (list, tuple)) and len(row) >= 7:
+            h = float(row[2])
+            lo = float(row[3])
+            c = float(row[4])
+            c_ms = int(row[6])
+        else:
+            continue
+        if c <= 0 or h <= 0 or lo <= 0:
+            continue
+        # Strictly exclude incomplete forming bar (Point-in-Time discipline)
+        if c_ms > current_ms:
+            continue
+        highs_l.append(h)
+        lows_l.append(lo)
+        closes_l.append(c)
+        close_ms_l.append(c_ms)
+
+    if len(closes_l) < min_bars:
+        return None
+
+    highs = np.asarray(highs_l, dtype=np.float64)
+    lows = np.asarray(lows_l, dtype=np.float64)
+    closes = np.asarray(closes_l, dtype=np.float64)
+
+    prev_c = np.concatenate([[closes[0]], closes[:-1]])
+    tr = np.maximum(highs - lows, np.maximum(np.abs(highs - prev_c), np.abs(lows - prev_c)))
+    alpha = 1.0 / float(max(1, atr_period))
+    atr = np.empty_like(tr)
+    atr[0] = tr[0]
+    for i in range(1, tr.shape[0]):
+        atr[i] = alpha * tr[i] + (1.0 - alpha) * atr[i - 1]
+
+    atr_pct = atr / np.maximum(closes, 1e-9) * 100.0
+    window = atr_pct[-lookback_bars:]
+    med_30d = float(np.median(window))
+    atr14_now = float(atr_pct[-1])
+    if med_30d <= 0 or not np.isfinite(med_30d) or not np.isfinite(atr14_now):
+        return None
+
+    ret_4h = ((closes[-1] / closes[-5]) - 1.0) * 100.0 if closes.shape[0] >= 5 else None
+    ret_24h = ((closes[-1] / closes[-25]) - 1.0) * 100.0 if closes.shape[0] >= 25 else None
+    last_close_ms = close_ms_l[-1]
+    bar_close_utc = (
+        datetime.fromtimestamp(last_close_ms / 1000.0, tz=timezone.utc).isoformat()
+        if last_close_ms > 0
+        else None
+    )
+
+    return {
+        "atr_ratio": round(atr14_now / med_30d, 4),
+        "atr14_pct": round(atr14_now, 4),
+        "med30d_atr_pct": round(med_30d, 4),
+        "ret_4h_pct": round(float(ret_4h), 3) if ret_4h is not None else None,
+        "ret_24h_pct": round(float(ret_24h), 3) if ret_24h is not None else None,
+        "bars_used": int(window.shape[0]),
+        "bar_close_utc": bar_close_utc,
+    }
+
+
+def fetch_btc_atr_shock_info(
+    base_url: str = "https://fapi.binance.com",
+    *,
+    now_ms: int | None = None,
+    use_cache: bool = True,
+) -> dict[str, Any] | None:
+    """Fetch 760 closed BTCUSDT 1H klines (cached per closed hour) and compute G3 ATR shock ratio."""
+    current_ms = now_ms if now_ms is not None else int(time.time() * 1000)
+    norm_url = base_url.rstrip("/")
+    expected_last_open_ms = ((current_ms // 3_600_000) - 1) * 3_600_000
+    if use_cache:
+        with _BTC_ATR_LOCK:
+            cached = _BTC_ATR_CACHE.get(norm_url)
+            if cached is not None and cached[0] == expected_last_open_ms:
+                return dict(cached[1])
+
+    try:
+        resp = _BTC_ATR_HTTP.get(
+            f"{norm_url}/fapi/v1/klines",
+            params={"symbol": "BTCUSDT", "interval": "1h", "limit": 760},
+        )
+        resp.raise_for_status()
+        raw = resp.json()
+        info = compute_btc_atr_shock_from_klines(raw, now_ms=current_ms)
+        if info is not None and use_cache:
+            with _BTC_ATR_LOCK:
+                _BTC_ATR_CACHE[norm_url] = (expected_last_open_ms, dict(info))
+        return info
+    except Exception as exc:
+        logger.warning("portfolio_btc_atr_shock_fetch_failed", error=str(exc))
+        return None
 
 
 def _read_json_safe(path: Path) -> dict[str, Any] | None:
@@ -74,6 +200,7 @@ def run_portfolio_cycle(
     pump_snapshot: dict[str, Any] | None = None,
     klines_1h_override: dict[str, Sequence[dict[str, Any]]] | None = None,
     live_prices_override: dict[str, float] | None = None,
+    btc_atr_shock_override: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run one cycle collecting intents from Tracks A, B, C and updating Blended Shadow."""
     t0 = time.perf_counter()
@@ -118,6 +245,12 @@ def run_portfolio_cycle(
         except Exception as exc:
             logger.warning("portfolio_tickers_fetch_failed", error=str(exc))
 
+    btc_atr_info = btc_atr_shock_override
+    if btc_atr_info is None and live_prices_override is None:
+        btc_atr_info = fetch_btc_atr_shock_info(
+            base_url, now_ms=int(now_utc.timestamp() * 1000)
+        )
+
     storage_dir = data_dir / "portfolio"
     summary = update_blended_shadow(
         storage_dir=storage_dir,
@@ -128,6 +261,7 @@ def run_portfolio_cycle(
         track_navs=_extract_track_navs(fibo_snap, pump_snap),
         base_url=base_url,
         fetch_funding=(live_prices_override is None),
+        btc_atr_shock_info=btc_atr_info,
     )
     summary["elapsed_s"] = round(time.perf_counter() - t0, 2)
     summary["intents_this_cycle"] = {

@@ -167,6 +167,12 @@ def _pct_of_base(amount_usd: float) -> float:
 def _migrate_account_base_equity(acc: dict[str, Any], scale: float) -> None:
     acc["equity"] = float(acc.get("equity", 100.0)) * scale
     acc["peak_equity"] = float(acc.get("peak_equity", 100.0)) * scale
+    if isinstance(acc.get("equity_24h_points"), list):
+        acc["equity_24h_points"] = [
+            [int(p[0]), round(float(p[1]) * scale, 4)]
+            for p in acc["equity_24h_points"]
+            if isinstance(p, (list, tuple)) and len(p) >= 2
+        ]
     for pos in (acc.get("positions") or {}).values():
         if not isinstance(pos, dict):
             continue
@@ -219,6 +225,10 @@ def _init_account(account_id: str, scenario_id: str, started_at: str) -> dict[st
         "closed_trades": [],
         "consumed_intents": [],
         "cooldown_until_ms": {},
+        "equity_24h_points": [],
+        "daily_loss_pause_until_ms": 0,
+        "daily_loss_reset_ms": 0,
+        "last_loss_24h_pct": 0.0,
         "rejected": {},
         "attribution_pnl": {},  # strategy_id -> cumulative realized nav_pnl_pct
         "conflicts": [],
@@ -613,6 +623,79 @@ def _update_peak_dd(acc: dict[str, Any]) -> float:
     return mark_eq
 
 
+def _iso_to_ms(raw: Any) -> int:
+    if not isinstance(raw, str) or not raw.strip():
+        return 0
+    try:
+        dt = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return int(dt.timestamp() * 1000)
+    except ValueError:
+        return 0
+
+
+def _mark_equity_with_prices(acc: dict[str, Any], live_prices: dict[str, float]) -> float:
+    unreal = 0.0
+    for pos in (acc.get("positions") or {}).values():
+        sym = str(pos.get("symbol") or "").upper()
+        px = float(live_prices.get(sym) or pos.get("mark_price") or pos["entry_price"])
+        sign = 1.0 if pos.get("side") == "LONG" else -1.0
+        unreal += sign * float(pos["qty"]) * float(pos["rem"]) * (px - float(pos["entry_price"]))
+    return float(acc.get("equity", BASE_EQUITY)) + unreal
+
+
+def _update_rolling_24h_loss(
+    acc: dict[str, Any],
+    mark_eq: float,
+    now_ms: int,
+    *,
+    pause_pct: float,
+    cooldown_hours: int,
+) -> tuple[float, bool]:
+    """Track rolling 24h peak equity and enforce 24h loss circuit breaker with clean cooldown reset."""
+    cutoff_24h = now_ms - 86_400_000
+    pts: list[list[float | int]] = [
+        [int(p[0]), float(p[1])]
+        for p in (acc.get("equity_24h_points") or [])
+        if isinstance(p, (list, tuple)) and len(p) >= 2 and int(p[0]) >= cutoff_24h
+    ]
+    if (
+        not pts
+        or (now_ms - int(pts[-1][0]) >= 300_000)
+        or mark_eq > float(pts[-1][1])
+        or abs(mark_eq - float(pts[-1][1])) >= 1.0
+    ):
+        if pts and int(pts[-1][0]) == now_ms:
+            pts[-1] = [now_ms, round(mark_eq, 4)]
+        else:
+            pts.append([now_ms, round(mark_eq, 4)])
+    if len(pts) > 500:
+        pts = pts[-500:]
+    acc["equity_24h_points"] = pts
+
+    peak_24h = max([mark_eq, *(float(p[1]) for p in pts)])
+    loss_24h_pct = max(0.0, (1.0 - mark_eq / peak_24h) * 100.0) if peak_24h > 0 else 0.0
+
+    pause_until_ms = int(acc.get("daily_loss_pause_until_ms") or 0)
+    if now_ms < pause_until_ms:
+        return round(loss_24h_pct, 4), True
+
+    # Evaluate fresh breach only since the later of (now - 24h) or last cooldown expiry
+    reset_ms = int(acc.get("daily_loss_reset_ms") or 0)
+    active_pts = [float(p[1]) for p in pts if int(p[0]) >= reset_ms]
+    active_peak = max([mark_eq, *active_pts]) if active_pts else mark_eq
+    active_loss_pct = max(0.0, (1.0 - mark_eq / active_peak) * 100.0) if active_peak > 0 else 0.0
+
+    if pause_pct > 0 and active_loss_pct >= pause_pct:
+        new_until = now_ms + int(cooldown_hours) * 3_600_000
+        acc["daily_loss_pause_until_ms"] = new_until
+        acc["daily_loss_reset_ms"] = new_until
+        return round(loss_24h_pct, 4), True
+
+    return round(loss_24h_pct, 4), False
+
+
 def _close_position(
     acc: dict[str, Any],
     pid: str,
@@ -971,6 +1054,40 @@ def build_blended_summary(
         return out
 
     comp = nav_comparison or {"nav_curve": [], "diversification": {"observed_days": 0, "min_days_for_ratio": MIN_CORR_DAYS, "diversification_ratio": None, "series_stats": {}}}
+    port_cfg = manifest.portfolio
+    atr_info = state.get("btc_atr_shock") if isinstance(state.get("btc_atr_shock"), dict) else {}
+    now_ms_state = _iso_to_ms(state.get("updated_at_utc"))
+    raw_ratio = atr_info.get("atr_ratio")
+    bar_ms = _iso_to_ms(atr_info.get("bar_close_utc"))
+    atr_fresh = raw_ratio is not None and (bar_ms == 0 or now_ms_state == 0 or (now_ms_state - bar_ms) <= 3 * 3_600_000)
+    btc_atr_ratio = round(float(raw_ratio), 3) if atr_fresh else None
+    atr_shock_active = bool(btc_atr_ratio is not None and btc_atr_ratio >= port_cfg.btc_atr_shock_ratio_cap)
+
+    vip_acc = (state.get("accounts") or {}).get("blended__standard_vip6") or {}
+    loss_24h_pct = round(float(vip_acc.get("last_loss_24h_pct") or 0.0), 3)
+    pause_until_ms = int(vip_acc.get("daily_loss_pause_until_ms") or 0)
+    daily_loss_pause_active = bool(pause_until_ms > 0 and now_ms_state > 0 and now_ms_state < pause_until_ms)
+
+    market_guards = {
+        "btc_atr_ratio": btc_atr_ratio,
+        "btc_atr14_pct": atr_info.get("atr14_pct") if atr_fresh else None,
+        "btc_med30d_atr_pct": atr_info.get("med30d_atr_pct") if atr_fresh else None,
+        "btc_ret_4h_pct": atr_info.get("ret_4h_pct") if atr_fresh else None,
+        "btc_ret_24h_pct": atr_info.get("ret_24h_pct") if atr_fresh else None,
+        "btc_bar_close_utc": atr_info.get("bar_close_utc") if atr_fresh else None,
+        "btc_atr_shock_cap": port_cfg.btc_atr_shock_ratio_cap,
+        "atr_shock_active": atr_shock_active,
+        "daily_loss_pause_pct": port_cfg.daily_loss_pause_pct,
+        "daily_loss_cooldown_hours": port_cfg.daily_loss_cooldown_hours,
+        "daily_loss_24h_pct": loss_24h_pct,
+        "daily_loss_pause_active": daily_loss_pause_active,
+        "daily_loss_pause_until_utc": (
+            datetime.fromtimestamp(pause_until_ms / 1000.0, tz=timezone.utc).isoformat()
+            if daily_loss_pause_active
+            else None
+        ),
+    }
+
     return {
         "status": "ok",
         "version": state.get("version", "blended_portfolio_shadow_v1"),
@@ -979,6 +1096,7 @@ def build_blended_summary(
         "started_at_utc": state.get("started_at_utc"),
         "updated_at_utc": state.get("updated_at_utc"),
         "manifest": manifest.to_dict(),
+        "market_guards": market_guards,
         "accounts": _summarize_group(state.get("accounts") or {}),
         "track_c_standalone": _summarize_group(state.get("track_c_standalone") or {}),
         "correlation": correlation,
@@ -1009,6 +1127,7 @@ def update_blended_shadow(
     base_url: str = "https://fapi.binance.com",
     fetch_funding: bool = True,
     probe_l1_l2: bool = True,
+    btc_atr_shock_info: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Advance Blended Shadow accounts & standalone Track C shadow on each scan cycle."""
     now_utc = now.astimezone(timezone.utc)
@@ -1016,6 +1135,15 @@ def update_blended_shadow(
     now_ms = int(now_utc.timestamp() * 1000)
     store = BlendedShadowStore(Path(storage_dir) / "blended_shadow.sqlite3")
     state = store.load(now_iso)
+
+    if isinstance(btc_atr_shock_info, dict):
+        state["btc_atr_shock"] = dict(btc_atr_shock_info)
+    atr_info = state.get("btc_atr_shock") if isinstance(state.get("btc_atr_shock"), dict) else None
+    btc_atr_ratio: float | None = None
+    if atr_info and atr_info.get("atr_ratio") is not None:
+        bar_ms = _iso_to_ms(atr_info.get("bar_close_utc"))
+        if bar_ms == 0 or (now_ms - bar_ms) <= 3 * 3_600_000:
+            btc_atr_ratio = float(atr_info["atr_ratio"])
 
     # Fetch real funding settlements once per open symbol across blended + track C accounts
     funding_by_symbol: dict[str, list[dict[str, Any]]] = {}
@@ -1055,8 +1183,17 @@ def update_blended_shadow(
         acc_id = f"blended__{sid}"
         acc = state["accounts"].setdefault(acc_id, _init_account(acc_id, sid, now_iso))
         dd_now = float(acc.get("max_dd_pct", 0.0))
-        mark_eq = _update_peak_dd(acc)
-        cur_dd = (1.0 - mark_eq / float(acc["peak_equity"])) * 100.0 if float(acc.get("peak_equity", 0)) > 0 else dd_now
+        mark_eq_live = _mark_equity_with_prices(acc, live_prices)
+        peak_eq = max(float(acc.get("peak_equity", BASE_EQUITY)), mark_eq_live)
+        cur_dd = (1.0 - mark_eq_live / peak_eq) * 100.0 if peak_eq > 0 else dd_now
+        loss_24h_pct, daily_loss_paused = _update_rolling_24h_loss(
+            acc,
+            mark_eq_live,
+            now_ms,
+            pause_pct=manifest.portfolio.daily_loss_pause_pct,
+            cooldown_hours=manifest.portfolio.daily_loss_cooldown_hours,
+        )
+        acc["last_loss_24h_pct"] = loss_24h_pct
 
         mix_res = mix_strategy_intents(
             intents,
@@ -1064,6 +1201,8 @@ def update_blended_shadow(
             current_open_positions=acc["positions"],
             current_drawdown_pct=cur_dd,
             now_utc=now_utc,
+            btc_atr_shock_ratio=btc_atr_ratio,
+            daily_loss_paused=daily_loss_paused,
         )
         _mark_and_manage_positions(
             acc, live_prices, funding_by_symbol, mix_res.exit_intents, now_ms, now_iso, scen
@@ -1078,6 +1217,15 @@ def update_blended_shadow(
             probe_fn=probe_fn,
             on_probe=_record_probe if sid == "standard_vip6" else None,
         )
+        post_eq = _update_peak_dd(acc)
+        post_loss_24h, _ = _update_rolling_24h_loss(
+            acc,
+            post_eq,
+            now_ms,
+            pause_pct=manifest.portfolio.daily_loss_pause_pct,
+            cooldown_hours=manifest.portfolio.daily_loss_cooldown_hours,
+        )
+        acc["last_loss_24h_pct"] = post_loss_24h
 
         rej = Counter(acc.get("rejected") or {})
         rej.update(mix_res.rejected_counts)

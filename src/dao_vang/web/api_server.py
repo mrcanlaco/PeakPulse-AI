@@ -5763,6 +5763,24 @@ class APIHandler(BaseHTTPRequestHandler):
 
             extra_artifact_reports: list[tuple[str, Path, dict[str, Any]]] = [
                 (
+                    "pit_2020_2025_btc_atr_shock_guards",
+                    REPO_ROOT / "artifacts" / "fibo_trend_short" / "shock_guards_20261203" / "REPORT.md",
+                    {
+                        "id": "pit_2020_2025_btc_atr_shock_guards",
+                        "code": "RES-2026-1203-01",
+                        "title": "Kiểm Định 6 Năm PIT: Chốt Chặn Sốc Biến Động BTC ATR (2.2×) & Cầu Dao Lỗ 24h",
+                        "title_en": "6-Year PIT Audit: BTC ATR Shock Guard (2.2×) & 24h Loss Circuit Breaker",
+                        "date": "2026-12-03",
+                        "category": "QUANT_REPORT",
+                        "tags": ["BTC_ATR_SHOCK", "CIRCUIT_BREAKER", "PIT_2020_2025", "STRESS_50BPS"],
+                        "key_metric": "VIP6 +23.31% / R +0.629 · Stress 50bps +5.37% (gấp đôi baseline)",
+                        "sample_size": "14 biến thể · 804 lệnh PIT 6 năm (Train 20–23 / Val 24–25, không chạm 2026)",
+                        "badge": "Áp dụng Blended",
+                        "badge_color": "emerald",
+                        "abstract": "Kiểm định tách biệt Train/Validation cho 14 biến thể phòng vệ sốc biến động & cầu dao lỗ 24h. Bác bỏ chốt chặn theo % giá BTC vì làm giảm lãi; chấp nhận G3 BTC 1H ATR Spike >= 2.2× (nhân đôi lãi ròng Stress +2.74% → +5.37%) và cầu dao lỗ 24h 2.5%/12h (zero-drag tail guard).",
+                    },
+                ),
+                (
                     "pit_2020_2025_year2023_g2_guard",
                     REPO_ROOT / "artifacts" / "fibo_trend_short" / "year2023_diagnostic_20261201" / "REPORT.md",
                     {
@@ -5852,6 +5870,7 @@ class APIHandler(BaseHTTPRequestHandler):
         try:
             clean_id = Path(report_id).name
             extra_map = {
+                "pit_2020_2025_btc_atr_shock_guards": REPO_ROOT / "artifacts" / "fibo_trend_short" / "shock_guards_20261203" / "REPORT.md",
                 "pit_2020_2025_year2023_g2_guard": REPO_ROOT / "artifacts" / "fibo_trend_short" / "year2023_diagnostic_20261201" / "REPORT.md",
                 "pit_2020_2025_p1_p2_execution_study": REPO_ROOT / "artifacts" / "fibo_trend_short" / "vps_improvements_20261201" / "REPORT.md",
             }

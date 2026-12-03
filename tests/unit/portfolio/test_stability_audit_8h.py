@@ -183,3 +183,106 @@ def test_stability_audit_8h_detects_anomalies_and_persists_history(tmp_path: Pat
     assert "KIỂM TOÁN ỔN ĐỊNH &amp; BẤT THƯỜNG 8H (2026-12-03_16h VN)" in msg
     assert "AGTUSDT×2" in msg
     assert "Gợi ý cải tiến phương pháp" in msg
+
+
+def test_compute_btc_atr_shock_strictly_pit_and_detects_spike() -> None:
+    from dao_vang.portfolio.service import compute_btc_atr_shock_from_klines
+
+    base_ms = int(datetime(2026, 11, 1, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    klines = []
+    # 720 calm bars (range ~1% of close=100) + 14 shock bars (range ~4% of close=90) + 1 forming bar
+    for i in range(735):
+        open_ms = base_ms + i * 3_600_000
+        close_ms = open_ms + 3_599_999
+        if i < 720:
+            c, h, lo = 100.0, 100.5, 99.5
+        elif i < 734:
+            c, h, lo = 90.0, 91.8, 88.2
+        else:
+            # Incomplete forming bar with absurd spike -> must be excluded by PIT guard
+            c, h, lo = 50.0, 120.0, 40.0
+        klines.append([open_ms, c, h, lo, c, 1000.0, close_ms])
+
+    now_ms = base_ms + 734 * 3_600_000 + 60_000  # 1 minute into bar 734 (bar 734 still forming)
+    info = compute_btc_atr_shock_from_klines(klines, now_ms=now_ms)
+    assert info is not None
+    assert info["bars_used"] == 720
+    assert info["atr_ratio"] >= 2.2
+    assert info["atr14_pct"] > info["med30d_atr_pct"] * 2.2
+
+
+def test_blended_daily_loss_circuit_breaker_and_atr_shock_audit(tmp_path: Path) -> None:
+    manifest = load_strategies_manifest()
+    t0 = datetime(2026, 12, 3, 0, 0, tzinfo=timezone.utc)
+
+    def _enter_c(idx: int, sym: str, ts: datetime, px: float = 100.0) -> StrategyIntent:
+        return StrategyIntent(
+            intent_id=f"dikibagast_ema_rsi_1h|{sym}|{idx}",
+            strategy_id="dikibagast_ema_rsi_1h",
+            symbol=sym,
+            side="LONG",
+            action="ENTER",
+            signal_time_utc=ts,
+            reference_price=px,
+            conviction=0.8,
+            stop_loss=px * 0.5,
+            exit_mode="signal_exit",
+            max_notional_pct=20.0,
+            timeframe="1h",
+            provenance_sha256="355afab9d5",
+        )
+
+    # 1. Open BTCUSDT LONG (notional = 30% * 20% = 6% NAV -> $600)
+    s1 = update_blended_shadow(
+        storage_dir=tmp_path,
+        manifest=manifest,
+        intents=[_enter_c(1, "BTCUSDT", t0, px=100.0)],
+        live_prices={"BTCUSDT": 100.0, "ETHUSDT": 100.0},
+        now=t0,
+        fetch_funding=False,
+        btc_atr_shock_info={"atr_ratio": 1.1, "atr14_pct": 0.9, "med30d_atr_pct": 0.82, "bar_close_utc": t0.isoformat()},
+    )
+    assert s1["market_guards"]["atr_shock_active"] is False
+    assert s1["market_guards"]["daily_loss_pause_active"] is False
+
+    # 2. BTC crashes -45% (6% * 45% = -2.7% NAV >= 2.5% rolling 24h loss cap!) -> triggers 12h pause & blocks ETH entry
+    t1 = t0 + timedelta(hours=1)
+    s2 = update_blended_shadow(
+        storage_dir=tmp_path,
+        manifest=manifest,
+        intents=[_enter_c(2, "ETHUSDT", t1, px=100.0)],
+        live_prices={"BTCUSDT": 55.0, "ETHUSDT": 100.0},
+        now=t1,
+        fetch_funding=False,
+        btc_atr_shock_info={"atr_ratio": 2.45, "atr14_pct": 2.0, "med30d_atr_pct": 0.82, "bar_close_utc": t1.isoformat()},
+    )
+    vip2 = next(a for a in s2["accounts"] if a["scenario_id"] == "standard_vip6")
+    assert s2["market_guards"]["daily_loss_pause_active"] is True
+    assert s2["market_guards"]["atr_shock_active"] is True
+    assert vip2["open_positions_count"] == 1  # ETHUSDT entry blocked
+    assert vip2["rejected"].get("daily_loss_circuit_breaker", 0) >= 1
+
+    # 3. Verify 8h stability audit surfaces both active market guards cleanly
+    audit = evaluate_stability_audit(now_utc=t1, portfolio_snapshot=s2)
+    codes = {a["code"] for a in audit["anomalies"]}
+    assert "BTC_ATR_SHOCK_GUARD_ACTIVE" in codes
+    assert "DAILY_LOSS_CIRCUIT_BREAKER_ACTIVE" in codes
+    msg = format_8h_telegram_report(audit)
+    assert "Chốt chặn Sốc" in msg
+    assert "TẠM DỪNG MỞ MỚI" in msg
+
+    # 4. After 13h cooldown & normal ATR (1.2x), new entry resumes automatically without infinite re-lock
+    t2 = t1 + timedelta(hours=13)
+    s3 = update_blended_shadow(
+        storage_dir=tmp_path,
+        manifest=manifest,
+        intents=[_enter_c(3, "ETHUSDT", t2, px=100.0)],
+        live_prices={"BTCUSDT": 55.0, "ETHUSDT": 100.0},
+        now=t2,
+        fetch_funding=False,
+        btc_atr_shock_info={"atr_ratio": 1.2, "atr14_pct": 1.0, "med30d_atr_pct": 0.82, "bar_close_utc": t2.isoformat()},
+    )
+    vip3 = next(a for a in s3["accounts"] if a["scenario_id"] == "standard_vip6")
+    assert s3["market_guards"]["daily_loss_pause_active"] is False
+    assert s3["market_guards"]["atr_shock_active"] is False
+    assert vip3["open_positions_count"] == 2  # ETHUSDT admitted after cooldown!

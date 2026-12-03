@@ -119,6 +119,8 @@ def mix_strategy_intents(
     current_drawdown_pct: float,
     now_utc: datetime,
     max_signal_age_sec: float | None = 86_400.0,
+    btc_atr_shock_ratio: float | None = None,
+    daily_loss_paused: bool = False,
 ) -> MixResult:
     """Resolve conflicts and enforce portfolio-level risk guards across all enabled strategies."""
     port = manifest.portfolio
@@ -150,6 +152,20 @@ def mix_strategy_intents(
     if current_drawdown_pct >= port.drawdown_pause_pct:
         if valid_enters:
             rejected["drawdown_circuit_breaker"] += len(valid_enters)
+        result.rejected_counts = dict(rejected)
+        return result
+
+    # Rolling 24h loss circuit breaker pauses new entries while permitting EXIT intents
+    if daily_loss_paused:
+        if valid_enters:
+            rejected["daily_loss_circuit_breaker"] += len(valid_enters)
+        result.rejected_counts = dict(rejected)
+        return result
+
+    # G3 · BTC 1H ATR Shock Guard (6Y PIT 2020-2025 validated: ATR14 / med30d >= 2.2x)
+    if btc_atr_shock_ratio is not None and btc_atr_shock_ratio >= port.btc_atr_shock_ratio_cap:
+        if valid_enters:
+            rejected["btc_atr_shock_pause"] += len(valid_enters)
         result.rejected_counts = dict(rejected)
         return result
 

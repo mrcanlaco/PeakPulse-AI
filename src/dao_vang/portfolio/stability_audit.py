@@ -203,6 +203,7 @@ def evaluate_stability_audit(
     bl_str = _find_acc(bl_accounts, "stress_regular")
     c_accounts = (portfolio_snapshot or {}).get("track_c_standalone") or []
     c_vip = _find_acc(c_accounts, "standard_vip6")
+    market_guards = dict((portfolio_snapshot or {}).get("market_guards") or {})
 
     exec_acct = (execution_dashboard or {}).get("account") or {}
     exec_totals = (execution_dashboard or {}).get("totals") or {}
@@ -266,6 +267,7 @@ def evaluate_stability_audit(
             "rejected": dict(bl_vip.get("rejected") or {}),
             "attribution_pnl": dict(bl_vip.get("attribution_pnl") or {}),
             "corr_days": int(((portfolio_snapshot or {}).get("correlation") or {}).get("observed_return_days") or 0),
+            "market_guards": market_guards,
         },
     }
 
@@ -427,6 +429,32 @@ def evaluate_stability_audit(
             "Kiểm tra chế độ phòng thủ BTC 0.5x và nhật ký trượt giá L1/L2 của Paper $10k.",
         )
 
+    # 3h. Market Shock & Rolling 24h Loss Circuit Breakers
+    if market_guards.get("atr_shock_active"):
+        ratio_v = market_guards.get("btc_atr_ratio")
+        cap_v = market_guards.get("btc_atr_shock_cap", 2.2)
+        atr_pct_v = market_guards.get("btc_atr14_pct")
+        _add_anomaly(
+            "BTC_ATR_SHOCK_GUARD_ACTIVE",
+            "INFO",
+            "BLENDED",
+            "Chốt chặn Sốc Biến động BTC ATR đang tạm dừng mở lệnh mới",
+            f"BTC ATR ratio={ratio_v}× >= {cap_v}× (ATR14={atr_pct_v}%)",
+            "Cơ chế bảo vệ G3 (đã kiểm chứng 6 năm PIT) đang chủ động tránh quét râu 2 chiều; vẫn giữ nguyên quản trị TP/SL vị thế đang mở.",
+        )
+    if market_guards.get("daily_loss_pause_active"):
+        loss24_v = market_guards.get("daily_loss_24h_pct")
+        cap24_v = market_guards.get("daily_loss_pause_pct", 2.5)
+        cd_h = market_guards.get("daily_loss_cooldown_hours", 12)
+        _add_anomaly(
+            "DAILY_LOSS_CIRCUIT_BREAKER_ACTIVE",
+            "WARN",
+            "BLENDED",
+            "Cầu dao lỗ cuốn chiếu 24h đang tạm dừng mở mới",
+            f"loss_24h={loss24_v}% >= {cap24_v}% (nghỉ {cd_h}h)",
+            "Cầu dao bảo vệ đuôi rủi ro đang khóa mở mới 12h để chặn chuỗi lệnh lỗ liên hoàn; rà soát attribution nhánh gây lỗ sau kỳ nghỉ.",
+        )
+
     severities = {a["severity"] for a in anomalies}
     overall_status = "RED" if "CRITICAL" in severities else ("YELLOW" if "WARN" in severities else "GREEN")
 
@@ -438,6 +466,7 @@ def evaluate_stability_audit(
         "checked_at_vn": vn_dt.strftime("%Y-%m-%d %H:%M:%S +07"),
         "interval_hours": AUDIT_INTERVAL_HOURS,
         "status": overall_status,
+        "market_guards": market_guards,
         "infra": {
             "ready_status": (ready_payload or {}).get("status"),
             "scanner_heartbeat_age_s": scanner_chk.get("heartbeat_age_seconds"),
@@ -563,6 +592,19 @@ def format_8h_telegram_report(audit: dict[str, Any], *, public_url: str = "") ->
             f"🔀 <b>Hỗn hợp A+B+C:</b> <code>${float(bl.get('equity') or 10000):,.2f}</code> (<code>{float(bl.get('net_return_pct') or 0):+.2f}%</code>){_d_str('BLENDED')} · DD <code>{float(bl.get('max_dd_pct') or 0):.2f}%</code> · Mở <code>{int(bl.get('open') or 0)}</code> / Đóng <code>{int(bl.get('closed') or 0)}</code> · Corr <code>{int(bl.get('corr_days') or 0)}/14d</code>",
         ]
     )
+
+    mg = audit.get("market_guards") or bl.get("market_guards") or {}
+    if isinstance(mg, dict) and (mg.get("btc_atr_ratio") is not None or mg.get("daily_loss_pause_active")):
+        atr_r = mg.get("btc_atr_ratio")
+        atr_cap = float(mg.get("btc_atr_shock_cap") or 2.2)
+        atr_txt = f"{float(atr_r):.2f}×/{atr_cap:.1f}×" if atr_r is not None else "N/A"
+        atr_state = "⏸️ TẠM DỪNG MỞ MỚI" if mg.get("atr_shock_active") else "✅ Bình thường"
+        loss24 = float(mg.get("daily_loss_24h_pct") or 0.0)
+        loss_cap = float(mg.get("daily_loss_pause_pct") or 2.5)
+        loss_state = " · 🔴 CẦU DAO 24H BẬT" if mg.get("daily_loss_pause_active") else ""
+        lines.append(
+            f"🛡️ <b>Chốt chặn Sốc:</b> BTC ATR <code>{atr_txt}</code> ({atr_state}) · Lỗ 24h <code>{loss24:.2f}%/{loss_cap:.1f}%</code>{loss_state}"
+        )
 
     anomalies = audit.get("anomalies") or []
     if not anomalies:
