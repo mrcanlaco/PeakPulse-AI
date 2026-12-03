@@ -261,6 +261,31 @@ def run_check(*, runtime_dir: Path, api_base: str, apply: bool) -> dict:
         issues.append("execution_paused_service_error")
         restart_targets.append("daovang-oracle-execution")
 
+    # 4. Ensure 8-hour stability & anomaly audit checkpoint exists for current 8h VN slot (00h/08h/16h)
+    audit_resp = _http_json(f"{api_base}/api/portfolio/stability-audit")
+    if apply:
+        vn_hour = (datetime.fromtimestamp(now_ts, tz=timezone.utc).hour + 7) % 24
+        vn_date = datetime.fromtimestamp(now_ts + 7 * 3600, tz=timezone.utc).strftime("%Y-%m-%d")
+        expected_slot = f"{vn_date}_{(vn_hour // 8) * 8:02d}h"
+        cur_slot = ((audit_resp or {}).get("latest") or {}).get("slot_vn")
+        if cur_slot != expected_slot:
+            audit_cmd = (
+                "from pathlib import Path; "
+                "from dao_vang.config.settings import AppSettings; "
+                "from dao_vang.portfolio.service import run_stability_audit_8h; "
+                "s = AppSettings.from_yaml(Path('/app/configs/msi-production.yaml')); "
+                "run_stability_audit_8h(s, force=False, send_telegram=True)"
+            )
+            res_aud = subprocess.run(
+                ["docker", "exec", "daovang-oracle-scanner", "python", "-c", audit_cmd],
+                capture_output=True,
+                text=True,
+                timeout=45,
+                check=False,
+            )
+            if res_aud.returncode == 0:
+                healed.append(f"ran_stability_audit_8h:{expected_slot}")
+
     restarted: list[str] = []
     last_restart_ts = float(state.get("last_restart_ts") or 0.0)
     if apply and restart_targets and (now_ts - last_restart_ts) >= 1800.0:

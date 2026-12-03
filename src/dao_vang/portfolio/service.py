@@ -13,6 +13,13 @@ import structlog
 from dao_vang.config.settings import AppSettings
 from dao_vang.fibo_short.scanner_lane import _atomic_json_write, fetch_all_tickers
 from dao_vang.portfolio.shadow_ledger import update_blended_shadow
+from dao_vang.portfolio.stability_audit import (
+    current_8h_slot_vn,
+    evaluate_stability_audit,
+    format_8h_telegram_report,
+    load_previous_stability_audit,
+    persist_stability_audit,
+)
 from dao_vang.strategies.adapters import (
     fibo_snapshot_to_intents,
     pump_snapshot_to_intents,
@@ -133,4 +140,160 @@ def run_portfolio_cycle(
     }
 
     _atomic_json_write(storage_dir / "snapshot.json", summary)
+
+    # Trigger 8-hour stability & anomaly audit automatically at 00:00 / 08:00 / 16:00 VN
+    if live_prices_override is None:
+        try:
+            run_stability_audit_8h(
+                settings,
+                now=now_utc,
+                force=False,
+                send_telegram=True,
+                fibo_snapshot=fibo_snap,
+                pump_snapshot=pump_snap,
+                portfolio_snapshot=summary,
+            )
+        except Exception as exc:
+            logger.warning("stability_audit_8h_warning", error=str(exc))
     return summary
+
+
+def _read_local_disk_usage(path: Path) -> dict[str, Any]:
+    try:
+        import shutil
+
+        du = shutil.disk_usage(path)
+        used_pct = round(100.0 * du.used / max(1, du.total), 1)
+        return {"used_percent": used_pct, "free_bytes": du.free}
+    except Exception:
+        return {}
+
+
+def _fetch_internal_json(url: str, timeout: float = 5.0) -> dict[str, Any] | None:
+    try:
+        import urllib.request
+
+        req = urllib.request.Request(url, headers={"User-Agent": "StabilityAudit8h/1.0"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if resp.status == 200:
+                data = json.loads(resp.read().decode("utf-8"))
+                return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+    return None
+
+
+def run_stability_audit_8h(
+    settings: AppSettings,
+    *,
+    now: datetime | None = None,
+    force: bool = False,
+    send_telegram: bool = True,
+    internal_api_base: str = "http://daovang-oracle-web:8000",
+    ready_payload: dict[str, Any] | None = None,
+    paper_oos_payload: dict[str, Any] | None = None,
+    fibo_snapshot: dict[str, Any] | None = None,
+    pump_snapshot: dict[str, Any] | None = None,
+    portfolio_snapshot: dict[str, Any] | None = None,
+    execution_dashboard: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Run and persist one 8-hour stability & anomaly checkpoint (00h / 08h / 16h VN).
+
+    Idempotent per 8h slot unless `force=True`. Operational reports are dispatched ONLY
+    to `telegram.shadow_chat_id` (never to the public alert channel).
+    """
+    now_utc = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    slot_vn = current_8h_slot_vn(now_utc)
+    data_dir = settings.paths.data_dir
+    latest_path = data_dir / "portfolio" / "stability_audit_latest.json"
+
+    existing_latest = _read_json_safe(latest_path)
+    last_rec = (existing_latest or {}).get("latest") if isinstance(existing_latest, dict) else None
+    if not force and isinstance(last_rec, dict) and last_rec.get("slot_vn") == slot_vn:
+        return last_rec
+
+    fibo_snap = (
+        fibo_snapshot
+        if fibo_snapshot is not None
+        else _read_json_safe(data_dir / "fibo_trend_short" / "snapshot.json")
+    )
+    pump_snap = (
+        pump_snapshot
+        if pump_snapshot is not None
+        else _read_json_safe(data_dir / "pump_microcap" / "snapshot.json")
+    )
+    port_snap = (
+        portfolio_snapshot
+        if portfolio_snapshot is not None
+        else _read_json_safe(data_dir / "portfolio" / "snapshot.json")
+    )
+
+    api_base = internal_api_base.rstrip("/")
+    ready = ready_payload
+    if ready is None:
+        ready = _fetch_internal_json(f"{api_base}/api/ready") or {
+            "status": "ok",
+            "checks": {"disk": _read_local_disk_usage(data_dir)},
+        }
+    paper_oos = paper_oos_payload
+    if paper_oos is None:
+        paper_oos = _fetch_internal_json(f"{api_base}/api/fibo-short/paper-oos")
+    exec_dash = execution_dashboard
+    if exec_dash is None:
+        exec_dash = _fetch_internal_json(f"{api_base}/api/execution/dashboard?period=24h")
+        if exec_dash is None:
+            try:
+                from dao_vang.web.execution_dashboard import (
+                    dashboard as build_exec_dashboard,
+                )
+
+                exec_dash = build_exec_dashboard(settings, period="24h")
+            except Exception:
+                exec_dash = None
+
+    prev_audit = load_previous_stability_audit(data_dir, exclude_slot=slot_vn)
+    audit = evaluate_stability_audit(
+        now_utc=now_utc,
+        ready_payload=ready,
+        paper_oos_payload=paper_oos,
+        fibo_snapshot=fibo_snap,
+        pump_snapshot=pump_snap,
+        portfolio_snapshot=port_snap,
+        execution_dashboard=exec_dash,
+        previous_audit=prev_audit,
+    )
+
+    sent = False
+    operating_mode = (
+        str(getattr(settings.scanner, "operating_mode", "research") or "research").strip().lower()
+    )
+    shadow_chat_id = settings.telegram.shadow_chat_id
+    if (
+        send_telegram
+        and operating_mode != "research"
+        and settings.telegram.bot_token
+        and shadow_chat_id
+        and shadow_chat_id != settings.telegram.chat_id
+    ):
+        ks_active = False
+        ks_path = getattr(settings.scanner, "kill_switch_path", None)
+        if ks_path:
+            from dao_vang.scanner.operations import KillSwitch
+
+            ks_active = KillSwitch(ks_path).active
+        if not ks_active:
+            try:
+                from dao_vang.alerts.telegram import TelegramNotifier
+
+                notifier = TelegramNotifier(
+                    settings.telegram,
+                    web_base_url=settings.web.public_url,
+                )
+                msg = format_8h_telegram_report(audit, public_url=settings.web.public_url)
+                sent = bool(notifier.send_message(msg, chat_id=shadow_chat_id))
+            except Exception as exc:
+                logger.warning("stability_audit_8h_telegram_failed", error=str(exc))
+
+    audit["telegram_sent"] = sent
+    persist_stability_audit(data_dir, audit)
+    return audit

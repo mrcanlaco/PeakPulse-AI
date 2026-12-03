@@ -49,6 +49,7 @@ SYNC_PATHS = (
     "src/dao_vang/portfolio/models.py",
     "src/dao_vang/portfolio/service.py",
     "src/dao_vang/portfolio/shadow_ledger.py",
+    "src/dao_vang/portfolio/stability_audit.py",
     "src/dao_vang/pump_microcap/__init__.py",
     "src/dao_vang/pump_microcap/scanner_lane.py",
     "src/dao_vang/pump_microcap/shadow_ledger.py",

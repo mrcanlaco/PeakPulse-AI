@@ -1922,6 +1922,22 @@ class APIHandler(BaseHTTPRequestHandler):
         self._set_headers(200, content_length=len(body))
         self.wfile.write(body)
 
+    def get_portfolio_stability_audit(self):
+        """Serve latest 8-hour stability & anomaly audit checkpoint + recent history."""
+        audit_path = _settings.paths.data_dir / "portfolio" / "stability_audit_latest.json"
+        if audit_path.is_file():
+            try:
+                raw = json.loads(audit_path.read_text(encoding="utf-8"))
+                payload = {"status": "ok", **(raw if isinstance(raw, dict) else {})}
+            except Exception as exc:
+                logger.warning("stability_audit_read_failed error=%s", exc)
+                payload = {"status": "error", "error": str(exc), "latest": None, "history": []}
+        else:
+            payload = {"status": "waiting", "latest": None, "history": []}
+        body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+        self._set_headers(200, content_length=len(body))
+        self.wfile.write(body)
+
     def post_fibo_short_scan(self, data: dict[str, Any]):
         try:
             from dao_vang.fibo_short.scanner_lane import run_cycle as run_fibo_cycle
@@ -1991,6 +2007,8 @@ class APIHandler(BaseHTTPRequestHandler):
                 self.get_pump_microcap_snapshot()
             elif path in ('/api/portfolio/snapshot', '/api/portfolio'):
                 self.get_portfolio_snapshot()
+            elif path == '/api/portfolio/stability-audit':
+                self.get_portfolio_stability_audit()
             elif path == '/api/strategies/registry':
                 self.get_strategies_registry()
             elif path == '/api/signals':

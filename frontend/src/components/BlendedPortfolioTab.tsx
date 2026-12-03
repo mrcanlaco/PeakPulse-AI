@@ -175,6 +175,32 @@ const SERIES_LABEL: Record<string, string> = {
   BLENDED: 'Mix A+B+C',
 };
 
+interface StabilityAnomaly {
+  code: string;
+  severity: 'CRITICAL' | 'WARN' | 'INFO' | string;
+  track: string;
+  title_vi: string;
+  detail: string;
+  suggestion_vi: string;
+}
+
+interface StabilityAuditRecord {
+  audit_id: string;
+  slot_vn: string;
+  checked_at_vn: string;
+  status: 'GREEN' | 'YELLOW' | 'RED' | string;
+  anomalies: StabilityAnomaly[];
+  anomaly_counts: { critical: number; warn: number; info: number };
+  suggestions: string[];
+  telegram_sent?: boolean;
+}
+
+interface StabilityAuditPayload {
+  status?: string;
+  latest?: StabilityAuditRecord | null;
+  history?: StabilityAuditRecord[];
+}
+
 export const BlendedPortfolioTab: React.FC<{
   onSelectCoin?: (symbol: string) => void;
 }> = ({ onSelectCoin }) => {
@@ -184,15 +210,22 @@ export const BlendedPortfolioTab: React.FC<{
     language === 'en' ? en : language === 'zh' ? zh : language === 'ko' ? ko : vi;
 
   const [data, setData] = useState<PortfolioSnapshot | null>(null);
+  const [audit8h, setAudit8h] = useState<StabilityAuditPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [scenario, setScenario] = useState<'standard_vip6' | 'stress_regular'>('standard_vip6');
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/portfolio/snapshot', { cache: 'no-store' });
+      const [res, auditRes] = await Promise.all([
+        fetch('/api/portfolio/snapshot', { cache: 'no-store' }),
+        fetch('/api/portfolio/stability-audit', { cache: 'no-store' }).catch(() => null),
+      ]);
       if (res.ok) {
         setData((await res.json()) as PortfolioSnapshot);
+      }
+      if (auditRes && auditRes.ok) {
+        setAudit8h((await auditRes.json()) as StabilityAuditPayload);
       }
     } finally {
       setLoading(false);
@@ -707,6 +740,112 @@ export const BlendedPortfolioTab: React.FC<{
             </div>
           )}
         </div>
+      </div>
+
+      {/* 8-Hour System Stability, Anomaly Detection & Method Improvement Panel */}
+      <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+              {tr(
+                'Kiểm toán Độ ổn định & Phát hiện Bất thường định kỳ 8 giờ (00h · 08h · 16h VN)',
+                '8-Hour Stability & Trading Anomaly Audit (00h · 08h · 16h VN)',
+                '每 8 小时系统稳定性与异常信号审计 (00h · 08h · 16h VN)',
+                '8시간 주기 시스템 안정성 및 이상 신호 감사 (00h · 08h · 16h VN)'
+              )}
+            </h3>
+            {audit8h?.latest && (
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
+                  audit8h.latest.status === 'RED'
+                    ? 'bg-rose-950/70 text-rose-300 border-rose-500/40'
+                    : audit8h.latest.status === 'YELLOW'
+                      ? 'bg-amber-950/70 text-amber-300 border-amber-500/40'
+                      : 'bg-emerald-950/70 text-emerald-300 border-emerald-500/40'
+                }`}
+              >
+                {audit8h.latest.status} · {audit8h.latest.slot_vn}
+              </span>
+            )}
+          </div>
+          <span className="text-[11px] font-mono text-slate-500">
+            {audit8h?.latest?.checked_at_vn ??
+              tr('Đang chờ kỳ kiểm toán 8h đầu tiên', 'Awaiting first 8h checkpoint', '等待首次 8h 审计', '첫 8시간 감사 대기 중')}
+          </span>
+        </div>
+
+        {!audit8h?.latest ? (
+          <p className="text-xs text-slate-500">
+            {tr(
+              'Hệ thống tự động kiểm toán sức khỏe hạ tầng, nhật ký từ chối adapter, lặp SL, funding âm và độ lệch trượt giá VIP6/Stress mỗi 8 giờ (đồng bộ chu kỳ funding Binance) và gửi báo cáo về kênh Telegram nội bộ.',
+              'Automatically audits infrastructure freshness, adapter rejections, repeat stop-losses, funding bleed, and VIP6/Stress slippage drift every 8 hours (aligned with Binance funding cycles) and dispatches private Telegram digests.',
+              '系统每 8 小时自动审计基础设施新鲜度、适配器拒单、重复止损、资金费损耗与 VIP6/Stress 滑点偏差，并向内部 Telegram 频道推送报告。',
+              '8시간마다 인프라 상태, 어댑터 거부, 반복 손절, 펀딩 손실, VIP6/Stress 슬리피지 격차를 자동 감사하여 내부 텔레그램으로 보고합니다.'
+            )}
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {audit8h.latest.anomalies.length === 0 ? (
+              <div className="rounded-lg border border-emerald-500/25 bg-emerald-950/15 px-3 py-2 text-xs text-emerald-300">
+                {tr(
+                  'Không phát hiện tín hiệu hay hành vi bất thường nào trong kỳ 8h gần nhất. Toàn bộ 3 nhánh A/B/C và bộ trộn hoạt động ổn định.',
+                  'No anomalies detected in the latest 8h window. All 3 tracks (A/B/C) and PortfolioMixer are operating normally.',
+                  '最近 8 小时周期未发现任何异常信号，A/B/C 三条策略分支与混合器运行稳定。',
+                  '최근 8시간 동안 이상 신호가 감지되지 않았습니다. A/B/C 3개 트랙과 믹서가 정상 작동 중입니다.'
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {audit8h.latest.anomalies.map((anom, idx) => (
+                  <div
+                    key={`${anom.code}-${idx}`}
+                    className={`rounded-lg border px-3 py-2 text-xs space-y-1 ${
+                      anom.severity === 'CRITICAL'
+                        ? 'border-rose-500/40 bg-rose-950/20 text-rose-200'
+                        : anom.severity === 'WARN'
+                          ? 'border-amber-500/35 bg-amber-950/15 text-amber-200'
+                          : 'border-slate-700 bg-slate-950/70 text-slate-300'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold">
+                        [{anom.track}] {anom.title_vi}
+                      </span>
+                      <span className="font-mono text-[10px] opacity-80">{anom.detail}</span>
+                    </div>
+                    <p className="text-[11px] opacity-90">
+                      → {anom.suggestion_vi}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {(audit8h.history?.length ?? 0) > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-800/80 text-[10px] font-mono">
+                <span className="text-slate-500 mr-1">
+                  {tr('Lịch sử các kỳ 8h:', '8h Checkpoints:', '近期 8h 检查点:', '최근 8시간 체크포인트:')}
+                </span>
+                {(audit8h.history ?? []).slice(-12).map((h) => (
+                  <span
+                    key={h.slot_vn}
+                    title={`${h.slot_vn} · ${h.status} · anomalies=${h.anomalies?.length ?? 0}`}
+                    className={`px-1.5 py-0.5 rounded border ${
+                      h.status === 'RED'
+                        ? 'bg-rose-950/70 text-rose-300 border-rose-500/40'
+                        : h.status === 'YELLOW'
+                          ? 'bg-amber-950/70 text-amber-300 border-amber-500/40'
+                          : 'bg-emerald-950/50 text-emerald-300 border-emerald-600/35'
+                    }`}
+                  >
+                    {h.slot_vn.slice(5)}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -218,6 +218,7 @@ def _init_account(account_id: str, scenario_id: str, started_at: str) -> dict[st
         "positions": {},
         "closed_trades": [],
         "consumed_intents": [],
+        "cooldown_until_ms": {},
         "rejected": {},
         "attribution_pnl": {},  # strategy_id -> cumulative realized nav_pnl_pct
         "conflicts": [],
@@ -622,6 +623,7 @@ def _close_position(
     now_iso: str,
     scen: dict[str, float],
     maker: bool = False,
+    now_ms: int | None = None,
 ) -> None:
     qty = float(pos["qty"])
     rem = float(pos["rem"])
@@ -669,6 +671,18 @@ def _close_position(
     acc["closed_trades"].append(closed_rec)
     if len(acc["closed_trades"]) > 500:
         acc["closed_trades"] = acc["closed_trades"][-500:]
+    # Per-(strategy, symbol) cooldown to prevent immediate stop-loss whipsaw re-entries
+    if now_ms is not None:
+        cd_hours = 12 if exit_reason == "stop_loss" else 4
+        cd_map = acc.setdefault("cooldown_until_ms", {})
+        sym_u = str(pos.get("symbol") or "").upper()
+        for leg in pos.get("attributions") or []:
+            sid = str(leg.get("strategy_id") or "")
+            if sid and sym_u:
+                cd_map[f"{sid}|{sym_u}"] = max(
+                    int(cd_map.get(f"{sid}|{sym_u}", 0)),
+                    now_ms + cd_hours * 3_600_000,
+                )
     del acc["positions"][pid]
 
 
@@ -723,6 +737,7 @@ def _mark_and_manage_positions(
                 exit_reason="ratchet_be" if is_ratchet else "stop_loss",
                 now_iso=now_iso,
                 scen=scen,
+                now_ms=now_ms,
             )
             continue
 
@@ -741,6 +756,7 @@ def _mark_and_manage_positions(
                     exit_reason="signal_exit",
                     now_iso=now_iso,
                     scen=scen,
+                    now_ms=now_ms,
                 )
                 continue
 
@@ -778,6 +794,7 @@ def _mark_and_manage_positions(
                 now_iso=now_iso,
                 scen=scen,
                 maker=True,
+                now_ms=now_ms,
             )
             continue
 
@@ -792,6 +809,7 @@ def _mark_and_manage_positions(
                 exit_reason="horizon",
                 now_iso=now_iso,
                 scen=scen,
+                now_ms=now_ms,
             )
 
     _update_peak_dd(acc)
@@ -809,9 +827,18 @@ def _open_allocations(
     on_probe: Any = None,
 ) -> None:
     consumed = set(acc.get("consumed_intents") or [])
+    cooldowns = acc.setdefault("cooldown_until_ms", {})
+    rejected = Counter(acc.get("rejected") or {})
     positions = acc["positions"]
     for alloc in allocations:
         if any(iid in consumed for iid in alloc.source_intent_ids):
+            continue
+        sym_u = str(alloc.symbol).upper()
+        if any(
+            now_ms < int(cooldowns.get(f"{leg.strategy_id}|{sym_u}", 0))
+            for leg in alloc.attributions
+        ):
+            rejected["symbol_cooldown_after_exit"] += 1
             continue
         entry = float(alloc.reference_price)
         if entry <= 0:
@@ -879,6 +906,7 @@ def _open_allocations(
     if len(consumed_list) > 3000:
         consumed_list = consumed_list[-3000:]
     acc["consumed_intents"] = consumed_list
+    acc["rejected"] = dict(rejected)
     _update_peak_dd(acc)
 
 

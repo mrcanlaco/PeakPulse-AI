@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from dao_vang.domain.time import SYSTEM_TIMEZONE
 from dao_vang.fibo_short.adaptive_policy_v427 import (
     AdaptivePolicyConfig,
     evaluate_adaptive_signal,
@@ -19,12 +20,27 @@ PROVENANCE_SHA256 = "3b394d2dc14e001a"
 
 
 def _parse_utc(raw: Any, fallback: datetime) -> datetime:
+    """Parse ISO or `YYYY-MM-DD HH:MM` timestamps into UTC.
+
+    Track A (`dao_vang.fibo_short.scanner_lane`) formats naive `signal_time` strings
+    in `SYSTEM_TIMEZONE` (`Asia/Ho_Chi_Minh`, UTC+7). Treating them as naive UTC made
+    them appear 7h in the future and triggered fail-closed `future_signal_timestamp`
+    rejections in `PortfolioMixer`.
+    """
     if isinstance(raw, datetime):
-        return raw.astimezone(timezone.utc) if raw.tzinfo else raw.replace(tzinfo=timezone.utc)
+        return (
+            raw.astimezone(timezone.utc)
+            if raw.tzinfo is not None
+            else raw.replace(tzinfo=SYSTEM_TIMEZONE).astimezone(timezone.utc)
+        )
     if isinstance(raw, str) and raw.strip():
         try:
             dt = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
-            return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+            return (
+                dt.astimezone(timezone.utc)
+                if dt.tzinfo is not None
+                else dt.replace(tzinfo=SYSTEM_TIMEZONE).astimezone(timezone.utc)
+            )
         except ValueError:
             pass
     return fallback.astimezone(timezone.utc)

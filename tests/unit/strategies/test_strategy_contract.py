@@ -69,6 +69,48 @@ def test_validate_intent_fail_closed_checks() -> None:
     assert ok is False and reason == "naive_signal_timestamp"
 
 
+def test_fibo_adapter_parses_naive_vietnam_signal_time_as_utc_not_future() -> None:
+    """Regression test: Track A formats naive `signal_time` in UTC+7 (`Asia/Ho_Chi_Minh`)."""
+    # 17:15 Vietnam time = 10:15 UTC; signal_time '2026-12-03 16:00' VN = 09:00 UTC (75 min ago)
+    now_utc = datetime(2026, 12, 3, 10, 15, tzinfo=timezone.utc)
+    fibo_snap = {
+        "items": [
+            {
+                "symbol": "NEARUSDT",
+                "higher_timeframe": "1d",
+                "stage": "FIRED_CONFIRMED_SHORT",
+                "score": 82.0,
+                "signal_time": "2026-12-03 16:00",
+                "current_price": 5.0,
+                "matched_policies": ["sniper_risk", "elite_sniper_risk"],
+                "primary_policy": "elite_sniper_risk",
+                "h1_confirmation": {"confirmed": True},
+                "wave": {"swing_high_time": "2026-11-19 07:00", "impulse_low_time": "2026-11-28 07:00"},
+                "trade_setup": {
+                    "entry_price": 5.0,
+                    "sl_m6": 5.25,
+                    "tp1": 4.75,
+                    "tp2": 4.50,
+                    "tp3": 4.25,
+                    "sl_within_cap": True,
+                },
+                "alpha_layers": {
+                    "btc_weak": True,
+                    "pit_top50_rank": 15,
+                    "wick_p90_pct": 1.9,
+                    "funding_rate": 0.0001,
+                    "funding_rate_bps": 1.0,
+                },
+            }
+        ]
+    }
+    intents = fibo_snapshot_to_intents(fibo_snap, now_utc=now_utc)
+    assert len(intents) == 1
+    assert intents[0].signal_time_utc == datetime(2026, 12, 3, 9, 0, tzinfo=timezone.utc)
+    ok, reason = validate_intent(intents[0], now_utc=now_utc)
+    assert ok is True and reason is None
+
+
 def test_fibo_and_pump_adapters_emit_valid_intents_and_respect_gates() -> None:
     now = datetime(2026, 12, 2, 8, 0, tzinfo=timezone.utc)
 
