@@ -300,7 +300,7 @@ else
   fi
 fi
 sudo docker network connect dokploy-network daovang-oracle-web 2>/dev/null || true
-(sudo crontab -l 2>/dev/null | grep -v 'shadow_hourly_watchdog.py' || true; echo "0 * * * * python3 $RT/scripts/shadow_hourly_watchdog.py --apply --runtime-dir $RT >> /var/log/daovang-shadow-watchdog.log 2>&1") | sudo crontab -
+(sudo crontab -l 2>/dev/null | grep -v 'shadow_hourly_watchdog.py' || true; echo "2 * * * * python3 $RT/scripts/shadow_hourly_watchdog.py --apply --runtime-dir $RT >> /var/log/daovang-shadow-watchdog.log 2>&1") | sudo crontab -
 for i in $(seq 1 36); do
   if curl --fail --silent http://127.0.0.1:18000/api/health >/dev/null && curl --fail --silent http://127.0.0.1:18000/api/ready >/dev/null; then
     echo "DEPLOY_READY_OK (backup=$BK)"

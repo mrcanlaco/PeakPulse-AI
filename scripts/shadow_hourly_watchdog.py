@@ -26,15 +26,45 @@ DEFAULT_RUNTIME_DIR = Path(
 )
 
 
-def _http_json(url: str, timeout: float = 10.0) -> dict | None:
+def _http_json(url: str, timeout: float = 20.0, retries: int = 2) -> dict | None:
+    attempts = max(1, int(retries))
+    for attempt in range(attempts):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "ShadowWatchdog/1.0"})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                if resp.status == 200:
+                    return json.loads(resp.read().decode("utf-8"))
+        except Exception:
+            if attempt + 1 < attempts:
+                time.sleep(2.0)
+    return None
+
+
+def _check_paper_oos_status_disk(runtime_dir: Path, now_ts: float) -> dict | None:
+    """Direct on-disk heartbeat check for `paper_oos_v1/STATUS.json` to avoid false daemon restarts on web timeout."""
+    status_path = runtime_dir / "artifacts" / "fibo_trend_short" / "paper_oos_v1" / "STATUS.json"
+    if not status_path.is_file():
+        return None
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "ShadowWatchdog/1.0"})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            if resp.status == 200:
-                return json.loads(resp.read().decode("utf-8"))
+        st = json.loads(status_path.read_text(encoding="utf-8-sig"))
+        hb_ms = float(st.get("heartbeat_ms") or 0.0)
+        bar_ms = float(st.get("last_bar_ms") or 0.0)
+        hb_age = max(0.0, now_ts - hb_ms / 1000.0) if hb_ms > 0 else 9999.0
+        bar_lag = max(0.0, now_ts - bar_ms / 1000.0) if bar_ms > 0 else 9999.0
+        healthy = (
+            not st.get("error")
+            and int(st.get("critical_incidents") or 0) == 0
+            and hb_age <= 180.0
+            and bar_lag <= 900.0
+        )
+        return {
+            "healthy": healthy,
+            "heartbeat_age_sec": round(hb_age, 1),
+            "bar_lag_sec": round(bar_lag, 1),
+            "revision": st.get("revision"),
+        }
     except Exception:
         return None
-    return None
 
 
 def _ensure_paper_oos_warmup(runtime_dir: Path) -> list[str]:
@@ -213,8 +243,15 @@ def run_check(*, runtime_dir: Path, api_base: str, apply: bool) -> dict:
     # 1. Check Paper OOS v1
     paper = _http_json(f"{api_base}/api/fibo-short/paper-oos")
     if not paper or paper.get("status") != "ok":
-        issues.append("paper_oos_api_unavailable")
-        restart_targets.append("daovang-oracle-paper_oos")
+        disk_st = _check_paper_oos_status_disk(runtime_dir, now_ts)
+        if disk_st and disk_st["healthy"]:
+            # Daemon itself is healthy on disk — do not needlessly restart `paper_oos` on a web API timeout
+            issues.append(
+                f"paper_oos_web_api_timeout_daemon_ok:hb={disk_st['heartbeat_age_sec']}s:rev={disk_st['revision']}"
+            )
+        else:
+            issues.append("paper_oos_api_unavailable")
+            restart_targets.append("daovang-oracle-paper_oos")
     else:
         health = paper.get("health") or {}
         study = paper.get("study") or {}
