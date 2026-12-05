@@ -719,7 +719,9 @@ for (const mobile of [false, true]) {
       if (!mobile) {
         await page.getByTestId('workspace-help').filter({ visible: true }).click();
         await expect(page.getByText(c.help, { exact: true })).toBeVisible();
-        await page.getByRole('button', { name: c.close, exact: true }).click();
+        const close = page.getByTestId('workspace-guide-close');
+        await expect(close).toHaveAccessibleName(c.close);
+        await close.click();
       }
       const pump = page.getByTestId('workspace-tab-radar');
       await pump.click();

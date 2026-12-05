@@ -1063,6 +1063,7 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
             onClick={onClose}
             className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition"
             aria-label={tr("Đóng", "Close", "关闭", "닫기")}
+            data-testid="workspace-guide-close"
           >
             <X className="h-5 w-5" />
           </button>
