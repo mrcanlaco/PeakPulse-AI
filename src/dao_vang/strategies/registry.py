@@ -26,6 +26,11 @@ class PortfolioRiskConfig:
     min_net_conviction: float = 0.15
     drawdown_pause_pct: float = 12.0
     btc_atr_shock_ratio_cap: float = 2.2
+    btc_atr_shock_ratio_cap_strong_bear: float = 3.0
+    strong_bear_ewmac_d1_threshold: float = -1.0
+    strong_bear_extra_positions: int = 2
+    strong_bear_stop_risk_pct: float = 4.0
+    risk_free_slot_release: bool = True
     daily_loss_pause_pct: float = 2.5
     daily_loss_cooldown_hours: int = 12
     diversification_multiplier: float = 1.0
@@ -45,6 +50,11 @@ class PortfolioRiskConfig:
             "min_net_conviction": self.min_net_conviction,
             "drawdown_pause_pct": self.drawdown_pause_pct,
             "btc_atr_shock_ratio_cap": self.btc_atr_shock_ratio_cap,
+            "btc_atr_shock_ratio_cap_strong_bear": self.btc_atr_shock_ratio_cap_strong_bear,
+            "strong_bear_ewmac_d1_threshold": self.strong_bear_ewmac_d1_threshold,
+            "strong_bear_extra_positions": self.strong_bear_extra_positions,
+            "strong_bear_stop_risk_pct": self.strong_bear_stop_risk_pct,
+            "risk_free_slot_release": self.risk_free_slot_release,
             "daily_loss_pause_pct": self.daily_loss_pause_pct,
             "daily_loss_cooldown_hours": self.daily_loss_cooldown_hours,
             "diversification_multiplier": self.diversification_multiplier,
@@ -159,6 +169,15 @@ def load_strategies_manifest(path: Path | str | None = None) -> StrategiesManife
         min_net_conviction=float(port_raw.get("min_net_conviction", 0.15)),
         drawdown_pause_pct=float(port_raw.get("drawdown_pause_pct", 12.0)),
         btc_atr_shock_ratio_cap=float(port_raw.get("btc_atr_shock_ratio_cap", 2.2)),
+        btc_atr_shock_ratio_cap_strong_bear=float(
+            port_raw.get("btc_atr_shock_ratio_cap_strong_bear", 3.0)
+        ),
+        strong_bear_ewmac_d1_threshold=float(
+            port_raw.get("strong_bear_ewmac_d1_threshold", -1.0)
+        ),
+        strong_bear_extra_positions=int(port_raw.get("strong_bear_extra_positions", 2)),
+        strong_bear_stop_risk_pct=float(port_raw.get("strong_bear_stop_risk_pct", 4.0)),
+        risk_free_slot_release=bool(port_raw.get("risk_free_slot_release", True)),
         daily_loss_pause_pct=float(port_raw.get("daily_loss_pause_pct", 2.5)),
         daily_loss_cooldown_hours=int(port_raw.get("daily_loss_cooldown_hours", 12)),
         diversification_multiplier=float(port_raw.get("diversification_multiplier", 1.0)),
@@ -169,10 +188,13 @@ def load_strategies_manifest(path: Path | str | None = None) -> StrategiesManife
         raise ValueError("Portfolio risk caps must be positive")
     if (
         portfolio.btc_atr_shock_ratio_cap <= 0
+        or portfolio.btc_atr_shock_ratio_cap_strong_bear < portfolio.btc_atr_shock_ratio_cap
+        or portfolio.strong_bear_extra_positions < 0
+        or portfolio.strong_bear_stop_risk_pct < portfolio.max_portfolio_stop_risk_pct
         or portfolio.daily_loss_pause_pct <= 0
         or portfolio.daily_loss_cooldown_hours <= 0
     ):
-        raise ValueError("Portfolio shock & daily loss guard parameters must be positive")
+        raise ValueError("Portfolio shock & daily loss guard parameters invalid")
 
     strats_raw = raw.get("strategies") or {}
     if not isinstance(strats_raw, dict) or not strats_raw:

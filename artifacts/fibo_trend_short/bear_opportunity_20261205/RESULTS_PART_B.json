@@ -1,0 +1,1408 @@
+{
+  "symbols_loaded": 114,
+  "candidates_total": 1053,
+  "variants": {
+    "BD1_low24h_fixed_rr": {
+      "standard_vip6": {
+        "train": {
+          "total_return_pct": 2.349,
+          "cagr_pct": 0.582,
+          "max_dd_pct": 2.253,
+          "r_calmar": 0.2584,
+          "trades": 41,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "val": {
+          "total_return_pct": -2.484,
+          "cagr_pct": -1.25,
+          "max_dd_pct": 5.412,
+          "r_calmar": -0.231,
+          "trades": 132,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "full": {
+          "total_return_pct": -0.194,
+          "cagr_pct": -0.032,
+          "max_dd_pct": 6.357,
+          "r_calmar": -0.0051,
+          "trades": 173,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "by_year": {
+          "2020": {
+            "end": 100.0,
+            "return_pct": 0.0,
+            "max_dd_pct": 0.0,
+            "min": 100.0,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "reasons": {}
+          },
+          "2021": {
+            "end": 101.57719543092597,
+            "return_pct": 1.5771954309259684,
+            "max_dd_pct": 0.8283205566699481,
+            "min": 99.17167944333005,
+            "max": 101.57719543092597,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 8,
+            "win_rate_pct": 62.5,
+            "reasons": {
+              "horizon": 4,
+              "stop": 2,
+              "tp2": 1,
+              "be_stop": 1
+            }
+          },
+          "2022": {
+            "end": 101.77618103520548,
+            "return_pct": 1.7761810352054823,
+            "max_dd_pct": 2.252914276411766,
+            "min": 97.74708572358823,
+            "max": 101.77618103520548,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 31,
+            "win_rate_pct": 48.4,
+            "reasons": {
+              "tp2": 4,
+              "stop": 15,
+              "horizon": 11,
+              "be_stop": 1
+            }
+          },
+          "2023": {
+            "end": 99.0012907772803,
+            "return_pct": -0.9987092227196968,
+            "max_dd_pct": 0.9987092227196959,
+            "min": 99.0012907772803,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 2,
+            "win_rate_pct": 0.0,
+            "reasons": {
+              "stop": 2
+            }
+          },
+          "2024": {
+            "end": 101.3821108609892,
+            "return_pct": 1.3821108609892008,
+            "max_dd_pct": 5.412454744117589,
+            "min": 94.58754525588242,
+            "max": 101.3821108609892,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 52,
+            "win_rate_pct": 46.2,
+            "reasons": {
+              "be_stop": 6,
+              "stop": 28,
+              "tp2": 9,
+              "horizon": 9
+            }
+          },
+          "2025": {
+            "end": 96.1861181761068,
+            "return_pct": -3.8138818238931975,
+            "max_dd_pct": 5.240211700270758,
+            "min": 94.75978829972924,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 80,
+            "win_rate_pct": 45.0,
+            "reasons": {
+              "stop": 40,
+              "tp2": 5,
+              "horizon": 23,
+              "be_stop": 12
+            }
+          }
+        }
+      },
+      "stress_regular": {
+        "train": {
+          "total_return_pct": -0.568,
+          "cagr_pct": -0.142,
+          "max_dd_pct": 2.746,
+          "r_calmar": -0.0519,
+          "trades": 41,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "val": {
+          "total_return_pct": -10.904,
+          "cagr_pct": -5.61,
+          "max_dd_pct": 10.904,
+          "r_calmar": -0.5144,
+          "trades": 132,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "full": {
+          "total_return_pct": -11.411,
+          "cagr_pct": -1.999,
+          "max_dd_pct": 12.265,
+          "r_calmar": -0.163,
+          "trades": 173,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "by_year": {
+          "2020": {
+            "end": 100.0,
+            "return_pct": 0.0,
+            "max_dd_pct": 0.0,
+            "min": 100.0,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "reasons": {}
+          },
+          "2021": {
+            "end": 100.97348796142988,
+            "return_pct": 0.9734879614298819,
+            "max_dd_pct": 0.8456132518892767,
+            "min": 99.15438674811072,
+            "max": 100.97348796142988,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 8,
+            "win_rate_pct": 62.5,
+            "reasons": {
+              "horizon": 4,
+              "stop": 2,
+              "tp2": 1,
+              "be_stop": 1
+            }
+          },
+          "2022": {
+            "end": 99.46610954415561,
+            "return_pct": -0.5338904558443858,
+            "max_dd_pct": 2.7459455688366052,
+            "min": 97.2540544311634,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 31,
+            "win_rate_pct": 48.4,
+            "reasons": {
+              "tp2": 4,
+              "stop": 15,
+              "horizon": 11,
+              "be_stop": 1
+            }
+          },
+          "2023": {
+            "end": 99.00154535610577,
+            "return_pct": -0.9984546438942346,
+            "max_dd_pct": 0.998454643894231,
+            "min": 99.00154535610577,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 2,
+            "win_rate_pct": 0.0,
+            "reasons": {
+              "stop": 2
+            }
+          },
+          "2024": {
+            "end": 97.43070992651471,
+            "return_pct": -2.5692900734852913,
+            "max_dd_pct": 6.84143336895634,
+            "min": 93.15856663104366,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 52,
+            "win_rate_pct": 44.2,
+            "reasons": {
+              "be_stop": 6,
+              "stop": 28,
+              "tp2": 9,
+              "horizon": 9
+            }
+          },
+          "2025": {
+            "end": 91.4450018726391,
+            "return_pct": -8.554998127360903,
+            "max_dd_pct": 8.554998127360902,
+            "min": 91.4450018726391,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 80,
+            "win_rate_pct": 43.8,
+            "reasons": {
+              "stop": 40,
+              "tp2": 5,
+              "horizon": 23,
+              "be_stop": 12
+            }
+          }
+        }
+      }
+    },
+    "BD2_low48h_fixed_rr": {
+      "standard_vip6": {
+        "train": {
+          "total_return_pct": 2.183,
+          "cagr_pct": 0.541,
+          "max_dd_pct": 2.756,
+          "r_calmar": 0.1965,
+          "trades": 34,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "val": {
+          "total_return_pct": 1.682,
+          "cagr_pct": 0.838,
+          "max_dd_pct": 4.451,
+          "r_calmar": 0.1882,
+          "trades": 123,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "full": {
+          "total_return_pct": 3.902,
+          "cagr_pct": 0.64,
+          "max_dd_pct": 5.406,
+          "r_calmar": 0.1184,
+          "trades": 157,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "by_year": {
+          "2020": {
+            "end": 100.0,
+            "return_pct": 0.0,
+            "max_dd_pct": 0.0,
+            "min": 100.0,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "reasons": {}
+          },
+          "2021": {
+            "end": 101.17961912816506,
+            "return_pct": 1.1796191281650579,
+            "max_dd_pct": 0.49951704841625366,
+            "min": 99.50048295158375,
+            "max": 101.17961912816506,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 5,
+            "win_rate_pct": 80.0,
+            "reasons": {
+              "horizon": 3,
+              "stop": 1,
+              "be_stop": 1
+            }
+          },
+          "2022": {
+            "end": 102.01074910836893,
+            "return_pct": 2.010749108368927,
+            "max_dd_pct": 2.7555040422755583,
+            "min": 97.24449595772444,
+            "max": 102.01074910836893,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 27,
+            "win_rate_pct": 48.1,
+            "reasons": {
+              "tp2": 4,
+              "stop": 13,
+              "horizon": 10
+            }
+          },
+          "2023": {
+            "end": 99.0012907772803,
+            "return_pct": -0.9987092227196968,
+            "max_dd_pct": 0.9987092227196959,
+            "min": 99.0012907772803,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 2,
+            "win_rate_pct": 0.0,
+            "reasons": {
+              "stop": 2
+            }
+          },
+          "2024": {
+            "end": 102.07005633645923,
+            "return_pct": 2.0700563364592313,
+            "max_dd_pct": 4.451497013135941,
+            "min": 95.54850298686407,
+            "max": 102.07005633645923,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 49,
+            "win_rate_pct": 46.9,
+            "reasons": {
+              "stop": 26,
+              "be_stop": 5,
+              "tp2": 9,
+              "horizon": 9
+            }
+          },
+          "2025": {
+            "end": 99.6199864805152,
+            "return_pct": -0.38001351948480533,
+            "max_dd_pct": 4.039206710666088,
+            "min": 95.9607932893339,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 74,
+            "win_rate_pct": 48.6,
+            "reasons": {
+              "stop": 34,
+              "horizon": 23,
+              "be_stop": 11,
+              "tp2": 6
+            }
+          }
+        }
+      },
+      "stress_regular": {
+        "train": {
+          "total_return_pct": -0.402,
+          "cagr_pct": -0.101,
+          "max_dd_pct": 3.147,
+          "r_calmar": -0.032,
+          "trades": 34,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "val": {
+          "total_return_pct": -6.873,
+          "cagr_pct": -3.497,
+          "max_dd_pct": 6.873,
+          "r_calmar": -0.5089,
+          "trades": 123,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "full": {
+          "total_return_pct": -7.247,
+          "cagr_pct": -1.246,
+          "max_dd_pct": 7.893,
+          "r_calmar": -0.1579,
+          "trades": 157,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "by_year": {
+          "2020": {
+            "end": 100.0,
+            "return_pct": 0.0,
+            "max_dd_pct": 0.0,
+            "min": 100.0,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "reasons": {}
+          },
+          "2021": {
+            "end": 100.70112100618218,
+            "return_pct": 0.7011210061821771,
+            "max_dd_pct": 0.4995641328954137,
+            "min": 99.50043586710458,
+            "max": 100.70112100618218,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 5,
+            "win_rate_pct": 80.0,
+            "reasons": {
+              "horizon": 3,
+              "stop": 1,
+              "be_stop": 1
+            }
+          },
+          "2022": {
+            "end": 99.9019396769657,
+            "return_pct": -0.09806032303430356,
+            "max_dd_pct": 3.1468934754912636,
+            "min": 96.85310652450873,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 27,
+            "win_rate_pct": 48.1,
+            "reasons": {
+              "tp2": 4,
+              "stop": 13,
+              "horizon": 10
+            }
+          },
+          "2023": {
+            "end": 99.00154535610577,
+            "return_pct": -0.9984546438942346,
+            "max_dd_pct": 0.998454643894231,
+            "min": 99.00154535610577,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 2,
+            "win_rate_pct": 0.0,
+            "reasons": {
+              "stop": 2
+            }
+          },
+          "2024": {
+            "end": 98.20549604953871,
+            "return_pct": -1.7945039504612907,
+            "max_dd_pct": 5.894371932164299,
+            "min": 94.1056280678357,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 49,
+            "win_rate_pct": 44.9,
+            "reasons": {
+              "stop": 26,
+              "be_stop": 5,
+              "tp2": 9,
+              "horizon": 9
+            }
+          },
+          "2025": {
+            "end": 94.829067314543,
+            "return_pct": -5.170932685457004,
+            "max_dd_pct": 5.170932685457008,
+            "min": 94.829067314543,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 74,
+            "win_rate_pct": 47.3,
+            "reasons": {
+              "stop": 34,
+              "horizon": 23,
+              "be_stop": 11,
+              "tp2": 6
+            }
+          }
+        }
+      }
+    },
+    "BD3_low48h_atr_trail": {
+      "standard_vip6": {
+        "train": {
+          "total_return_pct": -0.046,
+          "cagr_pct": -0.012,
+          "max_dd_pct": 2.57,
+          "r_calmar": -0.0045,
+          "trades": 35,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "val": {
+          "total_return_pct": -2.657,
+          "cagr_pct": -1.338,
+          "max_dd_pct": 8.021,
+          "r_calmar": -0.1667,
+          "trades": 130,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "full": {
+          "total_return_pct": -2.702,
+          "cagr_pct": -0.456,
+          "max_dd_pct": 8.966,
+          "r_calmar": -0.0508,
+          "trades": 165,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "by_year": {
+          "2020": {
+            "end": 100.0,
+            "return_pct": 0.0,
+            "max_dd_pct": 0.0,
+            "min": 100.0,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "reasons": {}
+          },
+          "2021": {
+            "end": 100.99069496466471,
+            "return_pct": 0.9906949646647121,
+            "max_dd_pct": 0.49951704841625366,
+            "min": 99.50048295158375,
+            "max": 100.99069496466471,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 5,
+            "win_rate_pct": 80.0,
+            "reasons": {
+              "trail_stop": 4,
+              "stop": 1
+            }
+          },
+          "2022": {
+            "end": 99.55561300335476,
+            "return_pct": -0.4443869966452354,
+            "max_dd_pct": 2.570125504046328,
+            "min": 97.42987449595367,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 28,
+            "win_rate_pct": 50.0,
+            "reasons": {
+              "trail_stop": 12,
+              "stop": 13,
+              "horizon": 3
+            }
+          },
+          "2023": {
+            "end": 99.41480220411731,
+            "return_pct": -0.5851977958826922,
+            "max_dd_pct": 0.585197795882697,
+            "min": 99.41480220411731,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 2,
+            "win_rate_pct": 0.0,
+            "reasons": {
+              "stop": 2
+            }
+          },
+          "2024": {
+            "end": 99.82421650545136,
+            "return_pct": -0.1757834945486394,
+            "max_dd_pct": 8.021295215374568,
+            "min": 91.97870478462544,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 52,
+            "win_rate_pct": 48.1,
+            "reasons": {
+              "stop": 26,
+              "trail_stop": 24,
+              "horizon": 2
+            }
+          },
+          "2025": {
+            "end": 97.51423293259931,
+            "return_pct": -2.485767067400687,
+            "max_dd_pct": 3.5981257572412217,
+            "min": 96.40187424275878,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 78,
+            "win_rate_pct": 47.4,
+            "reasons": {
+              "trail_stop": 36,
+              "stop": 35,
+              "horizon": 7
+            }
+          }
+        }
+      },
+      "stress_regular": {
+        "train": {
+          "total_return_pct": -2.625,
+          "cagr_pct": -0.663,
+          "max_dd_pct": 3.307,
+          "r_calmar": -0.2004,
+          "trades": 35,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "val": {
+          "total_return_pct": -11.827,
+          "cagr_pct": -6.1,
+          "max_dd_pct": 11.827,
+          "r_calmar": -0.5157,
+          "trades": 130,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "full": {
+          "total_return_pct": -14.142,
+          "cagr_pct": -2.509,
+          "max_dd_pct": 14.574,
+          "r_calmar": -0.1722,
+          "trades": 165,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "by_year": {
+          "2020": {
+            "end": 100.0,
+            "return_pct": 0.0,
+            "max_dd_pct": 0.0,
+            "min": 100.0,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "reasons": {}
+          },
+          "2021": {
+            "end": 100.50545582944856,
+            "return_pct": 0.5054558294485645,
+            "max_dd_pct": 0.4995641328954248,
+            "min": 99.50043586710457,
+            "max": 100.50545582944856,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 5,
+            "win_rate_pct": 80.0,
+            "reasons": {
+              "trail_stop": 4,
+              "stop": 1
+            }
+          },
+          "2022": {
+            "end": 97.53121609054861,
+            "return_pct": -2.468783909451389,
+            "max_dd_pct": 3.3072991615568648,
+            "min": 96.69270083844313,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 28,
+            "win_rate_pct": 50.0,
+            "reasons": {
+              "trail_stop": 12,
+              "stop": 13,
+              "horizon": 3
+            }
+          },
+          "2023": {
+            "end": 99.33760279160343,
+            "return_pct": -0.6623972083965697,
+            "max_dd_pct": 0.6623972083965701,
+            "min": 99.33760279160343,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 2,
+            "win_rate_pct": 0.0,
+            "reasons": {
+              "stop": 2
+            }
+          },
+          "2024": {
+            "end": 95.71436990004416,
+            "return_pct": -4.2856300999558385,
+            "max_dd_pct": 9.173138144397775,
+            "min": 90.82686185560223,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 52,
+            "win_rate_pct": 34.6,
+            "reasons": {
+              "stop": 26,
+              "trail_stop": 24,
+              "horizon": 2
+            }
+          },
+          "2025": {
+            "end": 92.12085249647261,
+            "return_pct": -7.879147503527392,
+            "max_dd_pct": 7.8791475035273955,
+            "min": 92.12085249647261,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 78,
+            "win_rate_pct": 39.7,
+            "reasons": {
+              "trail_stop": 36,
+              "stop": 35,
+              "horizon": 7
+            }
+          }
+        }
+      }
+    },
+    "BD4_low48h_trail_calm_g3": {
+      "standard_vip6": {
+        "train": {
+          "total_return_pct": -0.046,
+          "cagr_pct": -0.012,
+          "max_dd_pct": 2.57,
+          "r_calmar": -0.0045,
+          "trades": 35,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "val": {
+          "total_return_pct": -2.031,
+          "cagr_pct": -1.021,
+          "max_dd_pct": 8.021,
+          "r_calmar": -0.1272,
+          "trades": 119,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "full": {
+          "total_return_pct": -2.076,
+          "cagr_pct": -0.349,
+          "max_dd_pct": 8.966,
+          "r_calmar": -0.0389,
+          "trades": 154,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "by_year": {
+          "2020": {
+            "end": 100.0,
+            "return_pct": 0.0,
+            "max_dd_pct": 0.0,
+            "min": 100.0,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "reasons": {}
+          },
+          "2021": {
+            "end": 100.99069496466471,
+            "return_pct": 0.9906949646647121,
+            "max_dd_pct": 0.49951704841625366,
+            "min": 99.50048295158375,
+            "max": 100.99069496466471,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 5,
+            "win_rate_pct": 80.0,
+            "reasons": {
+              "trail_stop": 4,
+              "stop": 1
+            }
+          },
+          "2022": {
+            "end": 99.55561300335476,
+            "return_pct": -0.4443869966452354,
+            "max_dd_pct": 2.570125504046328,
+            "min": 97.42987449595367,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 28,
+            "win_rate_pct": 50.0,
+            "reasons": {
+              "trail_stop": 12,
+              "stop": 13,
+              "horizon": 3
+            }
+          },
+          "2023": {
+            "end": 99.41480220411731,
+            "return_pct": -0.5851977958826922,
+            "max_dd_pct": 0.585197795882697,
+            "min": 99.41480220411731,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 2,
+            "win_rate_pct": 0.0,
+            "reasons": {
+              "stop": 2
+            }
+          },
+          "2024": {
+            "end": 99.82421650545136,
+            "return_pct": -0.1757834945486394,
+            "max_dd_pct": 8.021295215374568,
+            "min": 91.97870478462544,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 52,
+            "win_rate_pct": 48.1,
+            "reasons": {
+              "stop": 26,
+              "trail_stop": 24,
+              "horizon": 2
+            }
+          },
+          "2025": {
+            "end": 98.14162690714528,
+            "return_pct": -1.8583730928547197,
+            "max_dd_pct": 3.0176021348300552,
+            "min": 96.98239786516994,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 67,
+            "win_rate_pct": 47.8,
+            "reasons": {
+              "trail_stop": 31,
+              "stop": 29,
+              "horizon": 7
+            }
+          }
+        }
+      },
+      "stress_regular": {
+        "train": {
+          "total_return_pct": -2.625,
+          "cagr_pct": -0.663,
+          "max_dd_pct": 3.307,
+          "r_calmar": -0.2004,
+          "trades": 35,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "val": {
+          "total_return_pct": -10.755,
+          "cagr_pct": -5.53,
+          "max_dd_pct": 10.755,
+          "r_calmar": -0.5142,
+          "trades": 119,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "full": {
+          "total_return_pct": -13.098,
+          "cagr_pct": -2.313,
+          "max_dd_pct": 13.535,
+          "r_calmar": -0.1709,
+          "trades": 154,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "by_year": {
+          "2020": {
+            "end": 100.0,
+            "return_pct": 0.0,
+            "max_dd_pct": 0.0,
+            "min": 100.0,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "reasons": {}
+          },
+          "2021": {
+            "end": 100.50545582944856,
+            "return_pct": 0.5054558294485645,
+            "max_dd_pct": 0.4995641328954248,
+            "min": 99.50043586710457,
+            "max": 100.50545582944856,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 5,
+            "win_rate_pct": 80.0,
+            "reasons": {
+              "trail_stop": 4,
+              "stop": 1
+            }
+          },
+          "2022": {
+            "end": 97.53121609054861,
+            "return_pct": -2.468783909451389,
+            "max_dd_pct": 3.3072991615568648,
+            "min": 96.69270083844313,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 28,
+            "win_rate_pct": 50.0,
+            "reasons": {
+              "trail_stop": 12,
+              "stop": 13,
+              "horizon": 3
+            }
+          },
+          "2023": {
+            "end": 99.33760279160343,
+            "return_pct": -0.6623972083965697,
+            "max_dd_pct": 0.6623972083965701,
+            "min": 99.33760279160343,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 2,
+            "win_rate_pct": 0.0,
+            "reasons": {
+              "stop": 2
+            }
+          },
+          "2024": {
+            "end": 95.71436990004416,
+            "return_pct": -4.2856300999558385,
+            "max_dd_pct": 9.173138144397775,
+            "min": 90.82686185560223,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 52,
+            "win_rate_pct": 34.6,
+            "reasons": {
+              "stop": 26,
+              "trail_stop": 24,
+              "horizon": 2
+            }
+          },
+          "2025": {
+            "end": 93.24109296203198,
+            "return_pct": -6.758907037968015,
+            "max_dd_pct": 6.7589070379680205,
+            "min": 93.24109296203198,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 67,
+            "win_rate_pct": 38.8,
+            "reasons": {
+              "trail_stop": 31,
+              "stop": 29,
+              "horizon": 7
+            }
+          }
+        }
+      }
+    },
+    "BD5_low48h_crash_only_trail": {
+      "standard_vip6": {
+        "train": {
+          "total_return_pct": -0.611,
+          "cagr_pct": -0.153,
+          "max_dd_pct": 2.477,
+          "r_calmar": -0.0618,
+          "trades": 22,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "val": {
+          "total_return_pct": -5.549,
+          "cagr_pct": -2.814,
+          "max_dd_pct": 8.386,
+          "r_calmar": -0.3356,
+          "trades": 70,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "full": {
+          "total_return_pct": -6.127,
+          "cagr_pct": -1.048,
+          "max_dd_pct": 8.386,
+          "r_calmar": -0.125,
+          "trades": 92,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "by_year": {
+          "2020": {
+            "end": 100.0,
+            "return_pct": 0.0,
+            "max_dd_pct": 0.0,
+            "min": 100.0,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "reasons": {}
+          },
+          "2021": {
+            "end": 100.86669998722176,
+            "return_pct": 0.8666999872217644,
+            "max_dd_pct": 0.5001755037303823,
+            "min": 99.49982449626961,
+            "max": 100.86669998722176,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 4,
+            "win_rate_pct": 75.0,
+            "reasons": {
+              "trail_stop": 3,
+              "stop": 1
+            }
+          },
+          "2022": {
+            "end": 98.53466049863951,
+            "return_pct": -1.4653395013604893,
+            "max_dd_pct": 2.4770764158425385,
+            "min": 97.52292358415747,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 18,
+            "win_rate_pct": 50.0,
+            "reasons": {
+              "trail_stop": 7,
+              "stop": 8,
+              "horizon": 3
+            }
+          },
+          "2023": {
+            "end": 100.0,
+            "return_pct": 0.0,
+            "max_dd_pct": 0.0,
+            "min": 100.0,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "reasons": {}
+          },
+          "2024": {
+            "end": 102.21068679014506,
+            "return_pct": 2.2106867901450613,
+            "max_dd_pct": 1.8774390122379803,
+            "min": 98.12256098776201,
+            "max": 102.21068679014506,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 21,
+            "win_rate_pct": 52.4,
+            "reasons": {
+              "stop": 10,
+              "trail_stop": 10,
+              "horizon": 1
+            }
+          },
+          "2025": {
+            "end": 92.40773903842715,
+            "return_pct": -7.592260961572848,
+            "max_dd_pct": 8.385535015268475,
+            "min": 91.61446498473153,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 49,
+            "win_rate_pct": 36.7,
+            "reasons": {
+              "stop": 27,
+              "trail_stop": 18,
+              "horizon": 4
+            }
+          }
+        }
+      },
+      "stress_regular": {
+        "train": {
+          "total_return_pct": -2.048,
+          "cagr_pct": -0.516,
+          "max_dd_pct": 2.718,
+          "r_calmar": -0.1899,
+          "trades": 22,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "val": {
+          "total_return_pct": -9.315,
+          "cagr_pct": -4.771,
+          "max_dd_pct": 9.962,
+          "r_calmar": -0.4789,
+          "trades": 70,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "full": {
+          "total_return_pct": -11.172,
+          "cagr_pct": -1.955,
+          "max_dd_pct": 11.79,
+          "r_calmar": -0.1658,
+          "trades": 92,
+          "avg_exposure_pct": 0.0,
+          "fees_pct": 0.0,
+          "slippage_pct": 0.0,
+          "funding_pct": 0.0
+        },
+        "by_year": {
+          "2020": {
+            "end": 100.0,
+            "return_pct": 0.0,
+            "max_dd_pct": 0.0,
+            "min": 100.0,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "reasons": {}
+          },
+          "2021": {
+            "end": 100.48008090921951,
+            "return_pct": 0.4800809092195095,
+            "max_dd_pct": 0.5001514869047319,
+            "min": 99.49984851309527,
+            "max": 100.48008090921951,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 4,
+            "win_rate_pct": 75.0,
+            "reasons": {
+              "trail_stop": 3,
+              "stop": 1
+            }
+          },
+          "2022": {
+            "end": 97.48362741967294,
+            "return_pct": -2.516372580327058,
+            "max_dd_pct": 2.7177821803944124,
+            "min": 97.28221781960559,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 18,
+            "win_rate_pct": 44.4,
+            "reasons": {
+              "trail_stop": 7,
+              "stop": 8,
+              "horizon": 3
+            }
+          },
+          "2023": {
+            "end": 100.0,
+            "return_pct": 0.0,
+            "max_dd_pct": 0.0,
+            "min": 100.0,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "reasons": {}
+          },
+          "2024": {
+            "end": 100.4981905778531,
+            "return_pct": 0.4981905778530944,
+            "max_dd_pct": 2.1107226142090596,
+            "min": 97.88927738579093,
+            "max": 100.4981905778531,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 21,
+            "win_rate_pct": 47.6,
+            "reasons": {
+              "stop": 10,
+              "trail_stop": 10,
+              "horizon": 1
+            }
+          },
+          "2025": {
+            "end": 90.23587497352081,
+            "return_pct": -9.764125026479192,
+            "max_dd_pct": 9.961811749322692,
+            "min": 90.03818825067731,
+            "max": 100.0,
+            "exposure_pct": 0.0,
+            "fees_pct": 0.0,
+            "slippage_pct": 0.0,
+            "funding_pct": 0.0,
+            "trades": 49,
+            "win_rate_pct": 30.6,
+            "reasons": {
+              "stop": 27,
+              "trail_stop": 18,
+              "horizon": 4
+            }
+          }
+        }
+      }
+    }
+  }
+}

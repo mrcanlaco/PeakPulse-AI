@@ -5801,6 +5801,24 @@ class APIHandler(BaseHTTPRequestHandler):
 
             extra_artifact_reports: list[tuple[str, Path, dict[str, Any]]] = [
                 (
+                    "pit_2020_2025_bear_opportunity_k3",
+                    REPO_ROOT / "artifacts" / "fibo_trend_short" / "bear_opportunity_20261205" / "REPORT.md",
+                    {
+                        "id": "pit_2020_2025_bear_opportunity_k3",
+                        "code": "RES-2026-1205-01",
+                        "title": "Kiểm Định 6 Năm PIT: Chế Độ Cơ Hội Thị Trường Sập Mạnh (Strong Bear Mode · K3)",
+                        "title_en": "6-Year PIT Audit: Strong Bear Opportunity Mode (K3: A2 + C1 + C2)",
+                        "date": "2026-12-05",
+                        "category": "QUANT_REPORT",
+                        "tags": ["STRONG_BEAR_K3", "ASYMMETRIC_ATR", "BE_SLOT_RELEASE", "PIT_2020_2025", "STRESS_50BPS"],
+                        "key_metric": "VIP6 +31.24% (R +0.785) · Stress 50bps +10.54% (dương cả Train & Val, DD giảm)",
+                        "sample_size": "20 biến thể + lưới độ nhạy 3×3 · PIT 6 năm 2020–2025 (0% dữ liệu 2026)",
+                        "badge": "Áp dụng K3",
+                        "badge_color": "emerald",
+                        "abstract": "Kiểm định tách biệt Train/Validation cho 20 giả thuyết tận dụng thị trường sập mạnh (gồm cả chiến lược Breakdown Short độc lập 114 mã). Bác bỏ trung thực Breakdown Short (âm 5/5 trên Stress), bác bỏ tăng risk/lệnh và nới runner TP; chấp nhận K3 = G3 bất đối xứng (2.2× / 3.0× khi Strong Bear ewmac 1D ≤ -1.0) + giải phóng slot khi kéo SL hòa vốn (C1) + mở rộng 5→7 slot trong Strong Bear (C2), đạt 100% điểm lưới vượt baseline trên cả VIP6 và Stress 50 bps.",
+                    },
+                ),
+                (
                     "pit_2020_2025_btc_atr_shock_guards",
                     REPO_ROOT / "artifacts" / "fibo_trend_short" / "shock_guards_20261203" / "REPORT.md",
                     {
@@ -5908,6 +5926,7 @@ class APIHandler(BaseHTTPRequestHandler):
         try:
             clean_id = Path(report_id).name
             extra_map = {
+                "pit_2020_2025_bear_opportunity_k3": REPO_ROOT / "artifacts" / "fibo_trend_short" / "bear_opportunity_20261205" / "REPORT.md",
                 "pit_2020_2025_btc_atr_shock_guards": REPO_ROOT / "artifacts" / "fibo_trend_short" / "shock_guards_20261203" / "REPORT.md",
                 "pit_2020_2025_year2023_g2_guard": REPO_ROOT / "artifacts" / "fibo_trend_short" / "year2023_diagnostic_20261201" / "REPORT.md",
                 "pit_2020_2025_p1_p2_execution_study": REPO_ROOT / "artifacts" / "fibo_trend_short" / "vps_improvements_20261201" / "REPORT.md",

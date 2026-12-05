@@ -111,6 +111,19 @@ def _merge_same_side_group(
     )
 
 
+def _is_position_risk_free(pos: dict[str, Any]) -> bool:
+    """Return True when SL has ratcheted to breakeven or better (C1 risk-free slot release)."""
+    state = str(pos.get("sl_ratchet_state") or "").upper()
+    if state in ("BE_LOCKED", "TP1_LOCKED", "RATCHETED"):
+        return True
+    entry = float(pos.get("entry_price") or 0.0)
+    active = float(pos.get("active_stop") or 0.0)
+    if entry <= 0 or active <= 0:
+        return False
+    side = str(pos.get("side") or "SHORT").upper()
+    return (active >= entry - 1e-12) if side == "LONG" else (active <= entry + 1e-12)
+
+
 def mix_strategy_intents(
     intents: Sequence[StrategyIntent],
     *,
@@ -121,6 +134,7 @@ def mix_strategy_intents(
     max_signal_age_sec: float | None = 86_400.0,
     btc_atr_shock_ratio: float | None = None,
     daily_loss_paused: bool = False,
+    strong_bear_active: bool = False,
 ) -> MixResult:
     """Resolve conflicts and enforce portfolio-level risk guards across all enabled strategies."""
     port = manifest.portfolio
@@ -162,8 +176,13 @@ def mix_strategy_intents(
         result.rejected_counts = dict(rejected)
         return result
 
-    # G3 · BTC 1H ATR Shock Guard (6Y PIT 2020-2025 validated: ATR14 / med30d >= 2.2x)
-    if btc_atr_shock_ratio is not None and btc_atr_shock_ratio >= port.btc_atr_shock_ratio_cap:
+    # G3 · Asymmetric BTC 1H ATR Shock Guard (6Y PIT 2020-2025 K3 validated: 2.2x normal / 3.0x Strong Bear)
+    eff_atr_cap = (
+        port.btc_atr_shock_ratio_cap_strong_bear
+        if strong_bear_active
+        else port.btc_atr_shock_ratio_cap
+    )
+    if btc_atr_shock_ratio is not None and btc_atr_shock_ratio >= eff_atr_cap:
         if valid_enters:
             rejected["btc_atr_shock_pause"] += len(valid_enters)
         result.rejected_counts = dict(rejected)
@@ -288,46 +307,70 @@ def mix_strategy_intents(
     # Sort candidates by conviction descending for deterministic admission under caps
     candidate_allocs.sort(key=lambda a: (-a.combined_conviction, -a.total_risk_pct, a.symbol))
 
-    # Compute current portfolio exposure & per-strategy counts
+    # Compute current portfolio exposure & per-strategy counts (C1 risk-free slot release + C2 Strong Bear capacity)
     open_symbols = {str(p.get("symbol", "")).upper() for p in current_open_positions.values()}
-    open_count = len(current_open_positions)
-    open_stop_risk = sum(float(p.get("stop_risk_pct") or 0.0) for p in current_open_positions.values())
-    long_notional = sum(
-        float(p.get("notional_pct") or 0.0) * float(p.get("rem", 1.0))
-        for p in current_open_positions.values()
-        if p.get("side") == "LONG"
-    )
-    short_notional = sum(
-        float(p.get("notional_pct") or 0.0) * float(p.get("rem", 1.0))
-        for p in current_open_positions.values()
-        if p.get("side") == "SHORT"
-    )
-    strat_open_counts: Counter[str] = Counter()
+    total_open_count = len(current_open_positions)
+    active_risk_count = 0
+    open_stop_risk = 0.0
+    long_notional = 0.0
+    short_notional = 0.0
+    strat_risk_counts: Counter[str] = Counter()
+    strat_total_counts: Counter[str] = Counter()
     for p in current_open_positions.values():
+        rf = port.risk_free_slot_release and _is_position_risk_free(p)
+        if not rf:
+            active_risk_count += 1
+            open_stop_risk += float(p.get("stop_risk_pct") or 0.0)
+        notional_live = float(p.get("notional_pct") or 0.0) * float(p.get("rem", 1.0))
+        if p.get("side") == "LONG":
+            long_notional += notional_live
+        else:
+            short_notional += notional_live
         for leg in p.get("attributions") or []:
             sid = str(leg.get("strategy_id") or "")
             if sid:
-                strat_open_counts[sid] += 1
+                strat_total_counts[sid] += 1
+                if not rf:
+                    strat_risk_counts[sid] += 1
+
+    eff_max_risk_positions = port.max_open_positions + (
+        port.strong_bear_extra_positions if strong_bear_active else 0
+    )
+    eff_max_total_positions = eff_max_risk_positions + (3 if port.risk_free_slot_release else 0)
+    eff_stop_risk_cap = (
+        port.strong_bear_stop_risk_pct if strong_bear_active else port.max_portfolio_stop_risk_pct
+    )
 
     # Enforce portfolio-level caps
     for alloc in candidate_allocs:
         if alloc.symbol in open_symbols:
             rejected["already_open_symbol"] += 1
             continue
-        if open_count >= port.max_open_positions:
+        if active_risk_count >= eff_max_risk_positions or total_open_count >= eff_max_total_positions:
             rejected["max_portfolio_positions_cap"] += 1
             continue
-        if open_stop_risk + alloc.total_risk_pct > port.max_portfolio_stop_risk_pct + 1e-9:
+        if open_stop_risk + alloc.total_risk_pct > eff_stop_risk_cap + 1e-9:
             rejected["max_portfolio_stop_risk_cap"] += 1
             continue
 
-        # Check per-strategy position cap
+        # Check per-strategy position cap (C1 releases BE slots; C2 expands SHORT tracks in Strong Bear)
         strat_cap_hit = False
         for leg in alloc.attributions:
             reg = enabled.get(leg.strategy_id)
-            if reg is not None and strat_open_counts[leg.strategy_id] >= reg.max_positions:
-                strat_cap_hit = True
-                break
+            if reg is not None:
+                extra_s = (
+                    port.strong_bear_extra_positions
+                    if (strong_bear_active and alloc.side == "SHORT" and "SHORT" in reg.sides)
+                    else 0
+                )
+                eff_strat_risk_cap = reg.max_positions + extra_s
+                eff_strat_total_cap = eff_strat_risk_cap + (2 if port.risk_free_slot_release else 0)
+                if (
+                    strat_risk_counts[leg.strategy_id] >= eff_strat_risk_cap
+                    or strat_total_counts[leg.strategy_id] >= eff_strat_total_cap
+                ):
+                    strat_cap_hit = True
+                    break
         if strat_cap_hit:
             rejected["strategy_max_positions_cap"] += 1
             continue
@@ -347,10 +390,12 @@ def mix_strategy_intents(
             short_notional += alloc.total_notional_pct
 
         open_symbols.add(alloc.symbol)
-        open_count += 1
+        total_open_count += 1
+        active_risk_count += 1
         open_stop_risk += alloc.total_risk_pct
         for leg in alloc.attributions:
-            strat_open_counts[leg.strategy_id] += 1
+            strat_risk_counts[leg.strategy_id] += 1
+            strat_total_counts[leg.strategy_id] += 1
         result.approved_entries.append(alloc)
 
     result.rejected_counts = dict(rejected)

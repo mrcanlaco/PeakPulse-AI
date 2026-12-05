@@ -214,3 +214,101 @@ def test_daily_loss_circuit_breaker_blocks_entries_but_allows_exits() -> None:
     assert res.approved_entries == []
     assert len(res.exit_intents) == 1
     assert res.rejected_counts.get("daily_loss_circuit_breaker") == 1
+
+
+def test_k3_asymmetric_btc_atr_shock_guard_normal_vs_strong_bear() -> None:
+    manifest = load_strategies_manifest()
+    now = datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc)
+    enter_a = _make_intent(sid="fibo_short_v421", symbol="SOLUSDT", side="SHORT", action="ENTER", now=now)
+    exit_c = _make_intent(
+        sid="dikibagast_ema_rsi_1h", symbol="BTCUSDT", side="LONG", action="EXIT", exit_mode="signal_exit", now=now
+    )
+
+    # Normal regime (cap 2.2x): 2.5x MUST pause new entries while allowing EXIT
+    res_norm = mix_strategy_intents(
+        [enter_a, exit_c],
+        manifest=manifest,
+        current_open_positions={},
+        current_drawdown_pct=0.0,
+        now_utc=now,
+        btc_atr_shock_ratio=2.5,
+        strong_bear_active=False,
+    )
+    assert res_norm.approved_entries == []
+    assert len(res_norm.exit_intents) == 1
+    assert res_norm.rejected_counts.get("btc_atr_shock_pause") == 1
+
+    # Strong Bear regime (cap 3.0x): 2.5x MUST allow entry
+    res_sb_ok = mix_strategy_intents(
+        [enter_a],
+        manifest=manifest,
+        current_open_positions={},
+        current_drawdown_pct=0.0,
+        now_utc=now,
+        btc_atr_shock_ratio=2.5,
+        strong_bear_active=True,
+    )
+    assert len(res_sb_ok.approved_entries) == 1
+    assert res_sb_ok.approved_entries[0].symbol == "SOLUSDT"
+
+    # Strong Bear regime (cap 3.0x): extreme 3.2x MUST still pause new entries
+    res_sb_blk = mix_strategy_intents(
+        [enter_a, exit_c],
+        manifest=manifest,
+        current_open_positions={},
+        current_drawdown_pct=0.0,
+        now_utc=now,
+        btc_atr_shock_ratio=3.2,
+        strong_bear_active=True,
+    )
+    assert res_sb_blk.approved_entries == []
+    assert len(res_sb_blk.exit_intents) == 1
+    assert res_sb_blk.rejected_counts.get("btc_atr_shock_pause") == 1
+
+
+def test_k3_c1_risk_free_slot_release_and_c2_strong_bear_capacity() -> None:
+    manifest = load_strategies_manifest()
+    now = datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc)
+
+    # 4 open Track A SHORT positions (strategy max_positions=4): 1 is BE_LOCKED -> C1 releases 1 slot
+    open_pos = {}
+    for idx in range(4):
+        is_be = idx == 0
+        open_pos[f"p{idx}"] = {
+            "symbol": f"COIN{idx}USDT",
+            "side": "SHORT",
+            "entry_price": 100.0,
+            "active_stop": 100.0 if is_be else 108.0,
+            "sl_ratchet_state": "BE_LOCKED" if is_be else "INITIAL_SL",
+            "stop_risk_pct": 0.45,
+            "notional_pct": 5.0,
+            "rem": 0.5 if is_be else 1.0,
+            "attributions": [{"strategy_id": "fibo_short_v421"}],
+        }
+
+    cand6 = _make_intent(sid="fibo_short_v421", symbol="COIN6USDT", side="SHORT", action="ENTER", now=now)
+    cand7 = _make_intent(sid="fibo_short_v421", symbol="COIN7USDT", side="SHORT", action="ENTER", now=now)
+    cand8 = _make_intent(sid="fibo_short_v421", symbol="COIN8USDT", side="SHORT", action="ENTER", now=now)
+
+    # Normal regime with 3 at-risk + 1 BE-locked: admits 1 more (reaching 4 at-risk), rejects 2nd
+    res_c1 = mix_strategy_intents(
+        [cand6, cand7],
+        manifest=manifest,
+        current_open_positions=open_pos,
+        current_drawdown_pct=0.0,
+        now_utc=now,
+        strong_bear_active=False,
+    )
+    assert len(res_c1.approved_entries) == 1
+    assert res_c1.rejected_counts.get("strategy_max_positions_cap") == 1
+
+    # Strong Bear regime (+2 extra slots -> 6 at-risk for SHORT): admits all 3 (total 6 at-risk + 1 BE = 7)
+    res_c2 = mix_strategy_intents(
+        [cand6, cand7, cand8],
+        manifest=manifest,
+        current_open_positions=open_pos,
+        current_drawdown_pct=0.0,
+        now_utc=now,
+        strong_bear_active=True,
+    )
+    assert len(res_c2.approved_entries) == 3

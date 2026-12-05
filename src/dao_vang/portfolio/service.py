@@ -14,6 +14,7 @@ import numpy as np
 import structlog
 
 from dao_vang.config.settings import AppSettings
+from dao_vang.fibo_short.adaptive_policy_v427 import is_strong_bear_from_btc_context
 from dao_vang.fibo_short.scanner_lane import _atomic_json_write, fetch_all_tickers
 from dao_vang.portfolio.shadow_ledger import update_blended_shadow
 from dao_vang.portfolio.stability_audit import (
@@ -251,6 +252,11 @@ def run_portfolio_cycle(
             base_url, now_ms=int(now_utc.timestamp() * 1000)
         )
 
+    strong_bear_active, btc_ewmac_d1 = is_strong_bear_from_btc_context(
+        (fibo_snap or {}).get("btc_context"),
+        ewmac_d1_threshold=manifest.portfolio.strong_bear_ewmac_d1_threshold,
+    )
+
     storage_dir = data_dir / "portfolio"
     summary = update_blended_shadow(
         storage_dir=storage_dir,
@@ -262,6 +268,8 @@ def run_portfolio_cycle(
         base_url=base_url,
         fetch_funding=(live_prices_override is None),
         btc_atr_shock_info=btc_atr_info,
+        strong_bear_active=strong_bear_active,
+        btc_ewmac_d1=btc_ewmac_d1,
     )
     summary["elapsed_s"] = round(time.perf_counter() - t0, 2)
     summary["intents_this_cycle"] = {

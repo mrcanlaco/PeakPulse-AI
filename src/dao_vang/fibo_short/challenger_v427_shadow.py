@@ -25,6 +25,7 @@ from typing import Any, Sequence
 from dao_vang.fibo_short.adaptive_policy_v427 import (
     AdaptivePolicyConfig,
     evaluate_adaptive_signal,
+    is_strong_bear_from_btc_context,
     priority_sort_key,
 )
 
@@ -296,6 +297,16 @@ def _mark_and_exit_positions(
     _update_peak_dd(acc, float(acc["equity"]) + unrealized)
 
 
+def _is_challenger_pos_risk_free(pos: dict[str, Any]) -> bool:
+    """Return True when SL has ratcheted to breakeven or better (C1 risk-free slot release)."""
+    st = str(pos.get("sl_ratchet_state") or "").upper()
+    if st in ("BE_LOCKED", "TP1_LOCKED"):
+        return True
+    entry = float(pos.get("entry_price") or 0.0)
+    active_sl = float(pos.get("active_stop") or 0.0)
+    return entry > 0 and active_sl > 0 and active_sl <= entry + 1e-12
+
+
 def _admit_candidates(
     acc: dict[str, Any],
     candidates: Sequence[Any],
@@ -303,10 +314,19 @@ def _admit_candidates(
     now_iso: str,
     scen: dict[str, float],
     cfg: AdaptivePolicyConfig,
+    *,
+    is_strong_bear: bool = False,
+    btc_atr_ratio: float | None = None,
 ) -> None:
     consumed = set(acc.get("consumed_waves") or [])
     rejected = Counter(acc.get("rejected") or {})
     positions = acc["positions"]
+    eff_atr_cap = (
+        cfg.btc_atr_shock_cap_strong_bear
+        if is_strong_bear
+        else cfg.btc_atr_shock_cap_normal
+    )
+    atr_shock_blocked = btc_atr_ratio is not None and btc_atr_ratio >= eff_atr_cap
 
     for cand in candidates:
         matched = {str(p).strip() for p in (cand.matched_policies or []) if str(p).strip()}
@@ -342,6 +362,13 @@ def _admit_candidates(
             rejected[decision.reason or "policy_rejected"] += 1
             continue
 
+        # A2: Asymmetric BTC ATR Shock Guard (2.2x normal / 3.0x Strong Bear)
+        if atr_shock_blocked:
+            rejected["btc_atr_shock_pause"] += 1
+            if cfg.first_attempt_only_wave:
+                consumed.add(wave_key)
+            continue
+
         equity = float(acc["equity"])
         if equity <= 0:
             rejected["insolvent"] += 1
@@ -361,8 +388,12 @@ def _admit_candidates(
             float(p["qty"]) * float(p["rem"]) * max(float(p["entry_price"]), float(p["mark_price"]))
             for p in positions.values()
         )
+        active_risk_positions = 0
         cur_risk = 0.0
         for p in positions.values():
+            if cfg.risk_free_slot_release and _is_challenger_pos_risk_free(p):
+                continue
+            active_risk_positions += 1
             ex_stop = _fill("BUY", float(p["active_stop"]), float(p["qty"]) * float(p["rem"]), **scen)
             cur_risk += max(
                 0.0,
@@ -372,10 +403,17 @@ def _admit_candidates(
             )
         prop_risk = qty * sl_unit
 
+        # C1 + C2: Risk-free BE slot release + Strong Bear capacity expansion (5 -> 7 slots, 2% -> 3% risk cap)
+        max_risk_slots = 5 + (cfg.strong_bear_extra_slots if is_strong_bear else 0)
+        max_total_slots = max_risk_slots + (3 if cfg.risk_free_slot_release else 0)
+        max_notional_mult = 1.8 if is_strong_bear else (1.4 if cfg.risk_free_slot_release else 1.0)
+        risk_cap = 0.03 if is_strong_bear else 0.02
+
         if (
-            len(positions) >= 5
-            or cur_notional + qty * entry > after_cost + 1e-9
-            or cur_risk + prop_risk > after_cost * 0.02 + 1e-9
+            active_risk_positions >= max_risk_slots
+            or len(positions) >= max_total_slots
+            or cur_notional + qty * entry > after_cost * max_notional_mult + 1e-9
+            or cur_risk + prop_risk > after_cost * risk_cap + 1e-9
         ):
             rejected["portfolio_cap"] += 1
             if cfg.first_attempt_only_wave:
@@ -486,6 +524,7 @@ def build_challenger_summary(state: dict[str, Any]) -> dict[str, Any]:
         "base_equity": BASE_EQUITY,
         "started_at_utc": state.get("started_at_utc"),
         "updated_at_utc": state.get("updated_at_utc"),
+        "market_regime": state.get("market_regime"),
         "accounts": accounts_out,
     }
 
@@ -495,6 +534,9 @@ def update_challenger_v427_shadow(
     signals: Sequence[Any],
     live_prices: dict[str, float],
     now: datetime,
+    *,
+    btc_context: dict[str, Any] | None = None,
+    btc_atr_ratio: float | None = None,
 ) -> dict[str, Any]:
     """Advance both v4.0.27 shadow challenger accounts safely on each scan cycle."""
     now_utc = now.astimezone(timezone.utc)
@@ -503,6 +545,24 @@ def update_challenger_v427_shadow(
     store = ChallengerV427ShadowStore(Path(storage_dir) / "challenger_v427_shadow.sqlite3")
     state = store.load(now_iso)
     cfg = AdaptivePolicyConfig()
+    is_strong_bear, btc_ewmac_d1 = is_strong_bear_from_btc_context(
+        btc_context, ewmac_d1_threshold=cfg.strong_bear_ewmac_d1_threshold
+    )
+    eff_atr_cap = (
+        cfg.btc_atr_shock_cap_strong_bear
+        if is_strong_bear
+        else cfg.btc_atr_shock_cap_normal
+    )
+    state["market_regime"] = {
+        "mode": "STRONG_BEAR_K3" if is_strong_bear else "NORMAL",
+        "strong_bear_active": is_strong_bear,
+        "btc_ewmac_d1": round(float(btc_ewmac_d1), 4) if btc_ewmac_d1 is not None else None,
+        "btc_atr_ratio": round(float(btc_atr_ratio), 3) if btc_atr_ratio is not None else None,
+        "btc_atr_shock_cap": eff_atr_cap,
+        "atr_shock_active": bool(btc_atr_ratio is not None and btc_atr_ratio >= eff_atr_cap),
+        "max_risk_slots": 5 + (cfg.strong_bear_extra_slots if is_strong_bear else 0),
+        "risk_free_slot_release": cfg.risk_free_slot_release,
+    }
 
     fired = [
         s
@@ -516,7 +576,16 @@ def update_challenger_v427_shadow(
         acc_id = f"v427_def_tiered__{sid}"
         acc = state["accounts"].setdefault(acc_id, _init_account(acc_id, sid, now_iso))
         _mark_and_exit_positions(acc, live_prices, now_ms, now_iso, scen)
-        _admit_candidates(acc, fired, now_ms, now_iso, scen, cfg)
+        _admit_candidates(
+            acc,
+            fired,
+            now_ms,
+            now_iso,
+            scen,
+            cfg,
+            is_strong_bear=is_strong_bear,
+            btc_atr_ratio=btc_atr_ratio,
+        )
 
     store.save(state, now_iso)
     return build_challenger_summary(state)

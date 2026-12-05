@@ -2092,6 +2092,15 @@ def run_cycle(
     base_url = str(settings.binance.base_url).rstrip("/")
     btc_context = _compute_btc_weak_context(base_url, cfg.higher_timeframes)
     btc_by_tf = btc_context.get("by_tf") or {}
+    btc_atr_shock: dict[str, Any] | None = None
+    try:
+        from dao_vang.portfolio.service import fetch_btc_atr_shock_info
+
+        btc_atr_shock = fetch_btc_atr_shock_info(
+            base_url, now_ms=int(now.astimezone(timezone.utc).timestamp() * 1000)
+        )
+    except Exception as exc:
+        logger.warning("fibo_btc_atr_shock_fetch_failed", error=str(exc))
     funding_by_sym = fetch_all_funding_rates(base_url)
 
     signals: list[FiboShortSignal] = []
@@ -2199,6 +2208,8 @@ def run_cycle(
             signals=signals,
             live_prices=live_prices,
             now=now,
+            btc_context=btc_context,
+            btc_atr_ratio=(btc_atr_shock or {}).get("atr_ratio"),
         )
     except Exception as exc:
         logger.warning("fibo_challenger_v427_update_failed", error=str(exc))
@@ -2256,6 +2267,7 @@ def run_cycle(
             "min_active_days": 50,
         },
         "btc_context": btc_context,
+        "btc_atr_shock": btc_atr_shock,
         "challenger_v427": challenger_v427,
         "shadow_comparison": shadow_comparison,
         "shadow_health_monitor": shadow_health_monitor,

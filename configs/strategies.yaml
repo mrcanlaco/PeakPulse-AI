@@ -13,6 +13,11 @@ portfolio:
   min_net_conviction: 0.15
   drawdown_pause_pct: 12.0
   btc_atr_shock_ratio_cap: 2.2
+  btc_atr_shock_ratio_cap_strong_bear: 3.0
+  strong_bear_ewmac_d1_threshold: -1.0
+  strong_bear_extra_positions: 2
+  strong_bear_stop_risk_pct: 4.0
+  risk_free_slot_release: true
   daily_loss_pause_pct: 2.5
   daily_loss_cooldown_hours: 12
   diversification_multiplier: 1.0

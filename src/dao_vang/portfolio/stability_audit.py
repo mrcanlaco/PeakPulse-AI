@@ -434,13 +434,14 @@ def evaluate_stability_audit(
         ratio_v = market_guards.get("btc_atr_ratio")
         cap_v = market_guards.get("btc_atr_shock_cap", 2.2)
         atr_pct_v = market_guards.get("btc_atr14_pct")
+        sb_tag = "STRONG_BEAR (K3)" if market_guards.get("strong_bear_active") else "Bình thường"
         _add_anomaly(
             "BTC_ATR_SHOCK_GUARD_ACTIVE",
             "INFO",
             "BLENDED",
-            "Chốt chặn Sốc Biến động BTC ATR đang tạm dừng mở lệnh mới",
-            f"BTC ATR ratio={ratio_v}× >= {cap_v}× (ATR14={atr_pct_v}%)",
-            "Cơ chế bảo vệ G3 (đã kiểm chứng 6 năm PIT) đang chủ động tránh quét râu 2 chiều; vẫn giữ nguyên quản trị TP/SL vị thế đang mở.",
+            f"Chốt chặn Sốc Biến động BTC ATR ({sb_tag}) đang tạm dừng mở lệnh mới",
+            f"BTC ATR ratio={ratio_v}× >= {cap_v}× (ATR14={atr_pct_v}%, mode={sb_tag})",
+            "Cơ chế bảo vệ G3 bất đối xứng K3 (2.2× bình thường / 3.0× Strong Bear, kiểm chứng 6 năm PIT) đang chặn mở mới vùng quá nóng; vẫn giữ nguyên quản trị TP/SL vị thế đang mở.",
         )
     if market_guards.get("daily_loss_pause_active"):
         loss24_v = market_guards.get("daily_loss_24h_pct")
@@ -598,12 +599,13 @@ def format_8h_telegram_report(audit: dict[str, Any], *, public_url: str = "") ->
         atr_r = mg.get("btc_atr_ratio")
         atr_cap = float(mg.get("btc_atr_shock_cap") or 2.2)
         atr_txt = f"{float(atr_r):.2f}×/{atr_cap:.1f}×" if atr_r is not None else "N/A"
+        sb_badge = " · 🐻 STRONG BEAR K3" if mg.get("strong_bear_active") else ""
         atr_state = "⏸️ TẠM DỪNG MỞ MỚI" if mg.get("atr_shock_active") else "✅ Bình thường"
         loss24 = float(mg.get("daily_loss_24h_pct") or 0.0)
         loss_cap = float(mg.get("daily_loss_pause_pct") or 2.5)
         loss_state = " · 🔴 CẦU DAO 24H BẬT" if mg.get("daily_loss_pause_active") else ""
         lines.append(
-            f"🛡️ <b>Chốt chặn Sốc:</b> BTC ATR <code>{atr_txt}</code> ({atr_state}) · Lỗ 24h <code>{loss24:.2f}%/{loss_cap:.1f}%</code>{loss_state}"
+            f"🛡️ <b>Chốt chặn Sốc:</b> BTC ATR <code>{atr_txt}</code> ({atr_state}){sb_badge} · Lỗ 24h <code>{loss24:.2f}%/{loss_cap:.1f}%</code>{loss_state}"
         )
 
     anomalies = audit.get("anomalies") or []

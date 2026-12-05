@@ -457,3 +457,64 @@ def test_legacy_final_tp_dust_self_heals_while_real_mismatch_still_pauses(tmp_pa
     engine.reconcile()
     assert engine.store.get("pause", {}).get("paused") is True
     assert engine.store.get("pause", {}).get("reason") == "reconciliation_required"
+
+
+def test_k3_strong_bear_mode_a2_c1_c2_in_execution_engine(tmp_path: Path) -> None:
+    engine, broker = _make_engine(tmp_path, risk_based_sizing=True, enable_staged_tp=True)
+    engine.settings.adaptive_regime_sizing = True
+    engine.settings.max_open_positions = 5
+    now = utc_now()
+
+    def _sig(
+        sym: str,
+        *,
+        btc_weak: bool = True,
+        ewmac_d1: float | None = -0.2,
+        atr_ratio: float | None = None,
+    ) -> TradeSignal:
+        return TradeSignal(
+            event_id=f"k3_{sym}_{ewmac_d1}_{atr_ratio}",
+            source_id=f"k3_{sym}",
+            symbol=sym,
+            manifest_id=engine.manifest.identity,
+            observed_at=now - timedelta(seconds=1),
+            expires_at=now + timedelta(minutes=5),
+            reference_price=100.0,
+            atr=1.5,
+            stop_loss=106.0,
+            tp1=92.0,
+            tp2=88.0,
+            tp3=84.0,
+            btc_weak=btc_weak,
+            btc_ewmac_d1=ewmac_d1,
+            btc_atr_ratio=atr_ratio,
+            matched_policies=["sniper_risk", "elite_sniper_risk"],
+            eligible=True,
+        )
+
+    # A2: 2.5x ATR blocked in Normal (ewmac_d1=-0.2), ALLOWED in Strong Bear (ewmac_d1=-1.8), 3.2x still blocked
+    assert engine._enter(_sig("SOLUSDT", ewmac_d1=-0.2, atr_ratio=2.5), broker.account()) == "btc_atr_shock_pause"
+    assert engine._enter(_sig("SOLUSDT", ewmac_d1=-1.8, atr_ratio=3.2), broker.account()) == "btc_atr_shock_pause"
+    assert engine._enter(_sig("SOLUSDT", ewmac_d1=-1.8, atr_ratio=2.5), broker.account()) == "submitted"
+
+    # Seed 4 more open at-risk positions (total 5 at-risk)
+    for sym in ("ADAUSDT", "AVAXUSDT", "SUIUSDT", "LINKUSDT"):
+        assert engine._enter(_sig(sym, ewmac_d1=-0.2, atr_ratio=1.5), broker.account()) == "submitted"
+    assert len(engine.store.trades()) == 5
+
+    # Normal regime with 5 at-risk: 6th MUST be blocked by position_limit
+    assert engine._enter(_sig("DOTUSDT", ewmac_d1=-0.2, atr_ratio=1.5), broker.account()) == "position_limit"
+
+    # C2: Strong Bear (+2 slots -> 7 at-risk) admits 6th and 7th, then blocks 8th
+    assert engine._enter(_sig("DOTUSDT", ewmac_d1=-2.0, atr_ratio=2.5), broker.account()) == "submitted"
+    assert engine._enter(_sig("NEARUSDT", ewmac_d1=-2.0, atr_ratio=2.5), broker.account()) == "submitted"
+    assert engine._enter(_sig("APTUSDT", ewmac_d1=-2.0, atr_ratio=2.5), broker.account()) == "position_limit"
+
+    # C1: Lock one open trade at breakeven (sl_ratchet_price == entry_price) -> releases 1 risk slot -> APTUSDT enters!
+    t0 = engine.store.trades()[0]
+    t0["entry_price"] = 100.0
+    t0["sl_ratchet_price"] = 100.0
+    t0["sl_ratchet_state"] = "BE_LOCKED"
+    engine.store.trade(t0)
+    assert engine._enter(_sig("APTUSDT", ewmac_d1=-2.0, atr_ratio=2.5), broker.account()) == "submitted"
+    assert len(engine.store.trades()) == 8

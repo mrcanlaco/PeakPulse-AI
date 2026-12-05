@@ -99,6 +99,8 @@ class TradeSignal(BaseModel):
     score: float | None = None
     wave_key: str | None = None
     btc_weak: bool | None = None
+    btc_ewmac_d1: float | None = None
+    btc_atr_ratio: float | None = None
     pit_rank: int | None = Field(default=None, ge=1)
     pit_wick_p90_pct: float | None = Field(default=None, ge=0.0)
     funding_rate: float | None = None

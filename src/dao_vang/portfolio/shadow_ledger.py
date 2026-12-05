@@ -1061,7 +1061,15 @@ def build_blended_summary(
     bar_ms = _iso_to_ms(atr_info.get("bar_close_utc"))
     atr_fresh = raw_ratio is not None and (bar_ms == 0 or now_ms_state == 0 or (now_ms_state - bar_ms) <= 3 * 3_600_000)
     btc_atr_ratio = round(float(raw_ratio), 3) if atr_fresh else None
-    atr_shock_active = bool(btc_atr_ratio is not None and btc_atr_ratio >= port_cfg.btc_atr_shock_ratio_cap)
+    strong_bear = bool(state.get("strong_bear_active", False))
+    raw_ewmac_d1 = state.get("btc_ewmac_d1")
+    btc_ewmac_d1 = round(float(raw_ewmac_d1), 4) if raw_ewmac_d1 is not None else None
+    eff_atr_cap = (
+        port_cfg.btc_atr_shock_ratio_cap_strong_bear
+        if strong_bear
+        else port_cfg.btc_atr_shock_ratio_cap
+    )
+    atr_shock_active = bool(btc_atr_ratio is not None and btc_atr_ratio >= eff_atr_cap)
 
     vip_acc = (state.get("accounts") or {}).get("blended__standard_vip6") or {}
     loss_24h_pct = round(float(vip_acc.get("last_loss_24h_pct") or 0.0), 3)
@@ -1075,7 +1083,15 @@ def build_blended_summary(
         "btc_ret_4h_pct": atr_info.get("ret_4h_pct") if atr_fresh else None,
         "btc_ret_24h_pct": atr_info.get("ret_24h_pct") if atr_fresh else None,
         "btc_bar_close_utc": atr_info.get("bar_close_utc") if atr_fresh else None,
-        "btc_atr_shock_cap": port_cfg.btc_atr_shock_ratio_cap,
+        "strong_bear_active": strong_bear,
+        "btc_ewmac_d1": btc_ewmac_d1,
+        "strong_bear_ewmac_d1_threshold": port_cfg.strong_bear_ewmac_d1_threshold,
+        "btc_atr_shock_cap": eff_atr_cap,
+        "btc_atr_shock_cap_normal": port_cfg.btc_atr_shock_ratio_cap,
+        "btc_atr_shock_cap_strong_bear": port_cfg.btc_atr_shock_ratio_cap_strong_bear,
+        "effective_max_positions": port_cfg.max_open_positions
+        + (port_cfg.strong_bear_extra_positions if strong_bear else 0),
+        "risk_free_slot_release": port_cfg.risk_free_slot_release,
         "atr_shock_active": atr_shock_active,
         "daily_loss_pause_pct": port_cfg.daily_loss_pause_pct,
         "daily_loss_cooldown_hours": port_cfg.daily_loss_cooldown_hours,
@@ -1128,6 +1144,8 @@ def update_blended_shadow(
     fetch_funding: bool = True,
     probe_l1_l2: bool = True,
     btc_atr_shock_info: dict[str, Any] | None = None,
+    strong_bear_active: bool = False,
+    btc_ewmac_d1: float | None = None,
 ) -> dict[str, Any]:
     """Advance Blended Shadow accounts & standalone Track C shadow on each scan cycle."""
     now_utc = now.astimezone(timezone.utc)
@@ -1136,6 +1154,8 @@ def update_blended_shadow(
     store = BlendedShadowStore(Path(storage_dir) / "blended_shadow.sqlite3")
     state = store.load(now_iso)
 
+    state["strong_bear_active"] = bool(strong_bear_active)
+    state["btc_ewmac_d1"] = round(float(btc_ewmac_d1), 4) if btc_ewmac_d1 is not None else None
     if isinstance(btc_atr_shock_info, dict):
         state["btc_atr_shock"] = dict(btc_atr_shock_info)
     atr_info = state.get("btc_atr_shock") if isinstance(state.get("btc_atr_shock"), dict) else None
@@ -1203,6 +1223,7 @@ def update_blended_shadow(
             now_utc=now_utc,
             btc_atr_shock_ratio=btc_atr_ratio,
             daily_loss_paused=daily_loss_paused,
+            strong_bear_active=bool(strong_bear_active),
         )
         _mark_and_manage_positions(
             acc, live_prices, funding_by_symbol, mix_res.exit_intents, now_ms, now_iso, scen

@@ -127,7 +127,14 @@ interface PortfolioSnapshot {
     btc_ret_4h_pct: number | null;
     btc_ret_24h_pct: number | null;
     btc_bar_close_utc: string | null;
+    strong_bear_active?: boolean;
+    btc_ewmac_d1?: number | null;
+    strong_bear_ewmac_d1_threshold?: number;
     btc_atr_shock_cap: number;
+    btc_atr_shock_cap_normal?: number;
+    btc_atr_shock_cap_strong_bear?: number;
+    effective_max_positions?: number;
+    risk_free_slot_release?: boolean;
     atr_shock_active: boolean;
     daily_loss_pause_pct: number;
     daily_loss_cooldown_hours: number;
@@ -306,6 +313,29 @@ export const BlendedPortfolioTab: React.FC<{
           </div>
           {guards && (
             <div className="flex flex-wrap items-center gap-2 mt-2 text-[10px] font-mono">
+              {guards.strong_bear_active && (
+                <span
+                  title={
+                    guards.btc_ewmac_d1 != null
+                      ? `BTC 1D ewmac_16_64 = ${guards.btc_ewmac_d1.toFixed(2)} <= ${guards.strong_bear_ewmac_d1_threshold ?? -1.0} · K3 Strong Bear Mode (6Y PIT validated)`
+                      : 'K3 Strong Bear Opportunity Mode (6Y PIT validated)'
+                  }
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border border-cyan-500/50 bg-cyan-950/60 text-cyan-200 font-semibold"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+                  <span>
+                    {tr('STRONG BEAR (K3)', 'STRONG BEAR (K3)', '强熊模式 (K3)', '강세 하락장 (K3)')}
+                  </span>
+                  <span className="text-cyan-300/90">
+                    {tr(
+                      `trần ${guards.btc_atr_shock_cap.toFixed(1)}× · ${guards.effective_max_positions ?? 10} vị thế · BE mở slot`,
+                      `cap ${guards.btc_atr_shock_cap.toFixed(1)}× · ${guards.effective_max_positions ?? 10} slots · BE release`,
+                      `阈值 ${guards.btc_atr_shock_cap.toFixed(1)}× · ${guards.effective_max_positions ?? 10} 仓位 · 保本释槽`,
+                      `상한 ${guards.btc_atr_shock_cap.toFixed(1)}× · ${guards.effective_max_positions ?? 10} 슬롯 · BE 해제`,
+                    )}
+                  </span>
+                </span>
+              )}
               <span
                 title={
                   guards.btc_atr14_pct != null && guards.btc_med30d_atr_pct != null
