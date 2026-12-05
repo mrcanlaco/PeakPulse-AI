@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   createChart,
   createSeriesMarkers,
@@ -13,6 +13,19 @@ import { calculateEMA } from '../utils/indicators';
 import { useTranslation } from '../i18n/LanguageContext';
 import type { TradeSetup } from '../types';
 
+const CHART_INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
+export type ChartInterval = (typeof CHART_INTERVALS)[number];
+
+export interface ChartCandle {
+  time: number | string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume?: number;
+}
+
+type ChartPanel = 'alerts' | 'settings';
 type AlertVisibilityMode = 'hidden' | 'latest' | 'all' | 'valid';
 
 export interface CandlestickSignalMarker {
@@ -30,14 +43,7 @@ export interface CandlestickSignalMarker {
 
 interface CandlestickChartProps {
   symbol?: string;
-  data: Array<{
-    time: number | string;
-    open: number;
-    high: number;
-    low: number;
-    close: number;
-    volume?: number;
-  }>;
+  data: ChartCandle[];
   targetPrice?: number;
   height?: number;
   signalMarkers?: CandlestickSignalMarker[];
@@ -46,7 +52,7 @@ interface CandlestickChartProps {
   signalProbability?: number | null;
   tradeSetup?: TradeSetup | null;
   interval?: string;
-  onIntervalChange?: (interval: string) => void;
+  onIntervalChange?: (interval: ChartInterval) => void;
 }
 export const CandlestickChart: React.FC<CandlestickChartProps> = ({
   symbol,
@@ -67,8 +73,10 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
   const chartShellRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<any>(null);
-  const alertMenuRef = useRef<HTMLDivElement>(null);
-  const settingsMenuRef = useRef<HTMLDivElement>(null);
+  const panelId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const alertTriggerRef = useRef<HTMLButtonElement>(null);
+  const settingsTriggerRef = useRef<HTMLButtonElement>(null);
   const logicalRangeRef = useRef<any>(null);
   const priceRangeRef = useRef<{ from: number; to: number } | null>(null);
   const lastKeyRef = useRef<string>('');
@@ -77,11 +85,11 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
   const [priceAutoScale, setPriceAutoScale] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [alertVisibility, setAlertVisibility] = useState<AlertVisibilityMode>('all');
-  const [alertMenuOpen, setAlertMenuOpen] = useState(false);
+  const [activePanel, setActivePanel] = useState<ChartPanel | null>(null);
   const [showTradeSetup, setShowTradeSetup] = useState(false);
   const [showEMA, setShowEMA] = useState(false);
   const [showVolume, setShowVolume] = useState(true);
-  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
+
 
   const getAlertVisibilityOptions = (): Array<{ value: AlertVisibilityMode; label: string; hint: string }> => {
     return [
@@ -223,17 +231,34 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
   }, []);
 
   useEffect(() => {
-    const handleOutsidePointerDown = (event: PointerEvent) => {
-      if (alertMenuRef.current && !alertMenuRef.current.contains(event.target as Node)) {
-        setAlertMenuOpen(false);
-      }
-      if (settingsMenuRef.current && !settingsMenuRef.current.contains(event.target as Node)) {
-        setSettingsMenuOpen(false);
+    if (!activePanel) return;
+    const trigger = activePanel === 'settings' ? settingsTriggerRef.current : alertTriggerRef.current;
+    const panel = panelRef.current;
+    if (!panel) return;
+
+    panel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    panel.querySelector('button')?.focus({ preventScroll: true });
+    const onOutside = (event: PointerEvent | FocusEvent) => {
+      const target = event.target;
+      if (target instanceof Node && !panel.contains(target) && !trigger?.contains(target)) {
+        setActivePanel(null);
       }
     };
-    document.addEventListener('pointerdown', handleOutsidePointerDown);
-    return () => document.removeEventListener('pointerdown', handleOutsidePointerDown);
-  }, []);
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      setActivePanel(null);
+      trigger?.focus({ preventScroll: true });
+    };
+    document.addEventListener('pointerdown', onOutside);
+    document.addEventListener('focusin', onOutside);
+    document.addEventListener('keydown', onEscape);
+    return () => {
+      document.removeEventListener('pointerdown', onOutside);
+      document.removeEventListener('focusin', onOutside);
+      document.removeEventListener('keydown', onEscape);
+    };
+  }, [activePanel]);
 
   useEffect(() => {
     const chart = chartRef.current;
@@ -595,18 +620,19 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
     <div
       ref={chartShellRef}
       className={`relative w-full overflow-hidden bg-slate-950 ${isFullscreen ? 'h-screen p-4' : ''}`}
-      style={{ ...(isFullscreen ? undefined : { height }), touchAction: 'none', overscrollBehavior: 'none' }}
+      style={isFullscreen ? undefined : { height }}
     >
-      <div ref={containerRef} className="w-full" style={{ height: chartHeight, touchAction: 'none', overscrollBehavior: 'none' }} />
-      <div className="pointer-events-auto absolute left-2 right-2 top-2 z-20 flex max-w-[calc(100%-1rem)] items-center gap-1 overflow-x-auto rounded-md border border-slate-700/80 bg-slate-950/95 p-1 shadow-xl shadow-black/20 [&::-webkit-scrollbar]:hidden sm:left-auto sm:right-2 sm:max-w-none sm:overflow-visible">
+      <div ref={containerRef} data-testid="chart-canvas" className="w-full" style={{ height: chartHeight, touchAction: 'none', overscrollBehavior: 'none' }} />
+      <div data-testid="chart-toolbar" className="pointer-events-auto absolute left-2 right-2 top-2 z-20 flex max-w-[calc(100%-1rem)] items-center gap-1 overflow-x-auto rounded-md border border-slate-700/80 bg-slate-950/95 p-1 shadow-xl shadow-black/20 [&::-webkit-scrollbar]:hidden sm:left-auto">
         {interval && onIntervalChange && (
           <>
-            {['1m', '5m', '15m', '1h', '4h', '1d'].map(int => {
+            {CHART_INTERVALS.map(int => {
               const active = interval === int;
               return (
                 <button
                   key={int}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => onIntervalChange(int)}
                   className={`inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded px-2.5 text-[10px] font-bold transition ${
                     active
@@ -621,107 +647,32 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
             <div className="w-px h-4 bg-slate-700 mx-0.5 shrink-0"></div>
           </>
         )}
-        <div ref={alertMenuRef} className="relative">
-          <button
-            type="button"
-            aria-label={t('chart_filter_alerts_aria')}
-            className={`${toolButtonClass} ${alertMenuOpen ? 'border-amber-500/80 text-amber-300' : ''}`}
-            title={t('chart_filter_title')}
-            onClick={() => setAlertMenuOpen(value => !value)}
-          >
-            <Filter className="h-3.5 w-3.5 text-amber-400" />
-            <span>{getAlertVisibilityLabel(alertVisibility)}</span>
-            <ChevronDown className={`h-3 w-3 transition-transform ${alertMenuOpen ? 'rotate-180' : ''}`} />
-          </button>
-          {alertMenuOpen && (
-            <div className="absolute right-0 top-full z-50 mt-1 w-52 overflow-hidden rounded-lg border border-slate-700 bg-slate-900 p-1 shadow-2xl shadow-black/50">
-              {alertVisibilityOptions.map(option => (
-                <button
-                  key={option.value}
-                  type="button"
-                  className={`flex w-full flex-col items-start rounded-md px-2.5 py-2 text-left transition ${
-                    alertVisibility === option.value
-                      ? 'bg-amber-500/15 text-amber-300'
-                      : 'text-slate-300 hover:bg-slate-800 hover:text-slate-100'
-                  }`}
-                  onClick={() => {
-                    setAlertVisibility(option.value);
-                    setAlertMenuOpen(false);
-                  }}
-                >
-                  <span className="text-[10px] font-semibold">{option.label}</span>
-                  <span className="mt-0.5 text-[9px] text-slate-500">{option.hint}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <div ref={settingsMenuRef} className="relative">
-          <button
-            type="button"
-            className={`${toolButtonClass} ${settingsMenuOpen ? 'border-slate-500 text-slate-200' : 'text-slate-500'}`}
-            title={t('ws_tab_settings')}
-            aria-label={t('ws_tab_settings')}
-            onClick={() => setSettingsMenuOpen(value => !value)}
-          >
-            <Settings className="h-3.5 w-3.5" />
-          </button>
-          {settingsMenuOpen && (
-            <div className="absolute right-0 top-full z-50 mt-1 w-48 overflow-hidden rounded-lg border border-slate-700 bg-slate-900 p-1 shadow-2xl shadow-black/50">
-              <div className="flex flex-col gap-0.5">
-                <button
-                  type="button"
-                  className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[10px] transition hover:bg-slate-800 ${showTradeSetup ? 'text-amber-400' : 'text-slate-300'}`}
-                  onClick={() => setShowTradeSetup(v => !v)}
-                >
-                  <span>{tr('Thiết lập giao dịch', 'Trade Setup', '交易计划', '거래 설정')}</span>
-                  <span className="font-mono">{showTradeSetup ? on : off}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[10px] transition hover:bg-slate-800 ${showEMA ? 'text-amber-400' : 'text-slate-300'}`}
-                  onClick={() => setShowEMA(v => !v)}
-                >
-                  <span>EMAs (20, 50)</span>
-                  <span className="font-mono">{showEMA ? on : off}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[10px] transition hover:bg-slate-800 ${showVolume ? 'text-amber-400' : 'text-slate-300'}`}
-                  onClick={() => setShowVolume(v => !v)}
-                >
-                  <span>{tr('Khối lượng', 'Volume', '成交量', '거래량')}</span>
-                  <span className="font-mono">{showVolume ? on : off}</span>
-                </button>
-                <div className="my-1 border-t border-slate-700/50"></div>
-                <button
-                  type="button"
-                  className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[10px] transition hover:bg-slate-800 ${crosshairMode !== 'hidden' ? 'text-amber-400' : 'text-slate-300'}`}
-                  onClick={() => setCrosshairMode(mode => mode === 'magnet' ? 'normal' : mode === 'normal' ? 'hidden' : 'magnet')}
-                >
-                  <span>{t('chart_crosshair_title')}</span>
-                  <span className="font-mono capitalize">{t(`chart_crosshair_${crosshairMode}`)}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[10px] transition hover:bg-slate-800 ${gridVisible ? 'text-amber-400' : 'text-slate-300'}`}
-                  onClick={() => setGridVisible(v => !v)}
-                >
-                  <span>{t('chart_toggle_grid')}</span>
-                  <span className="font-mono">{gridVisible ? on : off}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[10px] transition hover:bg-slate-800 ${priceAutoScale ? 'text-amber-400' : 'text-slate-300'}`}
-                  onClick={() => applyPriceScaleMode(!priceAutoScale)}
-                >
-                  <span>{t('chart_auto_scale_btn')}</span>
-                  <span className="font-mono">{priceAutoScale ? on : off}</span>
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+        <button
+          ref={alertTriggerRef}
+          type="button"
+          aria-label={t('chart_filter_alerts_aria')}
+          aria-expanded={activePanel === 'alerts'}
+          aria-controls={panelId}
+          className={`${toolButtonClass} ${activePanel === 'alerts' ? 'border-amber-500/80 text-amber-300' : ''}`}
+          title={t('chart_filter_title')}
+          onClick={() => setActivePanel(panel => panel === 'alerts' ? null : 'alerts')}
+        >
+          <Filter className="h-3.5 w-3.5 text-amber-400" />
+          <span>{getAlertVisibilityLabel(alertVisibility)}</span>
+          <ChevronDown className={`h-3 w-3 transition-transform ${activePanel === 'alerts' ? 'rotate-180' : ''}`} />
+        </button>
+        <button
+          ref={settingsTriggerRef}
+          type="button"
+          className={`${toolButtonClass} ${activePanel === 'settings' ? 'border-slate-500 text-slate-200' : 'text-slate-500'}`}
+          title={t('ws_tab_settings')}
+          aria-label={t('ws_tab_settings')}
+          aria-expanded={activePanel === 'settings'}
+          aria-controls={panelId}
+          onClick={() => setActivePanel(panel => panel === 'settings' ? null : 'settings')}
+        >
+          <Settings className="h-3.5 w-3.5" />
+        </button>
         <button type="button" className={toolButtonClass} title={t('chart_zoom_out')} onClick={() => adjustZoom(1.35)}>
           <ZoomOut className="h-3.5 w-3.5" />
         </button>
@@ -738,6 +689,98 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
           {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
         </button>
       </div>
+
+      {activePanel && (
+        <div
+          id={panelId}
+          ref={panelRef}
+          role="group"
+          aria-label={t(activePanel === 'settings' ? 'ws_tab_settings' : 'chart_filter_alerts_aria')}
+          className="absolute right-2 top-12 z-30 w-52 max-w-[calc(100%-1rem)] max-h-[calc(100%-3.5rem)] overflow-y-auto rounded-lg border border-slate-700 bg-slate-900 p-1 shadow-2xl shadow-black/50"
+        >
+          {activePanel === 'alerts' ? (
+            <>
+              {alertVisibilityOptions.map(option => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={alertVisibility === option.value}
+                  className={`flex w-full flex-col items-start rounded-md px-2.5 py-2 text-left transition ${
+                    alertVisibility === option.value
+                      ? 'bg-amber-500/15 text-amber-300'
+                      : 'text-slate-300 hover:bg-slate-800 hover:text-slate-100'
+                  }`}
+                  onClick={() => {
+                    setAlertVisibility(option.value);
+                    setActivePanel(null);
+                    alertTriggerRef.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  <span className="text-[10px] font-semibold">{option.label}</span>
+                  <span className="mt-0.5 text-[9px] text-slate-500">{option.hint}</span>
+                </button>
+              ))}
+            </>
+          ) : (
+              <div className="flex flex-col gap-0.5">
+                <button
+                  type="button"
+                  className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[10px] transition hover:bg-slate-800 ${showTradeSetup ? 'text-amber-400' : 'text-slate-300'}`}
+                  aria-pressed={showTradeSetup}
+                  onClick={() => setShowTradeSetup(v => !v)}
+                >
+                  <span>{tr('Thiết lập giao dịch', 'Trade Setup', '交易计划', '거래 설정')}</span>
+                  <span aria-hidden="true" className="font-mono">{showTradeSetup ? on : off}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[10px] transition hover:bg-slate-800 ${showEMA ? 'text-amber-400' : 'text-slate-300'}`}
+                  aria-pressed={showEMA}
+                  onClick={() => setShowEMA(v => !v)}
+                >
+                  <span>EMAs (20, 50)</span>
+                  <span aria-hidden="true" className="font-mono">{showEMA ? on : off}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[10px] transition hover:bg-slate-800 ${showVolume ? 'text-amber-400' : 'text-slate-300'}`}
+                  aria-pressed={showVolume}
+                  onClick={() => setShowVolume(v => !v)}
+                >
+                  <span>{tr('Khối lượng', 'Volume', '成交量', '거래량')}</span>
+                  <span aria-hidden="true" className="font-mono">{showVolume ? on : off}</span>
+                </button>
+                <div className="my-1 border-t border-slate-700/50"></div>
+                <button
+                  type="button"
+                  className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[10px] transition hover:bg-slate-800 ${crosshairMode !== 'hidden' ? 'text-amber-400' : 'text-slate-300'}`}
+                  onClick={() => setCrosshairMode(mode => mode === 'magnet' ? 'normal' : mode === 'normal' ? 'hidden' : 'magnet')}
+                >
+                  <span>{t('chart_crosshair_title')}</span>
+                  <span className="font-mono capitalize">{t(`chart_crosshair_${crosshairMode}`)}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[10px] transition hover:bg-slate-800 ${gridVisible ? 'text-amber-400' : 'text-slate-300'}`}
+                  aria-pressed={gridVisible}
+                  onClick={() => setGridVisible(v => !v)}
+                >
+                  <span>{t('chart_toggle_grid')}</span>
+                  <span aria-hidden="true" className="font-mono">{gridVisible ? on : off}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[10px] transition hover:bg-slate-800 ${priceAutoScale ? 'text-amber-400' : 'text-slate-300'}`}
+                  aria-pressed={priceAutoScale}
+                  onClick={() => applyPriceScaleMode(!priceAutoScale)}
+                >
+                  <span>{t('chart_auto_scale_btn')}</span>
+                  <span aria-hidden="true" className="font-mono">{priceAutoScale ? on : off}</span>
+                </button>
+              </div>
+          )}
+        </div>
+      )}
       {visibleSignalMarkers.length > 0 && (() => {
         const latestMarker = visibleSignalMarkers[visibleSignalMarkers.length - 1];
         const isLatestHigh = latestMarker.tier === 'HIGH_CONFIDENCE' ||

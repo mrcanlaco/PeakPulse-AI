@@ -15,6 +15,7 @@ import {
   Database,
 } from 'lucide-react';
 import { SnapshotTime } from './SnapshotTime';
+import type { ChartCandle, ChartInterval } from './CandlestickChart';
 import type { FiboHandoff, TradeSetup } from '../types';
 import { useTranslation, type Language } from '../i18n/LanguageContext';
 import { pulseWorkspaceLabel, type PulseWorkspaceLabel } from '../i18n/pulseWorkspaceLabels';
@@ -24,6 +25,15 @@ import { LiquidityCapacityBanner } from './LiquidityCapacityBanner';
 const CandlestickChart = React.lazy(() =>
   import('./CandlestickChart').then((m) => ({ default: m.CandlestickChart }))
 );
+
+interface FiboChartResult {
+  symbol: string;
+  interval: ChartInterval;
+  candles: ChartCandle[];
+  failed: boolean;
+}
+
+const EMPTY_CANDLES: ChartCandle[] = [];
 
 interface SwingImpulseWave {
   symbol: string;
@@ -917,8 +927,8 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
   const [auditScenario, setAuditScenario] = useState<'standard_vip6' | 'stress_regular'>('standard_vip6');
   const [oosAccountFilter, setOosAccountFilter] = useState<string>('ALL');
   const [showBranchesGuide, setShowBranchesGuide] = useState<boolean>(false);
-  const [chartInterval, setChartInterval] = useState<'1h' | '4h' | '1d'>('1h');
-  const [chartKlines, setChartKlines] = useState<any[]>([]);
+  const [chartInterval, setChartInterval] = useState<ChartInterval>('1h');
+  const [chartResult, setChartResult] = useState<FiboChartResult | null>(null);
 
   const fetchSnapshotAndBacktest = async (mode: 'LIVE' | 'SHADOW_COMPARE' | 'BACKTEST' | 'PAPER_OOS' = viewMode) => {
     try {
@@ -1032,31 +1042,40 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
     return filteredItems.find((i) => i.id === selectedId) || filteredItems[0];
   }, [filteredItems, selectedId]);
 
+  const chartSymbol = selectedSignal?.symbol;
+  const currentChart = chartResult?.symbol === chartSymbol && chartResult?.interval === chartInterval
+    ? chartResult
+    : null;
+
   useEffect(() => {
-    if (!selectedSignal) {
-      setChartKlines([]);
-      return;
-    }
-    let cancelled = false;
+    if (!chartSymbol) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setChartResult(null);
+
     const loadChart = async () => {
       try {
-        const res = await fetch(
-          `/api/coin/${encodeURIComponent(selectedSignal.symbol)}/klines?interval=${chartInterval}&limit=120`
-        );
-        if (!res.ok) return;
+        const query = new URLSearchParams({ interval: chartInterval, limit: '120' });
+        const res = await fetch(`/api/coin/${encodeURIComponent(chartSymbol)}/klines?${query}`, { signal });
+        if (!res.ok) throw new Error('Chart request failed');
         const payload = await res.json();
-        if (!cancelled && Array.isArray(payload.klines)) {
-          setChartKlines(payload.klines);
+        if (payload.error || !Array.isArray(payload.klines) ||
+          (payload.symbol != null && payload.symbol !== chartSymbol) ||
+          (payload.interval != null && payload.interval !== chartInterval)) {
+          throw new Error('Invalid candle response');
         }
-      } catch (e) {
-        console.error('Error loading Fibo klines:', e);
+        if (!signal.aborted) {
+          setChartResult({ symbol: chartSymbol, interval: chartInterval, candles: payload.klines, failed: false });
+        }
+      } catch {
+        if (!signal.aborted) {
+          setChartResult({ symbol: chartSymbol, interval: chartInterval, candles: EMPTY_CANDLES, failed: true });
+        }
       }
     };
-    loadChart();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedSignal?.symbol, chartInterval]);
+    void loadChart();
+    return () => controller.abort();
+  }, [chartSymbol, chartInterval]);
 
   const detailStageCopy: Record<FiboShortSignalItem['stage'], string> = {
     FIRED_CONFIRMED_SHORT: tr(
@@ -1941,7 +1960,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
           </div>
 
           {/* Right Column: Selected Signal Detail, 4-Factor Physics, Risk Sizing & Chart */}
-          <div className="lg:col-span-7 space-y-4" data-testid="fibo-signal-detail" data-signal-id={selectedSignal?.id} data-signal-stage={selectedSignal?.stage}>
+          <div className="lg:col-span-7 min-w-0 space-y-4" data-testid="fibo-signal-detail" data-signal-id={selectedSignal?.id} data-signal-stage={selectedSignal?.stage}>
             {selectedSignal && selectedGates ? (
               <>
                 <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-4 space-y-3">
@@ -2254,19 +2273,26 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                 </div>
 
                 {/* Candlestick Chart */}
-                <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5">
+                <div className="relative min-w-0 bg-slate-900/90 border border-slate-800 rounded-xl p-3.5" data-testid="fibo-chart">
                   <Suspense fallback={<div className="h-[360px] flex items-center justify-center text-slate-400 text-xs">{label('pulse_chart_loading')}</div>}>
                     <CandlestickChart
                       symbol={selectedSignal.symbol}
-                      data={chartKlines}
+                      data={currentChart?.candles ?? EMPTY_CANDLES}
                       height={360}
                       tradeSetup={chartTradeSetup}
                       interval={chartInterval}
-                      onIntervalChange={(iv) => {
-                        if (iv === '1h' || iv === '4h' || iv === '1d') setChartInterval(iv);
-                      }}
+                      onIntervalChange={setChartInterval}
                     />
                   </Suspense>
+                  {(!currentChart || currentChart.candles.length === 0) && (
+                    <p role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-xs text-slate-400">
+                      {!currentChart
+                        ? label('pulse_chart_loading')
+                        : currentChart.failed
+                          ? tr('Không tải được dữ liệu nến.', 'Could not load candles.', '无法加载 K 线。', '캔들 데이터를 불러오지 못했습니다.')
+                          : tr('Chưa có nến cho khung này.', 'No candles for this timeframe.', '此周期暂无 K 线。', '이 시간봉에는 캔들 데이터가 없습니다.')}
+                    </p>
+                  )}
                 </div>
 
                 {/* Full Fibonacci Price Ladder */}

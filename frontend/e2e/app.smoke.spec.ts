@@ -581,6 +581,20 @@ test('non-FIRED Fibo setup handoff renders ML probability as N/A without fabrica
     });
   });
 
+  const intervals: string[] = [];
+  let delayed: Route | undefined;
+  await page.route('**/api/coin/SOLUSDT/klines?*', async route => {
+    const interval = new URL(route.request().url()).searchParams.get('interval')!;
+    intervals.push(interval);
+    if (interval === '1m') {
+      delayed = route;
+      return;
+    }
+    await route.fulfill({ json: { symbol: 'SOLUSDT', interval, klines: [
+      { time: 1796151600000, open: 141, high: 143, low: 140, close: 142, volume: 1000 },
+    ] } });
+  });
+
   await page.goto('/');
   const locale = page.getByTestId('locale-selector').filter({ visible: true });
   const detail = page.getByTestId('fibo-signal-detail');
@@ -609,6 +623,43 @@ test('non-FIRED Fibo setup handoff renders ML probability as N/A without fabrica
       await expect(detail).toContainText(verdict);
     }
   }
+  await page.setViewportSize({ width: 390, height: 844 });
+  const chart = page.getByTestId('fibo-chart');
+  const toolbar = chart.getByTestId('chart-toolbar');
+  const gear = toolbar.getByRole('button', { name: 'Cài đặt', exact: true });
+  await toolbar.getByRole('button', { name: '4h', exact: true }).click();
+  await expect.poll(() => intervals.at(-1)).toBe('4h');
+  await expect(chart.locator('canvas').first()).toBeVisible();
+  await gear.focus();
+  await page.keyboard.press('Enter');
+  const volume = chart.getByRole('button', { name: 'Khối lượng', exact: true });
+  await expect(volume).toHaveAttribute('aria-pressed', 'true');
+  await volume.click();
+  await expect(volume).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Escape');
+  await expect(gear).toBeFocused();
+  await expect(gear).toHaveAttribute('aria-expanded', 'false');
+
+  await toolbar.getByRole('button', { name: '1m', exact: true }).click();
+  await expect.poll(() => Boolean(delayed)).toBe(true);
+  await expect(chart.getByRole('status')).toContainText('Đang tải biểu đồ');
+  await expect(chart.locator('canvas')).toHaveCount(0);
+  await toolbar.getByRole('button', { name: '5m', exact: true }).click();
+  await expect.poll(() => intervals.at(-1)).toBe('5m');
+  await expect(toolbar.getByRole('button', { name: '5m', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(chart.locator('canvas').first()).toBeVisible();
+  await delayed!.fulfill({ json: { symbol: 'SOLUSDT', interval: '1m', klines: [] } });
+  await expect(chart.getByRole('status')).toHaveCount(0);
+  await expect(chart.locator('canvas').first()).toBeVisible();
+
+  for (const interval of ['15m', '1d']) {
+    await toolbar.getByRole('button', { name: interval, exact: true }).click();
+    await expect.poll(() => intervals.at(-1)).toBe(interval);
+    await expect(toolbar.getByRole('button', { name: interval, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(chart.locator('canvas').first()).toBeVisible();
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   await page.getByTestId('fibo-open-decision').click();
 
   const banner = page.getByTestId('fibo-provenance-banner');
