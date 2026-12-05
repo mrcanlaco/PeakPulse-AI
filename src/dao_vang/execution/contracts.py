@@ -6,7 +6,7 @@ import hashlib
 import json
 import math
 from datetime import datetime, timezone
-from decimal import ROUND_DOWN, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Literal
 
@@ -31,9 +31,11 @@ def floor_step(value: float, step: str) -> float:
     size = Decimal(step)
     if not size.is_finite() or size <= 0 or not math.isfinite(value) or value < 0:
         raise ValueError("invalid_precision")
-    return float(
-        (Decimal(str(value)) / size).to_integral_value(rounding=ROUND_DOWN) * size
-    )
+    steps = Decimal(str(value)) / size
+    nearest = steps.to_integral_value(rounding=ROUND_HALF_UP)
+    if abs(steps - nearest) <= Decimal("1e-9"):
+        return float(nearest * size)
+    return float(steps.to_integral_value(rounding=ROUND_DOWN) * size)
 
 
 class ClosedBar(BaseModel):

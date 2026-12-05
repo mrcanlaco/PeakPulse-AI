@@ -499,3 +499,29 @@ def test_paper_oos_reader_singleton_reuses_incremental_instance(tmp_path: Path) 
     assert r1 is not None
     assert r1 is r2
     api_server._PAPER_OOS_READERS.clear()
+
+
+def test_watchdog_treats_zero_second_heartbeat_as_healthy(tmp_path: Path, monkeypatch: Any) -> None:
+    watchdog = _load_watchdog_module()
+    now_ts = 1_800_000_000.0
+    now_iso = datetime.fromtimestamp(now_ts, tz=timezone.utc).isoformat()
+
+    def _fake_http(url: str, timeout: float = 20.0, retries: int = 2) -> dict | None:
+        if url.endswith("/api/fibo-short/paper-oos"):
+            return {
+                "status": "ok",
+                "health": {"code": "ACTIVE_OK", "heartbeat_age_sec": 0.0},
+                "study": {"engine_clock_utc": now_iso},
+            }
+        if url.endswith("/api/fibo-short/snapshot"):
+            return {"status": "ok", "updated_at": now_iso, "shadow_comparison": {"updated_at": now_iso, "tracks": [1, 2, 3, 4, 5]}}
+        if "execution/dashboard" in url:
+            return {"healthy": True, "pause": {"reason": None}}
+        return {"latest": {"slot_vn": "ok"}}
+
+    monkeypatch.setattr(watchdog, "_http_json", _fake_http)
+    monkeypatch.setattr(watchdog.time, "time", lambda: now_ts)
+
+    res = watchdog.run_check(runtime_dir=tmp_path, api_base="http://127.0.0.1:18000", apply=False)
+    assert res["healthy"] is True
+    assert res["issues"] == []

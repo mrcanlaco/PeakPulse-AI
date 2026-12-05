@@ -7,6 +7,7 @@ attestation is claimed. Consequently this broker alone cannot unlock live.
 from __future__ import annotations
 
 import time
+from decimal import Decimal
 from typing import Any
 
 from .binance_api import BinanceExecutionClient
@@ -175,8 +176,9 @@ class PaperBroker:
                 return
             qty = min(qty, abs(position["positionAmt"]))
             self.data["wallet"] += qty * (position["entryPrice"] - price)
-            position["positionAmt"] += qty
-            if abs(position["positionAmt"]) < 1e-12:
+            rem_amt = Decimal(str(position["positionAmt"])) + Decimal(str(qty))
+            position["positionAmt"] = float(rem_amt)
+            if abs(rem_amt) < Decimal("1e-12"):
                 del self.data["positions"][symbol]
         fee = qty * price * self.config.fee_rate
         self.data["wallet"] -= fee

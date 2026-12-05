@@ -255,7 +255,8 @@ def run_check(*, runtime_dir: Path, api_base: str, apply: bool) -> dict:
     else:
         health = paper.get("health") or {}
         study = paper.get("study") or {}
-        hb_age = float(health.get("heartbeat_age_sec") or 9999.0)
+        raw_hb = health.get("heartbeat_age_sec")
+        hb_age = float(raw_hb) if raw_hb is not None else 9999.0
         eng_utc = str(study.get("engine_clock_utc") or "")
         bar_lag = 0.0
         if eng_utc:

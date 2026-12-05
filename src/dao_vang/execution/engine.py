@@ -7,6 +7,7 @@ import math
 import time
 from contextlib import nullcontext
 from datetime import datetime
+from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
 
 from dao_vang.scanner.healthcheck import inspect_heartbeat
@@ -344,6 +345,26 @@ class ExecutionEngine:
                 )
                 tp = None
             else:
+                # Defensive self-heal: if final staged TP filled and <= 1 step_size dust remains
+                # (e.g. from legacy IEEE-754 rounding), close residual dust cleanly at market.
+                step_f = float(trade["rules"]["step_size"])
+                if staged_plan and qty <= step_f * 1.5 + 1e-12 and not trade.get("close_id"):
+                    trade["auto_close_reason"] = "staged_tp_dust_cleanup"
+                    trade["close_id"] = "dv-c-" + trade["id"][:24]
+                    trade["manual_close_requested"] = True
+                    self.store.trade(trade)
+                    self.store.record(
+                        "staged_tp_dust_cleanup",
+                        {"trade": trade["id"], "symbol": trade["symbol"], "dust_qty": qty},
+                    )
+                    self.broker.submit(
+                        trade["symbol"],
+                        trade["close_id"],
+                        "BUY",
+                        format_to_step(qty, trade["rules"]["step_size"]),
+                        reduce_only=True,
+                    )
+                    return
                 raise ValueError("tp_filled_but_position_remains")
 
         # Automated risk exit checks (Ratchet SL, Stop Loss, Trailing TP, Max Hold Time)
@@ -430,7 +451,9 @@ class ExecutionEngine:
             return []
         q1 = floor_step(filled_qty * 0.50, step)
         q2 = floor_step(filled_qty * 0.30, step)
-        q3 = floor_step(max(0.0, filled_qty - q1 - q2), step)
+        step_dec = Decimal(step)
+        rem_dec = max(Decimal("0"), Decimal(str(filled_qty)) - Decimal(str(q1)) - Decimal(str(q2)))
+        q3 = float((rem_dec / step_dec).to_integral_value(rounding=ROUND_DOWN) * step_dec)
         legs = [
             {"name": "tp1", "price": tp1, "qty": q1},
             {"name": "tp2", "price": tp2, "qty": q2},

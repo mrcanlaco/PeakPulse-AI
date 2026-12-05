@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — Vá Lỗi Làm Tròn Dust `TP3` (IEEE-754) Trên `ExecutionEngine` & Lỗi `heartbeat_age_sec == 0.0` Ở Watchdog
+- **Loại bỏ dư `1 step_size` dust khi khớp sạch 3 chặng Limit TP (`src/dao_vang/execution/contracts.py`, `paper.py`, `engine.py`):** Chuyển phép tính phần dư chặng `tp3` (`filled_qty - q1 - q2`) và phép cộng/trừ `positionAmt` trong `PaperBroker` sang `Decimal` chính xác tuyệt đối, bổ sung dung sai IEEE-754 (`<= 1e-9` bước) cho `floor_step`, đồng thời thêm cơ chế tự thanh lý sạch phần dư `<= 1.5 × step_size` (nếu còn sót từ lệnh cũ) thay vì kẹt `reconciliation_required` trong khi vẫn khóa an toàn fail-closed với mọi sai lệch vị thế thực sự.
+- **Sửa lỗi truthy `0.0 or 9999.0` ở Watchdog (`scripts/shadow_hourly_watchdog.py`):** Phân biệt rõ `heartbeat_age_sec == 0.0` (nhịp tim vừa cập nhật tức thời) với `None` để chấm dứt hoàn toàn việc khởi động lại nhầm `daovang-oracle-paper_oos`.
+
 ### Fixed — Tối Ưu Singleton `PaperReader` (~100× Nhanh Hơn) & Chống Restart Nhầm `paper_oos` Ở Watchdog
 - **Loại bỏ tái quét toàn bộ SQLite `112 MB` mỗi lượt gọi `/api/fibo-short/paper-oos` (`src/dao_vang/web/api_server.py`):** Chuyển từ khởi tạo mới `PaperReader()` (quét lại từ `seq = 1` đến `14,671+` trên mỗi request, tốn `~1.94s` và chạm ngưỡng `11.5s` lúc đầu giờ) sang **singleton tăng dần `_get_paper_oos_reader`** kèm single-flight cache `5 giây` và xử lý sạch `BrokenPipeError`; giữ nguyên 100% kiểm chứng chuỗi `SHA-256` tăng dần mà không sửa bất kỳ dữ liệu nào của 12 TK `paper_oos_v1`.
 - **Chống khởi động lại nhầm daemon khỏe & tránh giờ đóng nến `:00` (`scripts/shadow_hourly_watchdog.py`, `scripts/deploy_oracle_server.py`):** Nâng timeout HTTP watchdog lên `20s` (kèm retry), bổ sung đối chiếu trực tiếp `STATUS.json` trên đĩa để tuyệt đối không restart `daovang-oracle-paper_oos` khi chỉ do timeout phía web, và dời lịch cron watchdog từ `:00` sang `:02` sau thời điểm đóng nến giờ.
