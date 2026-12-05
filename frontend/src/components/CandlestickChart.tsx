@@ -61,6 +61,9 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
   onIntervalChange,
 }) => {
   const { language, t } = useTranslation();
+  const tr = (vi: string, en: string, zh: string, ko: string) => ({ vi, en, zh, ko })[language];
+  const on = tr('Bật', 'ON', '开启', '켜짐');
+  const off = tr('Tắt', 'OFF', '关闭', '꺼짐');
   const chartShellRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<any>(null);
@@ -657,7 +660,8 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
           <button
             type="button"
             className={`${toolButtonClass} ${settingsMenuOpen ? 'border-slate-500 text-slate-200' : 'text-slate-500'}`}
-            title="Settings"
+            title={t('ws_tab_settings')}
+            aria-label={t('ws_tab_settings')}
             onClick={() => setSettingsMenuOpen(value => !value)}
           >
             <Settings className="h-3.5 w-3.5" />
@@ -670,8 +674,8 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
                   className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[10px] transition hover:bg-slate-800 ${showTradeSetup ? 'text-amber-400' : 'text-slate-300'}`}
                   onClick={() => setShowTradeSetup(v => !v)}
                 >
-                  <span>Trade Setup</span>
-                  <span className="font-mono">{showTradeSetup ? 'ON' : 'OFF'}</span>
+                  <span>{tr('Thiết lập giao dịch', 'Trade Setup', '交易计划', '거래 설정')}</span>
+                  <span className="font-mono">{showTradeSetup ? on : off}</span>
                 </button>
                 <button
                   type="button"
@@ -679,15 +683,15 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
                   onClick={() => setShowEMA(v => !v)}
                 >
                   <span>EMAs (20, 50)</span>
-                  <span className="font-mono">{showEMA ? 'ON' : 'OFF'}</span>
+                  <span className="font-mono">{showEMA ? on : off}</span>
                 </button>
                 <button
                   type="button"
                   className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[10px] transition hover:bg-slate-800 ${showVolume ? 'text-amber-400' : 'text-slate-300'}`}
                   onClick={() => setShowVolume(v => !v)}
                 >
-                  <span>Volume</span>
-                  <span className="font-mono">{showVolume ? 'ON' : 'OFF'}</span>
+                  <span>{tr('Khối lượng', 'Volume', '成交量', '거래량')}</span>
+                  <span className="font-mono">{showVolume ? on : off}</span>
                 </button>
                 <div className="my-1 border-t border-slate-700/50"></div>
                 <button
@@ -696,7 +700,7 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
                   onClick={() => setCrosshairMode(mode => mode === 'magnet' ? 'normal' : mode === 'normal' ? 'hidden' : 'magnet')}
                 >
                   <span>{t('chart_crosshair_title')}</span>
-                  <span className="font-mono capitalize">{crosshairMode}</span>
+                  <span className="font-mono capitalize">{t(`chart_crosshair_${crosshairMode}`)}</span>
                 </button>
                 <button
                   type="button"
@@ -704,7 +708,7 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
                   onClick={() => setGridVisible(v => !v)}
                 >
                   <span>{t('chart_toggle_grid')}</span>
-                  <span className="font-mono">{gridVisible ? 'ON' : 'OFF'}</span>
+                  <span className="font-mono">{gridVisible ? on : off}</span>
                 </button>
                 <button
                   type="button"
@@ -712,7 +716,7 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
                   onClick={() => applyPriceScaleMode(!priceAutoScale)}
                 >
                   <span>{t('chart_auto_scale_btn')}</span>
-                  <span className="font-mono">{priceAutoScale ? 'ON' : 'OFF'}</span>
+                  <span className="font-mono">{priceAutoScale ? on : off}</span>
                 </button>
               </div>
             </div>

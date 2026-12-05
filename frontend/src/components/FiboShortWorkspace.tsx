@@ -692,17 +692,17 @@ interface SignalGateEvaluation {
   impDropPct: number;
   waveKer: number;
   impKer: number;
-  failReasonsVi: string[];
+  failReasons: string[];
   gates: Array<{
     step: number;
-    shortLabel: string;
     title: string;
     detail: string;
     passed: boolean;
   }>;
 }
 
-const evaluateSignalGateChecklist = (item: FiboShortSignalItem): SignalGateEvaluation => {
+const evaluateSignalGateChecklist = (item: FiboShortSignalItem, language: Language = 'vi'): SignalGateEvaluation => {
+  const tr = (vi: string, en: string, zh: string, ko: string) => ({ vi, en, zh, ko })[language];
   const rawPump = Number(item.wave?.prior_pump_pct ?? 0);
   const priorPumpPct = rawPump <= 5.0 ? rawPump * 100 : rawPump;
   const rawDrop = Number(item.wave?.impulse_drop_pct ?? 0);
@@ -733,58 +733,76 @@ const evaluateSignalGateChecklist = (item: FiboShortSignalItem): SignalGateEvalu
   const isPaperEligible =
     isActionable && item.alpha_layers?.universe_tier === 'PIT_TOP50';
 
-  const failReasonsVi: string[] = [];
+  const failReasons: string[] = [];
   if (!f1ExpandedPass) {
-    failReasonsVi.push(
-      `Chưa gãy động lượng Carver PST & Wave KER thấp (${waveKer.toFixed(2)} < 0.65)`
+    failReasons.push(
+      `${tr("Chưa gãy động lượng Carver PST & Wave KER thấp", "Carver PST momentum has not broken and Wave KER is low", "Carver PST 动量尚未转弱且 Wave KER 偏低", "Carver PST 모멘텀 약화 미확인 및 낮은 Wave KER")} (${waveKer.toFixed(2)} < 0.65)`
     );
   }
   if (impDropPct < 6.0) {
-    failReasonsVi.push(`Biên độ nhịp sập yếu (-${impDropPct.toFixed(1)}% < 6.0%)`);
+    failReasons.push(`${tr("Biên độ nhịp sập yếu", "Impulse drop too small", "下跌波幅不足", "하락 파동 폭 부족")} (-${impDropPct.toFixed(1)}% < 6.0%)`);
   }
   if (impKer < 0.50) {
-    failReasonsVi.push(`Nhịp sập giật cục, thiếu lực xả (Impulse KER ${impKer.toFixed(2)} < 0.50)`);
+    failReasons.push(`${tr("Nhịp sập giật cục, thiếu lực xả", "Choppy impulse with weak selling", "下跌波动不流畅，卖压不足", "불규칙한 하락 파동과 약한 매도세")} (Impulse KER ${impKer.toFixed(2)} < 0.50)`);
   }
   if (!cond2Break) {
-    failReasonsVi.push('Nến H1 mới đóng đỏ (ĐK1), chưa phá đáy nến H1 trước (ĐK2)');
+    failReasons.push(tr("Nến H1 mới đóng đỏ (ĐK1), chưa phá đáy nến H1 trước (ĐK2)", "H1 closed lower (condition 1), with no break of the previous H1 low (condition 2)", "H1 收阴（条件 1），尚未跌破前一根 H1 低点（条件 2）", "H1 음봉 마감(조건 1), 직전 H1 저점 미돌파(조건 2)"));
   }
   if (maxFibo > 0.786) {
-    failReasonsVi.push(`Nhịp hồi vượt mốc Fibo 0.786 (${maxFibo.toFixed(3)})`);
+    failReasons.push(`${tr("Nhịp hồi vượt mốc Fibo 0.786", "Pullback exceeded Fibo 0.786", "反弹超过 Fibo 0.786", "되돌림이 Fibo 0.786 초과")} (${maxFibo.toFixed(3)})`);
   }
   if (!slCapPass) {
-    failReasonsVi.push('Khoảng cách SL Mốc 6 vượt trần 12%');
+    failReasons.push(tr("Khoảng cách SL Mốc 6 vượt trần 12%", "Level 6 stop distance exceeds the 12% cap", "第 6 档止损距离超过 12% 上限", "6단계 손절 거리가 12% 상한 초과"));
   }
   if (!pumpPass50) {
-    failReasonsVi.push(`Sóng tăng/hồi trước đỉnh quá nhỏ (+${priorPumpPct.toFixed(1)}% < 5.0% chuẩn v4.0.21)`);
+    failReasons.push(`${tr("Sóng tăng/hồi trước đỉnh quá nhỏ", "Pre-peak advance or rebound too small", "峰值前涨幅或反弹不足", "고점 전 상승 또는 반등 폭 부족")} (+${priorPumpPct.toFixed(1)}% < 5.0% ${tr("chuẩn v4.0.21", "v4.0.21 minimum", "v4.0.21 最低要求", "v4.0.21 최소 기준")})`);
   }
+
+  const pumpGateHint = !pumpPass50
+    ? tr('Dưới ngưỡng +5%', 'Below +5% threshold', '低于 +5% 门槛', '+5% 기준 미달')
+    : priorPumpPct >= 50.0
+      ? tr('Biên độ lớn ≥ 50%', 'Large move ≥ 50%', '大幅上涨 ≥ 50%', '큰 상승 폭 ≥ 50%')
+      : tr(
+          'Đạt chuẩn sóng downtrend ≥ 5%',
+          'Meets downtrend setup minimum ≥ 5%',
+          '达到下跌结构最低涨幅 ≥ 5%',
+          '하락 추세 조건의 최소 상승 폭 ≥ 5% 충족',
+        );
+  const pstCaption = pstPass
+    ? tr('Đạt', 'Passed', '达标', '충족')
+    : tr('Chưa gãy', 'Momentum intact', '动量未转弱', '모멘텀 유지');
+  const h1BreakCaption = cond2Break
+    ? tr('Đã phá đáy H1 trước', 'Broke the previous H1 low', '已跌破前一根 H1 低点', '직전 H1 저점 하향 돌파')
+    : tr('Chưa phá đáy H1 trước', 'Previous H1 low still intact', '尚未跌破前一根 H1 低点', '직전 H1 저점 미돌파');
 
   const gates = [
     {
       step: 1,
-      shortLabel: `1. Sóng +${priorPumpPct.toFixed(0)}%`,
-      title: 'Cổng 1 · Sóng Bơm / Nhịp Hồi Trước Đỉnh (F1A ≥ +5%)',
-      detail: `Tăng +${priorPumpPct.toFixed(1)}% trước đỉnh (${pumpPass50 ? priorPumpPct >= 50.0 ? 'Biên độ lớn ≥ 50%' : 'Đạt chuẩn sóng downtrend ≥ 5%' : 'Dưới ngưỡng +5%'})`,
+      title: tr("Cổng 1 · Sóng Bơm / Nhịp Hồi Trước Đỉnh (F1A ≥ +5%)", "Gate 1 · Pre-peak advance or rebound (F1A ≥ +5%)", "门槛 1 · 峰值前上涨或反弹（F1A ≥ +5%）", "게이트 1 · 고점 전 상승 또는 반등 (F1A ≥ +5%)"),
+      detail: `${tr(
+        `Tăng +${priorPumpPct.toFixed(1)}% trước đỉnh`,
+        `Rise before peak: +${priorPumpPct.toFixed(1)}%`,
+        `峰值前涨幅：+${priorPumpPct.toFixed(1)}%`,
+        `고점 전 상승 폭: +${priorPumpPct.toFixed(1)}%`,
+      )} (${pumpGateHint})`,
       passed: pumpPass50,
     },
     {
       step: 2,
-      shortLabel: '2. Carver/Wave',
-      title: 'Cổng 2 · Suy Yếu Động Lượng Carver PST & Wave KER (F1B/F1C)',
-      detail: `Carver PST: ${pstPass ? 'Đạt' : 'Chưa gãy'} · Wave KER: ${waveKer.toFixed(2)} (Cần PST+KER≥0.35 hoặc KER≥0.65)`,
+      title: tr("Cổng 2 · Suy Yếu Động Lượng Carver PST & Wave KER (F1B/F1C)", "Gate 2 · Carver PST momentum weakening and Wave KER (F1B/F1C)", "门槛 2 · Carver PST 动量转弱与 Wave KER（F1B/F1C）", "게이트 2 · Carver PST 모멘텀 약화 및 Wave KER (F1B/F1C)"),
+      detail: `Carver PST: ${pstCaption} · Wave KER: ${waveKer.toFixed(2)} (${tr("Cần PST+KER≥0.35 hoặc KER≥0.65", "Requires PST + KER ≥ 0.35 or KER ≥ 0.65", "要求 PST 与 KER ≥ 0.35，或 KER ≥ 0.65", "PST 및 KER ≥ 0.35 또는 KER ≥ 0.65 필요")})`,
       passed: f1ExpandedPass,
     },
     {
       step: 3,
-      shortLabel: `3. Lực sập (${impKer.toFixed(2)})`,
-      title: 'Cổng 3 · Độ Dứt Khoát Nhịp Sập (F2: Sập ≥ 6% & Impulse KER ≥ 0.50)',
-      detail: `Biên độ sập: -${impDropPct.toFixed(1)}% (Cần ≥ 6%) · Impulse KER: ${impKer.toFixed(2)} (Cần ≥ 0.50)`,
+      title: tr("Cổng 3 · Độ Dứt Khoát Nhịp Sập (F2: Sập ≥ 6% & Impulse KER ≥ 0.50)", "Gate 3 · Impulse strength (F2: drop ≥ 6% & Impulse KER ≥ 0.50)", "门槛 3 · 下跌冲量强度（F2：跌幅 ≥ 6%，Impulse KER ≥ 0.50）", "게이트 3 · 하락 충격 강도 (F2: 하락 ≥ 6%, Impulse KER ≥ 0.50)"),
+      detail: `${tr("Biên độ sập:", "Impulse drop:", "下跌波幅：", "하락 폭:")} -${impDropPct.toFixed(1)}% (${tr("Cần ≥ 6%", "Requires ≥ 6%", "要求 ≥ 6%", "≥ 6% 필요")}) · Impulse KER: ${impKer.toFixed(2)} (${tr("Cần ≥ 0.50", "Requires ≥ 0.50", "要求 ≥ 0.50", "≥ 0.50 필요")})`,
       passed: f2ImpulsePass,
     },
     {
       step: 4,
-      shortLabel: '4. H1 Phá đáy',
-      title: 'Cổng 4 · H1 Đóng Đỏ Phá Đáy Cấu Trúc (ĐK2) & Trần SL ≤ 12%',
-      detail: `${cond2Break ? 'Đã phá đáy H1 trước' : 'Chưa phá đáy H1 trước'} · Đỉnh hồi Fibo ${maxFibo.toFixed(3)} (≤ 0.786) · SL +${(item.trade_setup?.sl_m6_pct ?? item.trade_setup?.stop_loss_pct ?? 0).toFixed(2)}%`,
+      title: tr("Cổng 4 · H1 Đóng Đỏ Phá Đáy Cấu Trúc (ĐK2) & Trần SL ≤ 12%", "Gate 4 · H1 bearish close below the prior low (condition 2) and SL ≤ 12%", "门槛 4 · H1 收阴并跌破前低（条件 2），止损 ≤ 12%", "게이트 4 · H1 음봉 마감 및 직전 저점 돌파 (조건 2), 손절 ≤ 12%"),
+      detail: `${h1BreakCaption} · ${tr("Đỉnh hồi Fibo", "Fibo pullback peak", "Fibo 反弹高点", "Fibo 되돌림 고점")} ${maxFibo.toFixed(3)} (≤ 0.786) · SL +${(item.trade_setup?.sl_m6_pct ?? item.trade_setup?.stop_loss_pct ?? 0).toFixed(2)}%`,
       passed: h1BreakPass,
     },
   ];
@@ -803,7 +821,7 @@ const evaluateSignalGateChecklist = (item: FiboShortSignalItem): SignalGateEvalu
     impDropPct,
     waveKer,
     impKer,
-    failReasonsVi,
+    failReasons,
     gates,
   };
 };
@@ -1039,6 +1057,38 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
       cancelled = true;
     };
   }, [selectedSignal?.symbol, chartInterval]);
+
+  const detailStageCopy: Record<FiboShortSignalItem['stage'], string> = {
+    FIRED_CONFIRMED_SHORT: tr(
+      'Nến H1 đã đóng đỏ trong vùng Fibo (chuẩn M1 cũ), nhưng tín hiệu chưa đủ điều kiện vào lệnh theo v4.0.21.',
+      'H1 closed lower in the Fibo zone (legacy M1 criteria). The signal has yet to qualify under v4.0.21.',
+      'H1 在 Fibo 区域收阴（旧版 M1 标准），但信号尚未满足 v4.0.21 入场条件。',
+      'H1이 Fibo 구간에서 음봉으로 마감했습니다 (기존 M1 기준). v4.0.21 진입 조건은 아직 충족하지 못했습니다.',
+    ),
+    ARMED_IN_FIBO_ZONE: tr(
+      'Giá đã vào vùng Fibo và đang chờ xác nhận H1.',
+      'Price has reached the Fibo zone and is awaiting H1 confirmation.',
+      '价格已进入 Fibo 区域，正在等待 H1 确认。',
+      '가격이 Fibo 구간에 도달했으며 H1 확인을 기다리고 있습니다.',
+    ),
+    WATCHING_PULLBACK: tr(
+      'Đang theo dõi nhịp hồi về vùng Fibo.',
+      'Watching for a pullback into the Fibo zone.',
+      '正在观察价格是否回撤至 Fibo 区域。',
+      'Fibo 구간으로 되돌림을 관찰 중입니다.',
+    ),
+    INVALIDATED: tr(
+      'Tín hiệu đã mất hiệu lực.',
+      'This signal is invalidated.',
+      '此信号已失效。',
+      '이 시그널은 무효화되었습니다.',
+    ),
+  };
+
+  const selectedGates = useMemo(
+    () => selectedSignal ? evaluateSignalGateChecklist(selectedSignal, language) : null,
+    [selectedSignal, language],
+  );
 
   const chartTradeSetup: TradeSetup | undefined = useMemo(() => {
     if (!selectedSignal) return undefined;
@@ -1738,11 +1788,13 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                       : typeof item.alpha_layers?.funding_rate === 'number'
                       ? item.alpha_layers.funding_rate * 10000
                       : null;
-                  const gateEval = evaluateSignalGateChecklist(item);
+                  const gateEval = evaluateSignalGateChecklist(item, language);
 
                   return (
                     <div
                       key={item.id}
+                      data-testid="fibo-signal-card"
+                      data-signal-id={item.id}
                       onClick={() => setSelectedId(item.id)}
                       className={`cursor-pointer rounded-xl p-3 border transition ${
                         isSelected
@@ -1821,7 +1873,9 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                           </span>
                         ) : (
                           <span className="px-2 py-0.5 text-[10px] font-medium rounded bg-slate-900 text-slate-400 border border-slate-800">
-                            {tr('Chờ hồi Fibo', 'Watching pullback', '等待回撤', '되돌림 대기')}
+                            {item.stage === 'INVALIDATED'
+                              ? tr('Mất hiệu lực', 'Invalidated', '已失效', '무효화')
+                              : tr('Chờ hồi Fibo', 'Watching pullback', '等待回撤', '되돌림 대기')}
                           </span>
                         )}
 
@@ -1869,10 +1923,10 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                         </div>
                       </div>
 
-                      {isFired && !gateEval.isActionable && gateEval.failReasonsVi.length > 0 ? (
-                        <div className="mt-1.5 text-[10px] text-rose-300/80 truncate" title={gateEval.failReasonsVi.join(' · ')}>
+                      {isFired && !gateEval.isActionable && gateEval.failReasons.length > 0 ? (
+                        <div className="mt-1.5 text-[10px] text-rose-300/80 truncate" title={gateEval.failReasons.join(' · ')}>
                           <span className="text-slate-500">{tr('Lọc:', 'Blocked:', '拦截:', '차단:')}</span>{' '}
-                          <span lang="vi" translate="no">{gateEval.failReasonsVi.slice(0, 2).join(' · ')}</span>
+                          {gateEval.failReasons.slice(0, 2).join(' · ')}
                         </div>
                       ) : (
                         <div className="mt-1.5 text-[10px] text-slate-400 truncate">
@@ -1887,8 +1941,8 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
           </div>
 
           {/* Right Column: Selected Signal Detail, 4-Factor Physics, Risk Sizing & Chart */}
-          <div className="lg:col-span-7 space-y-4">
-            {selectedSignal ? (
+          <div className="lg:col-span-7 space-y-4" data-testid="fibo-signal-detail" data-signal-id={selectedSignal?.id} data-signal-stage={selectedSignal?.stage}>
+            {selectedSignal && selectedGates ? (
               <>
                 <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1901,7 +1955,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                         {selectedSignal.symbol}
                       </button>
                       <span className="px-2 py-0.5 text-xs font-mono font-bold rounded bg-slate-950 text-slate-200 border border-slate-700">
-                        Giá: {formatPrice(selectedSignal.current_price)}
+                        {tr("Giá:", "Price:", "价格：", "가격:")} {formatPrice(selectedSignal.current_price)}
                       </span>
                       <span className="px-2 py-0.5 text-xs font-mono font-bold rounded bg-indigo-950/90 text-indigo-300 border border-indigo-700/50">
                         {selectedSignal.higher_timeframe.toUpperCase()} → H1
@@ -1921,7 +1975,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                         onClick={() => onSelectCoin?.(selectedSignal.symbol, selectedFiboHandoff)}
                         className="px-2.5 py-0.5 text-xs font-bold rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition cursor-pointer"
                       >
-                        {selectedFiboHandoff?.isActionable ? 'Mở Biểu Đồ & Lệnh →' : 'Xem Biểu Đồ →'}
+                        {selectedFiboHandoff?.isActionable ? tr("Mở Biểu Đồ & Lệnh →", "Open Chart & Order Setup →", "打开图表与交易计划 →", "차트 및 주문 설정 열기 →") : tr("Xem Biểu Đồ →", "View Chart →", "查看图表 →", "차트 보기 →")}
                       </button>
                     </div>
 
@@ -1931,13 +1985,14 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                           key={iv}
                           type="button"
                           onClick={() => setChartInterval(iv)}
+                          aria-pressed={chartInterval === iv}
                           className={`px-2.5 py-1 rounded text-xs font-mono font-bold transition ${
                             chartInterval === iv
                               ? 'bg-amber-500 text-slate-950'
                               : 'text-slate-400 hover:text-slate-200'
                           }`}
                         >
-                          Khung {iv.toUpperCase()}
+                          {tr("Khung", "Timeframe", "周期", "시간봉")} {iv.toUpperCase()}
                         </button>
                       ))}
                     </div>
@@ -1945,21 +2000,20 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
 
                   {/* Action Verdict Banner: Make it 100% clear whether to enter or stand aside */}
                   {(() => {
-                    const selEval = evaluateSignalGateChecklist(selectedSignal);
-                    if (selEval.isActionable) {
+                    if (selectedGates.isActionable) {
                       return (
                         <div className="bg-emerald-950/50 border border-emerald-500/50 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                           <div className="text-xs text-emerald-200">
                             <div className="font-extrabold text-emerald-300 text-sm flex items-center gap-1.5">
                               <CheckCircle2 className="w-4 h-4 shrink-0" />
-                              KẾT LUẬN: ĐỦ CHUẨN VÀO LỆNH SHORT ({(POLICY_META[selectedSignal.primary_policy || ''] || POLICY_META.sniper_risk).label})
+                              {tr("KẾT LUẬN: ĐỦ CHUẨN VÀO LỆNH SHORT", "VERDICT: QUALIFIED FOR SHORT ENTRY", "结论：满足做空入场条件", "판정: 숏 진입 조건 충족")} ({(POLICY_META[selectedSignal.primary_policy || ''] || POLICY_META.sniper_risk).label})
                             </div>
                             <div className="text-[11px] text-emerald-200/90 mt-0.5">
-                              Đã vượt qua trọn vẹn cả 4 cổng chuẩn v4.0.21 (F1A Sóng bơm/hồi ≥ 5% · F1B/C Carver/Wave · F2 Sập ≥ 6% & KER ≥ 0.50 · F3/F4 H1 Phá đáy & SL 0.886 ≤ 12%).
+                              {tr("Đã vượt qua trọn vẹn cả 4 cổng chuẩn v4.0.21 (F1A Sóng bơm/hồi ≥ 5% · F1B/C Carver/Wave · F2 Sập ≥ 6% & KER ≥ 0.50 · F3/F4 H1 Phá đáy & SL 0.886 ≤ 12%).", "Passed all four v4.0.21 gates (F1A advance/rebound ≥ 5% · F1B/C Carver/Wave · F2 drop ≥ 6% & KER ≥ 0.50 · F3/F4 H1 low break & SL 0.886 ≤ 12%).", "通过 v4.0.21 全部四道门槛（F1A 上涨或反弹 ≥ 5% · F1B/C Carver/Wave · F2 跌幅 ≥ 6% 且 KER ≥ 0.50 · F3/F4 H1 跌破前低且 SL 0.886 ≤ 12%）。", "v4.0.21의 네 가지 게이트를 모두 통과했습니다 (F1A 상승/반등 ≥ 5% · F1B/C Carver/Wave · F2 하락 ≥ 6% 및 KER ≥ 0.50 · F3/F4 H1 전저점 하향 돌파 및 SL 0.886 ≤ 12%).")}
                             </div>
                           </div>
                           <div className="bg-slate-950/90 border border-emerald-500/40 rounded-lg px-3 py-1.5 text-right font-mono shrink-0">
-                            <div className="text-[10px] text-slate-400">Đi vốn khuyến nghị (0.5%R)</div>
+                            <div className="text-[10px] text-slate-400">{tr("Đi vốn khuyến nghị (0.5%R)", "Suggested size (0.5%R)", "建议仓位（0.5%R）", "권장 비중 (0.5%R)")}</div>
                             <div className="text-sm font-black text-emerald-300">
                               {(selectedSignal.trade_setup.recommended_notional_pct ?? 10).toFixed(2)}% NAV
                             </div>
@@ -1972,22 +2026,22 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="font-extrabold text-rose-300 text-xs sm:text-sm flex items-center gap-1.5">
                             <XCircle className="w-4 h-4 shrink-0 text-rose-400" />
-                            KẾT LUẬN: ĐỨNG NGOÀI — KHÔNG VÀO LỆNH (CHỈ THEO DÕI CẤU TRÚC SÓNG)
+                            {tr("KẾT LUẬN: ĐỨNG NGOÀI — KHÔNG VÀO LỆNH (CHỈ THEO DÕI CẤU TRÚC SÓNG)", "VERDICT: STAND ASIDE — MONITOR THE WAVE ONLY", "结论：暂不入场，仅观察波段结构", "판정: 진입 보류 — 파동 구조만 관찰")}
                           </div>
                           <span className="px-2 py-0.5 rounded bg-slate-950 text-slate-300 border border-slate-700 text-[11px] font-mono font-bold">
-                            {tr("Đi vốn", "Sizing", "定仓", "비중")} khuyến nghị: 0% NAV
+                            {tr("Đi vốn khuyến nghị:", "Suggested size:", "建议仓位：", "권장 비중:")} 0% NAV
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-300">
-                          Mã này {selectedSignal.stage === 'FIRED_CONFIRMED_SHORT' ? 'đã có nến H1 đóng đỏ trong vùng Fibo (chuẩn M1 cũ)' : 'đang trong quá trình hồi về vùng Fibo'}, nhưng <b>bị hệ thống v4.0.21 chặn không vào lệnh</b> vì thiếu các điều kiện bắt buộc sau:
+                          {detailStageCopy[selectedSignal.stage]}
                         </div>
                         <div className="flex flex-wrap gap-1.5 pt-0.5">
-                          {selEval.failReasonsVi.map((reason, rIdx) => (
+                          {selectedGates.failReasons.map((reason, rIdx) => (
                             <span
                               key={rIdx}
                               className="px-2 py-0.5 rounded bg-rose-950/80 text-rose-200 border border-rose-700/60 text-[11px] font-mono"
                             >
-                              ✗ <span translate="no">{reason}</span>
+                              ✗ {reason}
                             </span>
                           ))}
                         </div>
@@ -2003,32 +2057,32 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                           <Sparkles className="w-3.5 h-3.5 shrink-0" /> {tr("Điểm Hội Tụ 4 Tầng", "4-layer confluence score", "四层共振评分", "4단계 합류 점수")}
                         </span>
                         <span className="text-xs font-bold font-mono text-amber-300 shrink-0">
-                          {selectedSignal.score.toFixed(1)}/100 (Hạng {selectedSignal.conviction_tier || 'B'})
+                          {selectedSignal.score.toFixed(1)}/100 ({tr("Hạng", "Grade", "评级", "등급")} {selectedSignal.conviction_tier || 'B'})
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
                         <div className="bg-slate-900/90 p-2 rounded border border-slate-800">
-                          <div className="text-slate-400 text-[10px]">F1A · Sóng Bơm Trước</div>
+                          <div className="text-slate-400 text-[10px]">{tr("F1A · Sóng Bơm Trước", "F1A · Prior advance", "F1A · 前期上涨", "F1A · 이전 상승 파동")}</div>
                           <div className="text-slate-100 font-bold">
                             +{(selectedSignal.wave.prior_pump_pct * 100).toFixed(1)}% ({selectedSignal.alpha_layers?.L1_pump_exhaustion_pts ?? '—'}/25{points})
                           </div>
                         </div>
                         <div className="bg-slate-900/90 p-2 rounded border border-slate-800">
-                          <div className="text-slate-400 text-[10px]">F1C & F2 · Wave/Imp KER</div>
+                          <div className="text-slate-400 text-[10px]">{tr("F1C & F2 · Wave/Imp KER", "F1C & F2 · Wave/impulse KER", "F1C 与 F2 · 波段/冲量 KER", "F1C 및 F2 · 파동/충격 KER")}</div>
                           <div className="text-cyan-300 font-bold">
                             W:{(selectedSignal.wave.wave_ker ?? 0).toFixed(2)} · I:{(selectedSignal.wave.impulse_ker ?? 0).toFixed(2)} ({selectedSignal.alpha_layers?.L2_wave_impulse_physics_pts ?? '—'}/30{points})
                           </div>
                         </div>
                         <div className="bg-slate-900/90 p-2 rounded border border-slate-800">
-                          <div className="text-slate-400 text-[10px]">F1B · Carver EWMAC/Accel</div>
+                          <div className="text-slate-400 text-[10px]">{tr("F1B · Carver EWMAC/Accel", "F1B · Carver EWMAC/acceleration", "F1B · Carver EWMAC／加速度", "F1B · Carver EWMAC/가속도")}</div>
                           <div className="text-indigo-300 font-bold">
                             EW:{(selectedSignal.wave.peak_ewmac_16_64 ?? 0).toFixed(2)} · Ac:{(selectedSignal.wave.cur_accel_4_16 ?? 0).toFixed(2)} ({selectedSignal.alpha_layers?.L3_pst_momentum_collapse_pts ?? '—'}/25{points})
                           </div>
                         </div>
                         <div className="bg-slate-900/90 p-2 rounded border border-slate-800">
-                          <div className="text-slate-400 text-[10px]">F3 · Vol Hồi/Sập & H1</div>
+                          <div className="text-slate-400 text-[10px]">{tr("F3 · Vol Hồi/Sập & H1", "F3 · Pullback/drop volume & H1", "F3 · 反弹/下跌成交量与 H1", "F3 · 되돌림/하락 거래량 및 H1")}</div>
                           <div className="text-emerald-300 font-bold">
-                            Vol {(selectedSignal.h1_confirmation.pullback_vol_ratio ?? 1).toFixed(2)}x ({selectedSignal.alpha_layers?.L4_fibo_h1_trigger_pts ?? '—'}/20{points})
+                            {tr("Vol", "Vol", "成交量", "거래량")} {(selectedSignal.h1_confirmation.pullback_vol_ratio ?? 1).toFixed(2)}x ({selectedSignal.alpha_layers?.L4_fibo_h1_trigger_pts ?? '—'}/20{points})
                           </div>
                         </div>
                       </div>
@@ -2040,28 +2094,28 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                           <Gauge className="w-3.5 h-3.5 shrink-0" /> {tr("Quản Trị Rủi Ro v4.0.21", "v4.0.21 risk management", "v4.0.21 风险管理", "v4.0.21 리스크 관리")}
                         </span>
                         <span className="px-2 py-0.5 text-[10px] font-mono font-semibold rounded bg-emerald-950/80 text-emerald-300 border border-emerald-700/40 shrink-0 whitespace-nowrap">
-                          0.5% NAV/lệnh
+                          {tr("0.5% NAV/lệnh", "0.5% NAV per trade", "每笔交易 0.5% NAV", "거래당 NAV 0.5%")}
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
                         <div className="bg-slate-900/90 p-2 rounded border border-slate-800">
                           <div className="text-slate-400 text-[10px]">{tr("Khối Lượng Khuyến Nghị", "Suggested position size", "建议仓位", "권장 포지션 규모")}</div>
-                          {evaluateSignalGateChecklist(selectedSignal).isActionable ? (
+                          {selectedGates.isActionable ? (
                             <div className="text-emerald-300 font-black text-sm">
                               {(selectedSignal.trade_setup.recommended_notional_pct ?? 10).toFixed(2)}% NAV
-                              <span className="text-[10px] text-slate-400 font-normal ml-1">(Max 20%)</span>
+                              <span className="text-[10px] text-slate-400 font-normal ml-1">({tr("Max 20%", "Max 20%", "最高 20%", "최대 20%")})</span>
                             </div>
                           ) : (
                             <div className="text-slate-400 font-black text-sm">
                               0.00% NAV
                               <span className="text-[10px] text-rose-300 font-normal ml-1">
-                                (Nếu đạt chuẩn: {(selectedSignal.trade_setup.recommended_notional_pct ?? 10).toFixed(1)}%)
+                                ({tr("Nếu đạt chuẩn:", "If qualified:", "达标时：", "조건 충족 시:")} {(selectedSignal.trade_setup.recommended_notional_pct ?? 10).toFixed(1)}%)
                               </span>
                             </div>
                           )}
                         </div>
                         <div className="bg-slate-900/90 p-2 rounded border border-slate-800">
-                          <div className="text-slate-400 text-[10px]">SL Mốc 6 (Fibo 0.886)</div>
+                          <div className="text-slate-400 text-[10px]">{tr("SL Mốc 6 (Fibo 0.886)", "Level 6 SL (Fibo 0.886)", "第 6 档止损（Fibo 0.886）", "6단계 손절 (Fibo 0.886)")}</div>
                           <div className="text-rose-300 font-black text-sm">
                             {formatPrice(selectedSignal.trade_setup.sl_m6 ?? selectedSignal.trade_setup.stop_loss)}
                             <span className="text-[10px] text-rose-400 ml-1">
@@ -2070,20 +2124,20 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                           </div>
                         </div>
                         <div className="bg-slate-900/90 p-2 rounded border border-slate-800">
-                          <div className="text-slate-400 text-[10px]">R:R Chuẩn Mốc 6 (0.886)</div>
+                          <div className="text-slate-400 text-[10px]">{tr("R:R Chuẩn Mốc 6 (0.886)", "Level 6 R:R (0.886)", "第 6 档盈亏比（0.886）", "6단계 손익비 (0.886)")}</div>
                           <div className="text-amber-300 font-bold">
                             TP1 1:{(selectedSignal.trade_setup.rr_m6_tp1 ?? selectedSignal.trade_setup.rr_tp1).toFixed(2)} · TP2 1:{(selectedSignal.trade_setup.rr_m6_tp2 ?? selectedSignal.trade_setup.rr_tp2).toFixed(2)}
                           </div>
                         </div>
                         <div className="bg-slate-900/90 p-2 rounded border border-slate-800">
-                          <div className="text-slate-400 text-[10px]">Trần SL ≤ 12% & Horizon</div>
+                          <div className="text-slate-400 text-[10px]">{tr("Trần SL ≤ 12% & Horizon", "SL cap ≤ 12% and holding period", "止损上限 ≤ 12% 与持仓期限", "손절 상한 ≤ 12% 및 보유 기간")}</div>
                           <div className="text-slate-200 font-bold">
                             {selectedSignal.trade_setup.sl_within_cap !== false ? (
-                              <span className="text-emerald-400">ĐẠT TRẦN SL</span>
+                              <span className="text-emerald-400">{tr("ĐẠT TRẦN SL", "WITHIN SL CAP", "符合止损上限", "손절 상한 이내")}</span>
                             ) : (
-                              <span className="text-red-400">VƯỢT TRẦN 12%</span>
+                              <span className="text-red-400">{tr("VƯỢT TRẦN 12%", "ABOVE 12% CAP", "超过 12% 上限", "12% 상한 초과")}</span>
                             )}{' '}
-                            · Hold 24h/72h
+                            · {tr("Hold 24h/72h", "Hold 24h/72h", "持仓 24h/72h", "24h/72h 보유")}
                           </div>
                         </div>
                       </div>
@@ -2108,7 +2162,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
 
                   {/* 4-Gate v4.0.21 Verification Checklist */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                    {evaluateSignalGateChecklist(selectedSignal).gates.map((g) => (
+                    {selectedGates.gates.map((g) => (
                       <div
                         key={g.step}
                         className={`rounded-lg p-2.5 flex items-start gap-2 border ${
@@ -2130,7 +2184,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                                 g.passed ? 'bg-emerald-950 text-emerald-300' : 'bg-rose-950 text-rose-300'
                               }`}
                             >
-                              {g.passed ? 'ĐẠT' : 'CHƯA ĐẠT'}
+                              {g.passed ? tr("ĐẠT", "PASS", "达标", "충족") : tr("CHƯA ĐẠT", "FAIL", "未达标", "미충족")}
                             </span>
                           </div>
                           <div className="text-slate-300 mt-0.5 font-mono text-[11px]">{g.detail}</div>
@@ -2142,7 +2196,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                   {/* Trade Setup Levels */}
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2">
                     <div className="bg-slate-950 border border-amber-500/40 rounded-lg p-2.5">
-                      <div className="text-[10px] font-bold text-amber-300 uppercase">Entry (Short)</div>
+                      <div className="text-[10px] font-bold text-amber-300 uppercase">{tr("Entry (Short)", "Entry (Short)", "入场（做空）", "진입 (숏)")}</div>
                       <div className="text-sm font-black font-mono text-slate-100 mt-0.5">
                         {formatPrice(selectedSignal.trade_setup.entry_price)}
                       </div>
@@ -2150,43 +2204,43 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                     </div>
                     <div className="bg-slate-950 border border-red-500/40 rounded-lg p-2.5">
                       <div className="text-[10px] font-bold text-red-400 uppercase flex justify-between">
-                        <span>SL Mốc 6 (0.886)</span>
+                        <span>{tr("SL Mốc 6 (0.886)", "Level 6 SL (0.886)", "第 6 档止损（0.886）", "6단계 손절 (0.886)")}</span>
                         <span>+{(selectedSignal.trade_setup.sl_m6_pct ?? selectedSignal.trade_setup.stop_loss_pct).toFixed(1)}%</span>
                       </div>
                       <div className="text-sm font-black font-mono text-red-400 mt-0.5">
                         {formatPrice(selectedSignal.trade_setup.sl_m6 ?? selectedSignal.trade_setup.stop_loss)}
                       </div>
                       <div className="text-[10px] text-slate-400 font-mono">
-                        SL Đỉnh 1.0: {formatPrice(selectedSignal.trade_setup.stop_loss)}
+                        {tr("SL Đỉnh 1.0:", "Peak SL 1.0:", "峰值止损 1.0：", "고점 손절 1.0:")} {formatPrice(selectedSignal.trade_setup.stop_loss)}
                       </div>
                     </div>
                     <div className="bg-slate-950 border border-emerald-500/30 rounded-lg p-2.5">
                       <div className="text-[10px] font-bold text-emerald-400 uppercase flex justify-between">
-                        <span>TP1 (50% vị thế)</span>
+                        <span>{tr("TP1 (50% vị thế)", "TP1 (50% of position)", "TP1（50% 仓位）", "TP1 (포지션의 50%)")}</span>
                         <span>-{selectedSignal.trade_setup.tp1_pct.toFixed(1)}%</span>
                       </div>
                       <div className="text-sm font-black font-mono text-emerald-300 mt-0.5">
                         {formatPrice(selectedSignal.trade_setup.tp1)}
                       </div>
                       <div className="text-[10px] text-slate-400 font-mono">
-                        Fibo 0.0 · Dời SL về Entry
+                        {tr("Fibo 0.0 · Dời SL về Entry", "Fibo 0.0 · Move SL to entry", "Fibo 0.0 · 将止损移至入场价", "Fibo 0.0 · 손절가를 진입가로 이동")}
                       </div>
                     </div>
                     <div className="bg-slate-950 border border-emerald-500/50 rounded-lg p-2.5">
                       <div className="text-[10px] font-bold text-emerald-300 uppercase flex justify-between">
-                        <span>TP2 (30% vị thế)</span>
+                        <span>{tr("TP2 (30% vị thế)", "TP2 (30% of position)", "TP2（30% 仓位）", "TP2 (포지션의 30%)")}</span>
                         <span>-{selectedSignal.trade_setup.tp2_pct.toFixed(1)}%</span>
                       </div>
                       <div className="text-sm font-black font-mono text-emerald-400 mt-0.5">
                         {formatPrice(selectedSignal.trade_setup.tp2)}
                       </div>
                       <div className="text-[10px] text-slate-400 font-mono">
-                        Ext 1.272 · Dời SL về TP1
+                        {tr("Ext 1.272 · Dời SL về TP1", "Ext 1.272 · Move SL to TP1", "Ext 1.272 · 将止损移至 TP1", "Ext 1.272 · 손절가를 TP1으로 이동")}
                       </div>
                     </div>
                     <div className="bg-slate-950 border border-emerald-400/60 rounded-lg p-2.5">
                       <div className="text-[10px] font-bold text-emerald-200 uppercase flex justify-between">
-                        <span>TP3 (20% vị thế)</span>
+                        <span>{tr("TP3 (20% vị thế)", "TP3 (20% of position)", "TP3（20% 仓位）", "TP3 (포지션의 20%)")}</span>
                         <span>-{selectedSignal.trade_setup.tp3_pct.toFixed(1)}%</span>
                       </div>
                       <div className="text-sm font-black font-mono text-emerald-300 mt-0.5">
@@ -2219,11 +2273,11 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                 <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5 flex items-center gap-1.5">
                     <Layers className="w-4 h-4 text-amber-400" />
-                    Thang Giá Fibonacci ({selectedSignal.higher_timeframe.toUpperCase()})
+                    {tr("Thang Giá Fibonacci", "Fibonacci price ladder", "斐波那契价格阶梯", "피보나치 가격 구간")} ({selectedSignal.higher_timeframe.toUpperCase()})
                   </h3>
                   <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-1.5 text-[11px] font-mono">
                     {[
-                      { label: 'Fibo 1.0 (Đỉnh)', val: selectedSignal.fibo_levels.level_1000, cls: 'text-red-400 border-red-500/30' },
+                      { label: tr("Fibo 1.0 (Đỉnh)", "Fibo 1.0 (Peak)", "Fibo 1.0（峰值）", "Fibo 1.0 (고점)"), val: selectedSignal.fibo_levels.level_1000, cls: 'text-red-400 border-red-500/30' },
                       {
                         label: 'Fibo 0.886 (SL M6)',
                         val:

@@ -441,9 +441,6 @@ test('Live displays an account response slower than the polling interval', async
 });
 
 test('non-FIRED Fibo setup handoff renders ML probability as N/A without fabricating an actionable alert', async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('dao_vang_app_language', 'vi');
-  });
   const state: ApiState = { authenticated: true, scannerTriggers: 0 };
   await mockApi(page, state);
   await page.route('**/api/fibo-short/snapshot', async (route) => {
@@ -586,12 +583,32 @@ test('non-FIRED Fibo setup handoff renders ML probability as N/A without fabrica
 
   await page.goto('/');
   const locale = page.getByTestId('locale-selector').filter({ visible: true });
-  await expect(page.getByText('64đ · B', { exact: true })).toBeVisible();
-  await locale.click();
-  await page.getByTestId('locale-option-en').filter({ visible: true }).click();
-  await expect(page.getByText('64 pts · B', { exact: true })).toBeVisible();
-  await locale.click();
-  await page.getByTestId('locale-option-vi').filter({ visible: true }).click();
+  const detail = page.getByTestId('fibo-signal-detail');
+  const bar = [
+    ['en', 'Timeframe 1H', 'Grade B', 'VERDICT: STAND ASIDE', '64 pts · B'],
+    ['zh', '周期 1H', '评级 B', '结论：暂不入场', '64 分 · B'],
+    ['ko', '시간봉 1H', '등급 B', '판정: 진입 보류', '64점 · B'],
+    ['vi', 'Khung 1H', 'Hạng B', 'KẾT LUẬN: ĐỨNG NGOÀI', '64đ · B'],
+  ] as const;
+  await expect(detail).toHaveAttribute('data-signal-stage', 'ARMED_IN_FIBO_ZONE');
+  const signalId = await detail.getAttribute('data-signal-id');
+  const source = 'Đang hồi trong vùng Fibo, chờ nến H1 đóng đỏ phá đáy.';
+  for (const [code, timeframe, grade, verdict, score] of bar) {
+    await locale.click();
+    await page.getByTestId(`locale-option-${code}`).filter({ visible: true }).click();
+    await expect(detail).toHaveAttribute('data-signal-id', signalId!);
+    await expect(detail.getByRole('button', { name: timeframe, exact: true })).toBeVisible();
+    await expect(detail).toContainText(grade);
+    await expect(detail).toContainText(verdict);
+    await expect(page.getByText(score, { exact: true })).toBeVisible();
+    await expect(page.getByText(source, { exact: true })).toHaveAttribute('translate', 'no');
+    if (code === 'ko') {
+      await page.reload();
+      await expect(locale).toHaveAttribute('data-locale', 'ko');
+      await expect(detail).toHaveAttribute('data-signal-id', signalId!);
+      await expect(detail).toContainText(verdict);
+    }
+  }
   await page.getByTestId('fibo-open-decision').click();
 
   const banner = page.getByTestId('fibo-provenance-banner');
