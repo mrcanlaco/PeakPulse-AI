@@ -1,0 +1,140 @@
+"""Thin read-only adapter converting Track A (`Fibo Short`) snapshots into `StrategyIntent`s.
+
+Does NOT modify any Track A scanner, Telegram, or `paper_oos_v1` rule or SQLite ledger.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any
+
+from dao_vang.domain.time import SYSTEM_TIMEZONE
+from dao_vang.fibo_short.adaptive_policy_v427 import (
+    AdaptivePolicyConfig,
+    evaluate_adaptive_signal,
+)
+from dao_vang.strategies.base import StrategyIntent, TakeProfitLeg
+
+STRATEGY_ID = "fibo_short_v421"
+PROVENANCE_SHA256 = "3b394d2dc14e001a"
+
+
+def _parse_utc(raw: Any, fallback: datetime) -> datetime:
+    """Parse ISO or `YYYY-MM-DD HH:MM` timestamps into UTC.
+
+    Track A (`dao_vang.fibo_short.scanner_lane`) formats naive `signal_time` strings
+    in `SYSTEM_TIMEZONE` (`Asia/Ho_Chi_Minh`, UTC+7). Treating them as naive UTC made
+    them appear 7h in the future and triggered fail-closed `future_signal_timestamp`
+    rejections in `PortfolioMixer`.
+    """
+    if isinstance(raw, datetime):
+        return (
+            raw.astimezone(timezone.utc)
+            if raw.tzinfo is not None
+            else raw.replace(tzinfo=SYSTEM_TIMEZONE).astimezone(timezone.utc)
+        )
+    if isinstance(raw, str) and raw.strip():
+        try:
+            dt = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+            return (
+                dt.astimezone(timezone.utc)
+                if dt.tzinfo is not None
+                else dt.replace(tzinfo=SYSTEM_TIMEZONE).astimezone(timezone.utc)
+            )
+        except ValueError:
+            pass
+    return fallback.astimezone(timezone.utc)
+
+
+def fibo_snapshot_to_intents(
+    snapshot: dict[str, Any] | None,
+    *,
+    now_utc: datetime,
+    policy_cfg: AdaptivePolicyConfig | None = None,
+) -> list[StrategyIntent]:
+    """Convert qualified Track A `FIRED_CONFIRMED_SHORT` items into canonical `StrategyIntent`s."""
+    if not isinstance(snapshot, dict):
+        return []
+    items = snapshot.get("items") or []
+    if not isinstance(items, list):
+        return []
+
+    cfg = policy_cfg or AdaptivePolicyConfig()
+    out: list[StrategyIntent] = []
+
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        if item.get("stage") != "FIRED_CONFIRMED_SHORT":
+            continue
+        h1 = item.get("h1_confirmation") or {}
+        if not h1.get("confirmed", False):
+            continue
+
+        matched = [str(p).strip() for p in (item.get("matched_policies") or []) if str(p).strip()]
+        if "sniper_risk" not in matched and "elite_sniper_risk" not in matched:
+            continue
+
+        ts = item.get("trade_setup") or {}
+        entry = float(ts.get("entry_price") or item.get("current_price") or 0.0)
+        stop = float(ts.get("sl_m6") or ts.get("stop_loss") or 0.0)
+        tp1 = float(ts.get("tp1") or 0.0)
+        tp2 = float(ts.get("tp2") or 0.0)
+        tp3 = float(ts.get("tp3") or 0.0)
+        if not (stop > entry > tp1 > tp2 > tp3 > 0) or ts.get("sl_within_cap") is False:
+            continue
+
+        al = item.get("alpha_layers") or {}
+        decision = evaluate_adaptive_signal(
+            btc_weak=al.get("btc_weak"),
+            matched_policies=matched,
+            pit_rank=al.get("pit_top50_rank"),
+            pit_wick_p90_pct=al.get("wick_p90_pct"),
+            funding_rate=al.get("funding_rate"),
+            config=cfg,
+        )
+        if not decision.allowed:
+            continue
+
+        sym = str(item.get("symbol") or "").strip().upper()
+        tf = str(item.get("higher_timeframe") or "4h").lower()
+        wave = item.get("wave") or {}
+        wave_key = f"{sym}|{tf}|{wave.get('swing_high_time', '')}|{wave.get('impulse_low_time', '')}"
+        score = float(item.get("score") or 50.0)
+        conviction = max(0.1, min(1.0, score / 100.0))
+        sig_dt = _parse_utc(item.get("signal_time"), now_utc)
+        horizon = 120 if tf == "1d" else 72
+
+        out.append(
+            StrategyIntent(
+                intent_id=f"{STRATEGY_ID}|{wave_key}",
+                strategy_id=STRATEGY_ID,
+                symbol=sym,
+                side="SHORT",
+                action="ENTER",
+                signal_time_utc=sig_dt,
+                reference_price=entry,
+                conviction=round(conviction, 4),
+                stop_loss=stop,
+                exit_mode="price_ladder",
+                tp_legs=(
+                    TakeProfitLeg(price=tp1, fraction=0.50, ratchet_sl_to=entry),
+                    TakeProfitLeg(price=tp2, fraction=0.30, ratchet_sl_to=tp1),
+                    TakeProfitLeg(price=tp3, fraction=0.20, ratchet_sl_to=None),
+                ),
+                horizon_hours=horizon,
+                suggested_risk_pct=round(0.5 * decision.risk_multiplier, 4),
+                max_notional_pct=20.0,
+                timeframe=tf,
+                provenance_sha256=PROVENANCE_SHA256,
+                metadata={
+                    "track_code": "A",
+                    "primary_policy": item.get("primary_policy"),
+                    "tier": decision.tier,
+                    "risk_multiplier": decision.risk_multiplier,
+                    "btc_weak": al.get("btc_weak"),
+                    "funding_rate_bps": al.get("funding_rate_bps"),
+                },
+            )
+        )
+    return out

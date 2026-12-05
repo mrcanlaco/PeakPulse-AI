@@ -324,43 +324,55 @@ export const ModelsDocTab: React.FC = () => {
       ) : (
         /* Overview Sub-tab */
         <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6">
-          {/* Official 3-Tier Production Architecture Banner */}
-          <div className="bg-slate-900 border border-emerald-500/30 rounded-lg p-4">
+          {/* Official Multi-Strategy + PortfolioMixer Architecture Banner */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
             <div className="flex items-center space-x-2 mb-3">
               <Shield className="w-4 h-4 text-emerald-400" />
-              <h3 className="text-xs font-bold text-emerald-300 uppercase">
-                Kiến Trúc Production 3 Tầng: Radar V3.1 → Fibo Short v4.0.21 → Thực Thi v4.0.27
+              <h3 className="text-xs font-bold text-slate-100 uppercase tracking-wider">
+                Kiến Trúc Đa Chiến Lược &amp; Bộ Trộn Hỗn Hợp (3 Nhánh Độc Lập · 1 PortfolioMixer · Khóa Live)
               </h3>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[11px]">
-              <div className="bg-slate-950 p-3 rounded border border-sky-900/50">
-                <div className="font-semibold text-sky-400 mb-1">
-                  Tầng 1 (Radar Sớm): V3.1 Săn Đỉnh (UI-Only)
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-[11px]">
+              <div className="bg-slate-950 p-3 rounded-lg border border-amber-500/35">
+                <div className="font-semibold text-amber-300 mb-1">
+                  Nhánh A · Fibo Short (50% · Top-50)
                 </div>
                 <p className="text-slate-300 leading-relaxed">
-                  Chạy mỗi 5 phút trên tab <strong>RADAR / WATCHLIST</strong> (<code>shadow_telegram_enabled: false</code>) để phát hiện sớm Altcoin bơm quá nhiệt &amp; cạn kiệt Funding. <strong>Không Short trực tiếp ngược sóng bơm</strong> khi chưa có xác nhận gãy cấu trúc H1 từ Tầng 2.
+                  Động cơ chính trên <code>rolling_pit_top50</code> (<code>v4.0.21</code> Telegram + <code>v4.0.27 + G2</code> Paper $10k). Sổ Shadow riêng: <strong>12 TK Paper OOS</strong> (khóa SHA-256) + <strong>2 TK Challenger</strong>.
                 </p>
               </div>
-              <div className="bg-slate-950 p-3 rounded border border-emerald-900/50">
-                <div className="font-semibold text-emerald-400 mb-1">
-                  Tầng 2 (Tín hiệu Chính): Fibo Short v4.0.21
+              <div className="bg-slate-950 p-3 rounded-lg border border-orange-500/35">
+                <div className="font-semibold text-orange-300 mb-1">
+                  Nhánh B · Pump-Dump (20% · $10M–$500M)
                 </div>
                 <p className="text-slate-300 leading-relaxed">
-                  Đảm nhiệm toàn bộ <strong>cảnh báo Telegram chính thức</strong> và tab <strong>FIBO_SHORT</strong> trên rổ <code>rolling_pit_top50</code> (sóng xả <code>KER &ge; 0.50</code>, hồi nông Fibonacci &le; 0.786, <strong>phá đáy H1</strong>, SL <code>0.886</code>). Kèm trạng thái vĩ mô <code>BTC ewmac_16_64</code> và <code>Funding Rate</code> trực tiếp trên từng mã.
+                  Module <code>dao_vang.pump_microcap</code> săn coin vốn hóa nhỏ bơm nóng ≥12%/24h sau đỉnh, cổng sinh tồn Pha 2 &amp; sổ <strong>Shadow 2 TK</strong> (<code>VIP6</code>/<code>Stress</code>) độc lập.
                 </p>
               </div>
-              <div className="bg-slate-950 p-3 rounded border border-amber-900/50">
-                <div className="font-semibold text-amber-400 mb-1">
-                  Tầng 3 (Thực thi): v4.0.27 Paper $10k + Challenger
+              <div className="bg-slate-950 p-3 rounded-lg border border-cyan-500/35">
+                <div className="font-semibold text-cyan-300 mb-1">
+                  Nhánh C · Dikibagast 1H (30% · FreqPilot)
                 </div>
                 <p className="text-slate-300 leading-relaxed">
-                  <code>ExecutionEngine</code> chạy giả lập với <strong>ATR Risk Sizing (0.5% NAV)</strong>, <strong>Limit TP 50/30/20 + BE</strong>, ưu tiên <code>1D</code>, phòng thủ BTC <code>0.5x</code>, phân tầng Top-35, <strong>chốt chặn G2 (Funding &ge; 0)</strong> và đo sổ lệnh <code>L1/L2</code>; song song 12 TK <code>paper_oos_v1</code> (khóa SHA-256) + 2 TK Challenger <code>v4.0.27</code>. <strong>Tiền thật đang khóa (<code>live_activated: false</code>).</strong>
+                  Port thuần NumPy từ <code>freqpilot.dev</code> (<code>b9f8eb39c3</code>, <strong>30/30 = 100% parity</strong>). Giao dịch hai chiều <strong>LONG + SHORT</strong> trên <code>BTCUSDT</code> &amp; <code>ETHUSDT</code> (EMA 50/100 + RSI 14 + ATR 14) giúp bù pha xu hướng tăng.
+                </p>
+              </div>
+              <div className="bg-slate-950 p-3 rounded-lg border border-emerald-500/35">
+                <div className="font-semibold text-emerald-300 mb-1">
+                  Bộ Trộn PortfolioMixer (A+B+C · Shadow)
+                </div>
+                <p className="text-slate-300 leading-relaxed">
+                  Đọc <code>StrategyIntent</code> chuẩn hóa từ A/B/C qua <code>configs/strategies.yaml</code>, chia Risk-Budget, bù trừ xung đột, cầu dao DD 12% &amp; ghi sổ <code>blended_shadow.sqlite3</code> (<code>orders_allowed: false</code>).
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <details className="rounded-xl border border-slate-800/80 bg-slate-900/40 p-3">
+            <summary className="cursor-pointer select-none text-xs font-semibold text-slate-400 hover:text-slate-200">
+              Di sản Nghiên cứu Lịch sử V1 – V3.1 (ML Radar cũ · Chỉ tham khảo lưu trữ)
+            </summary>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-4">
             {/* Section 1: Kiến Trúc Hệ Thống */}
             <div className="bg-slate-900 border border-slate-800 rounded-lg p-4">
               <div className="flex items-center space-x-2 mb-4">
@@ -592,6 +604,8 @@ export const ModelsDocTab: React.FC = () => {
             </div>
 
           {/* Quick Access to Research Archive Banner */}
+          </details>
+
           <div className="bg-gradient-to-r from-amber-500/10 via-slate-900 to-cyan-500/10 border border-amber-500/30 rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="flex items-center space-x-3">
               <BookOpen className="w-6 h-6 text-amber-400 shrink-0" />

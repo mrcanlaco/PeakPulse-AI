@@ -3,6 +3,7 @@ import { Activity, ArrowLeft, CheckCircle2, Circle, Clock3, Lock, RefreshCw, Shi
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useTranslation } from '../i18n/LanguageContext';
 import { explainTrading as explain, tradingMoney as money, tradingTime as date, type TradingSnapshot } from './tradingTypes';
+import { LiquidityCapacityBanner } from './LiquidityCapacityBanner';
 
 const panel = 'rounded-2xl border border-slate-800 bg-slate-950/80';
 const button = 'rounded-lg border border-slate-700 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed';
@@ -11,10 +12,12 @@ export function ExecutionDashboard({
   onClose,
   isAdmin = false,
   onRequireAdmin,
+  onOpenTrackBShadow,
 }: {
   onClose?: () => void;
   isAdmin?: boolean;
   onRequireAdmin?: (reason?: string) => void;
+  onOpenTrackBShadow?: () => void;
 }) {
   const { t } = useTranslation();
   const [data, setData] = useState<TradingSnapshot | null>(null);
@@ -96,6 +99,9 @@ export function ExecutionDashboard({
           <span className="rounded-lg bg-amber-400/10 p-2 text-amber-300 shrink-0"><Wallet size={18} /></span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                Nhánh A · Fibo Short
+              </span>
               <h1 className="text-base sm:text-lg font-bold text-white">{t(data?.environment === 'simulation' ? 'execution_simulation' : 'execution_account')}</h1>
               <span data-testid="trading-environment" className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wider ${data?.environment === 'live' ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-amber-500/40 bg-amber-500/10 text-amber-300'}`}>{environment}{data?.read_only ? ' · CHỈ ĐỌC' : ''}</span>
             </div>
@@ -140,11 +146,31 @@ export function ExecutionDashboard({
         <button onClick={() => void refresh()} disabled={loading} className={`${button} inline-flex items-center gap-1.5 whitespace-nowrap`}><RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Làm mới</button>
       </div>
     </header>
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-slate-950/70 px-3.5 py-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2 min-w-0">
+        <span className="rounded-full border border-orange-500/35 bg-orange-500/10 px-2 py-0.5 text-[10px] font-bold text-orange-300">
+          Nhánh B · Pump-Dump ($10M–$500M)
+        </span>
+        <span className="text-slate-400">
+          Chưa nối Thực thi (<code className="text-slate-300">orders_allowed: false</code>) · Đang chạy tách biệt ở Shadow Paper Pha 2.
+        </span>
+      </div>
+      {onOpenTrackBShadow && (
+        <button
+          type="button"
+          onClick={onOpenTrackBShadow}
+          className="text-xs font-semibold text-orange-300 hover:text-orange-200 hover:underline shrink-0 cursor-pointer"
+        >
+          Mở Shadow Nhánh B →
+        </button>
+      )}
+    </div>
     {error && <p role="alert" className="rounded-xl border border-rose-800/50 bg-rose-950/30 p-3 text-rose-300">{error} Dữ liệu còn hiển thị là lần nhận trước; các thao tác đóng/bật lại bị khóa.</p>}
     {notice && <p role="status" className="rounded-xl bg-sky-950/40 p-3 text-sky-300">{notice}</p>}
     {!data?.account && <div className={`${panel} p-5`} data-testid="trading-empty"><h2 className="font-semibold text-white">Chưa có dữ liệu tài khoản</h2><p className="mt-2 text-sm text-slate-400">Số dư sẽ xuất hiện sau khi kết nối tài khoản được xác minh. Trang này không kích hoạt giao dịch hoặc tự đặt lệnh.</p><div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs">{data && [[data.read_only ? 'Chế độ theo dõi đã bật' : 'Dịch vụ đã bật', data.setup.worker_enabled], [data.read_only ? 'Chỉ đọc, không yêu cầu chiến lược' : 'Chiến lược đã nạp', data.read_only || data.setup.manifest_loaded], [data.environment === 'simulation' ? 'Mô phỏng không cần khóa API' : 'Khóa API đã cấu hình', data.setup.credentials_present]].map(([label, ok]) => <span key={String(label)} className={`flex items-center gap-1.5 ${ok ? 'text-emerald-400' : 'text-slate-500'}`}>{ok ? <CheckCircle2 size={14} /> : <Circle size={14} />}{label}</span>)}</div></div>}
     {data?.account && stale && !error && <p role="status" className="rounded-xl border border-amber-700/40 bg-amber-950/20 p-3 text-amber-200">Bản ghi tài khoản đã cũ hoặc chưa xác minh độ mới. Cập nhật gần nhất: {date(data.account.at)}. Đây không phải số dư thời gian thực.</p>}
     {data?.read_only && <div className="rounded-xl border border-sky-800/40 bg-sky-950/20 p-4 text-xs text-sky-200" data-testid="readonly-connection">{data.account_fresh && data.healthy ? "Đã kết nối tài khoản Binance thật · Giao dịch tự động TẮT." : explain(data.connection_error) !== "—" ? explain(data.connection_error) : "Đang chờ lần đọc tài khoản đầu tiên."}<p className="mt-2 text-slate-400">Chỉ theo dõi tài sản USDT. Giữ nguyên mọi lệnh/vị thế đang có trên sàn. Mốc đỉnh tính từ lúc bắt đầu theo dõi, không phải lịch sử toàn tài khoản.</p></div>}
+    {!data?.read_only && <LiquidityCapacityBanner track="LIVE_PAPER" liveEquity10k={data?.account?.equity ?? null} />}
     {data && !data.read_only && (
       <div className={`${panel} px-4 py-3 flex flex-wrap justify-between items-center gap-2`}>
         <div>

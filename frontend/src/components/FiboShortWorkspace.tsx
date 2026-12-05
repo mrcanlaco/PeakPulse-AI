@@ -17,6 +17,8 @@ import {
 import { SnapshotTime } from './SnapshotTime';
 import type { FiboHandoff, TradeSetup } from '../types';
 import { useTranslation, type Language } from '../i18n/LanguageContext';
+import { useCapital } from '../contexts/CapitalContext';
+import { LiquidityCapacityBanner } from './LiquidityCapacityBanner';
 
 const CandlestickChart = React.lazy(() =>
   import('./CandlestickChart').then((m) => ({ default: m.CandlestickChart }))
@@ -424,7 +426,10 @@ interface PaperOosResponse {
     rr_min: number | null;
     fee_bps: number;
     slippage_bps: number;
+    initial_equity?: number;
+    nav?: number;
     equity: number;
+    pnl_usd?: number;
     net_return_pct: number;
     max_dd_pct: number;
     accepted_trades_count?: number;
@@ -465,7 +470,9 @@ interface PaperOosResponse {
       policy_id: string;
       scenario_id: string;
       started_at_utc?: string;
+      initial_equity?: number;
       equity: number;
+      pnl_usd?: number;
       net_return_pct: number;
       max_dd_pct: number;
       open_positions_count: number;
@@ -809,6 +816,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
   onSummaryChange,
 }) => {
   const { language, t } = useTranslation();
+  const { scaleEquityFromBase, pnlFromReturnPct, formatUsd, tierLabel } = useCapital();
   const tr = (vi: string, en: string, zh?: string, ko?: string): string => {
     if (language === 'en') return en;
     if (language === 'zh') return zh ?? en;
@@ -2283,6 +2291,8 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
             </div>
           </div>
 
+          <LiquidityCapacityBanner track="A_FIBO" />
+
           {/* 6-Policy Family Coupled Portfolio Table */}
           {coupledTableRows.length > 0 && (
             <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
@@ -2325,7 +2335,10 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                             row.return_pct >= 0 ? 'text-emerald-400' : 'text-red-400'
                           }`}
                         >
-                          {row.return_pct >= 0 ? `+${row.return_pct.toFixed(2)}%` : `${row.return_pct.toFixed(2)}%`}
+                          <div>{row.return_pct >= 0 ? `+${row.return_pct.toFixed(2)}%` : `${row.return_pct.toFixed(2)}%`}</div>
+                          <div className="text-[10px] font-normal opacity-80">
+                            {formatUsd(pnlFromReturnPct(row.return_pct), { signed: true })} ({tierLabel})
+                          </div>
                         </td>
                         <td className="py-2.5 px-2.5 text-right font-bold text-rose-300">
                           {row.max_dd_pct.toFixed(2)}%
@@ -2383,7 +2396,12 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                         <td className="py-2 px-2.5 text-right text-emerald-400 font-bold">{m.win_rate_pct}%</td>
                         <td className="py-2 px-2.5 text-right text-emerald-300 font-bold">+{m.net_ev_pct}%</td>
                         <td className="py-2 px-2.5 text-right text-amber-300 font-bold">{m.pf}</td>
-                        <td className="py-2 px-2.5 text-right text-emerald-400 font-black">+{m.coupled_nav_pct}%</td>
+                        <td className="py-2 px-2.5 text-right text-emerald-400 font-black">
+                          <div>+{m.coupled_nav_pct}%</div>
+                          <div className="text-[10px] font-normal opacity-80">
+                            {formatUsd(pnlFromReturnPct(m.coupled_nav_pct), { signed: true })}
+                          </div>
+                        </td>
                         <td className="py-2 px-2.5 text-right text-rose-300 font-bold">{m.max_dd_pct}%</td>
                       </tr>
                     ))}
@@ -2814,7 +2832,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                           </td>
                           <td className="py-2.5 px-2.5 font-sans text-slate-300 text-[11px]">{pm.desc}</td>
                           <td className="py-2.5 px-2.5 text-right font-black text-slate-100">
-                            {vipAcc ? vipAcc.equity.toFixed(4) : '100.0000'}
+                            {vipAcc ? formatUsd(scaleEquityFromBase(vipAcc.equity, vipAcc.initial_equity)) : formatUsd(scaleEquityFromBase(10000, 10000))}
                           </td>
                           <td
                             className={`py-2.5 px-2.5 text-right font-bold ${
@@ -2828,7 +2846,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                               : '+0.000%'}
                           </td>
                           <td className="py-2.5 px-2.5 text-right text-slate-300">
-                            {strAcc ? strAcc.equity.toFixed(4) : '100.0000'}
+                            {strAcc ? formatUsd(scaleEquityFromBase(strAcc.equity, strAcc.initial_equity)) : formatUsd(scaleEquityFromBase(10000, 10000))}
                           </td>
                           <td className="py-2.5 px-2.5 text-right text-amber-300">
                             {vipAcc?.open_positions_count ?? 0} / {vipAcc?.closed_trades_count ?? 0}
@@ -3122,16 +3140,18 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
             </div>
           </div>
 
+          <LiquidityCapacityBanner track="A_FIBO" />
+
           {/* 12 Isolated Accounts Matrix */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
                 <Cpu className="w-4 h-4" />
                 {tr(
-                  '12 Tài Khoản Paper OOS Độc Lập (6 Nhánh N1–N6 × 2 Kịch Bản Phí · Vốn Quy Đổi $10,000.00 / TK · NAV Gốc = 100)',
-                  '12 Isolated Paper OOS Accounts (6 Branches N1–N6 × 2 Cost Scenarios · $10,000.00 Notional / Acc · Base NAV = 100)',
-                  '12个独立 Paper OOS 账户 (6大分支 N1–N6 × 2种成本场景 · 折算 $10,000.00 / 账户 · 初始 NAV = 100)',
-                  '12개 독립 Paper OOS 계좌 (6개 브랜치 N1–N6 × 2개 비용 시나리오 · 계좌당 $10,000.00 · 기준 NAV = 100)'
+                  `12 Tài Khoản Paper OOS Độc Lập (6 Nhánh N1–N6 × 2 Kịch Bản Phí · Vốn Chuẩn ${tierLabel} / TK)`,
+                  `12 Isolated Paper OOS Accounts (6 Branches N1–N6 × 2 Cost Scenarios · ${tierLabel} Wallet / Acc)`,
+                  `12个独立 Paper OOS 账户 (6大分支 N1–N6 × 2种成本场景 · 账户资金 ${tierLabel})`,
+                  `12개 독립 Paper OOS 계좌 (6개 브랜치 N1–N6 × 2개 비용 시나리오 · 계좌 기준 ${tierLabel})`
                 )}
               </h3>
               <div className="flex flex-wrap items-center gap-2">
@@ -3160,7 +3180,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                   <tr className="border-b border-slate-800 text-slate-400 text-[11px]">
                     <th className="py-2 px-2.5">{tr('Mã TK / Nhánh Chiến Thuật (N1–N6)', 'Account Code / Branch (N1–N6)', '账户代码 / 分支 (N1–N6)', '계좌 코드 / 브랜치 (N1–N6)')}</th>
                     <th className="py-2 px-2.5">{tr('Kịch Bản Phí', 'Cost Scenario', '成本场景', '비용 시나리오')}</th>
-                    <th className="py-2 px-2.5 text-right">{tr('Tài Sản ($10k) / NAV', 'Equity ($10k) / NAV', '权益 ($10k) / NAV', '자산 ($10k) / NAV')}</th>
+                    <th className="py-2 px-2.5 text-right">{tr(`Tài Sản (${tierLabel}) / PnL`, `Equity (${tierLabel}) / PnL`, `权益 (${tierLabel}) / 盈亏`, `자산 (${tierLabel}) / 손익`)}</th>
                     <th className="py-2 px-2.5 text-right">Net Return</th>
                     <th className="py-2 px-2.5 text-right">MaxDD</th>
                     <th className="py-2 px-2.5 text-right">{tr('Đang Mở', 'Open', '当前持仓', '보유 중')}</th>
@@ -3216,8 +3236,10 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                           </span>
                         </td>
                         <td className="py-2 px-2.5 text-right font-bold text-slate-100 whitespace-nowrap">
-                          <div>${(acc.equity * 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-                          <div className="text-[10px] font-normal text-slate-500">NAV {acc.equity.toFixed(2)}</div>
+                          <div>{formatUsd(scaleEquityFromBase(acc.equity, acc.initial_equity))}</div>
+                          <div className={`text-[10px] font-normal ${acc.net_return_pct >= 0 ? 'text-emerald-400/80' : 'text-rose-400/80'}`}>
+                            {formatUsd(pnlFromReturnPct(acc.net_return_pct), { signed: true })}
+                          </div>
                         </td>
                         <td
                           className={`py-2 px-2.5 text-right font-bold whitespace-nowrap ${
@@ -3297,8 +3319,10 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                               </span>
                             </td>
                             <td className="py-2 px-2.5 text-right font-bold text-slate-100 whitespace-nowrap">
-                              <div>${(acc.equity * 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-                              <div className="text-[10px] font-normal text-slate-500">NAV {acc.equity.toFixed(2)}</div>
+                              <div>{formatUsd(scaleEquityFromBase(acc.equity, acc.initial_equity))}</div>
+                              <div className={`text-[10px] font-normal ${acc.net_return_pct >= 0 ? 'text-emerald-400/80' : 'text-rose-400/80'}`}>
+                                {formatUsd(pnlFromReturnPct(acc.net_return_pct), { signed: true })}
+                              </div>
                             </td>
                             <td
                               className={`py-2 px-2.5 text-right font-bold whitespace-nowrap ${
@@ -3336,6 +3360,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
             {(() => {
               const challengerOpen = (paperOos?.challenger_v427?.accounts || []).flatMap((acc) =>
                 (acc.open_positions || []).map((p: Record<string, any>) => {
+                  const baseEq = acc.initial_equity ?? (acc.equity < 500 ? 100 : 10000);
                   const entry = Number(p.entry_price || 0);
                   const mark = Number(p.mark_price || entry);
                   const activeStop = Number(p.active_stop || p.initial_stop || entry);
@@ -3345,7 +3370,8 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                   const grossRetPct = -priceMovePct;
                   const slDistPct = entry > 0 ? ((activeStop - entry) / entry) * 100 : 0;
                   const unreal = qty * rem * (entry - mark);
-                  const navPnl = Number(p.realized_pnl || 0) + unreal;
+                  const totalRaw = Number(p.realized_pnl || 0) + unreal;
+                  const navPnlPct = p.nav_pnl_pct != null ? Number(p.nav_pnl_pct) : (baseEq > 0 ? (totalRaw / baseEq) * 100 : 0);
                   return {
                     ...p,
                     account_id: acc.account_id,
@@ -3356,14 +3382,14 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                     price_move_pct: priceMovePct,
                     gross_trade_return_pct: grossRetPct,
                     sl_distance_pct: slDistPct,
-                    reference_notional_pct: qty * entry,
+                    reference_notional_pct: baseEq > 0 ? ((qty * entry) / baseEq) * 100 : 0,
                     remaining_pct: rem * 100,
-                    stop_risk_pct: Math.max(0, qty * rem * (activeStop - entry)),
-                    fees_pct: Number(p.fees || 0),
-                    slippage_pct: Number(p.slippage || 0),
+                    stop_risk_pct: baseEq > 0 ? (Math.max(0, qty * rem * (activeStop - entry)) / baseEq) * 100 : 0,
+                    fees_pct: baseEq > 0 ? (Number(p.fees || 0) / baseEq) * 100 : 0,
+                    slippage_pct: baseEq > 0 ? (Number(p.slippage || 0) / baseEq) * 100 : 0,
                     funding_pct: 0,
                     funding_events_count: 0,
-                    nav_pnl_pct: navPnl,
+                    nav_pnl_pct: navPnlPct,
                   };
                 })
               );

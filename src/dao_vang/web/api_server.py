@@ -179,6 +179,30 @@ def _read_json(path: Path) -> dict[str, Any]:
         return {}
 
 
+_PAPER_OOS_READER_LOCK = threading.Lock()
+_PAPER_OOS_READERS: dict[str, Any] = {}
+_PAPER_OOS_PAYLOAD_CACHE: dict[str, tuple[float, bytes]] = {}
+_PAPER_OOS_CACHE_TTL_SEC = 5.0
+
+
+def _get_paper_oos_reader(srv_path: Path, art_dir: Path) -> Any:
+    """Return a persistent singleton PaperReader so SQLite SHA-256 verification stays incremental."""
+    key = str(art_dir.resolve())
+    reader = _PAPER_OOS_READERS.get(key)
+    if reader is not None:
+        return reader
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("fibo_paper_monitor_srv", srv_path)
+    if not (spec and spec.loader):
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    reader = mod.PaperReader(artifact_dir=art_dir)
+    _PAPER_OOS_READERS[key] = reader
+    return reader
+
+
 def _disk_readiness(path: Path) -> dict[str, Any]:
     probe = path
     while not probe.exists() and probe != probe.parent:
@@ -1594,8 +1618,6 @@ class APIHandler(BaseHTTPRequestHandler):
 
     def get_fibo_short_paper_oos(self):
         try:
-            import importlib.util
-
             from dao_vang.fibo_short.scanner_lane import (
                 load_latest_pit_top50_membership,
             )
@@ -1603,227 +1625,249 @@ class APIHandler(BaseHTTPRequestHandler):
             root_dir = Path(__file__).resolve().parents[3]
             srv_path = root_dir / "apps" / "fibo-paper-monitor" / "server.py"
             art_dir = root_dir / "artifacts" / "fibo_trend_short" / "paper_oos_v1"
-            pit_meta = load_latest_pit_top50_membership()
-            spec = importlib.util.spec_from_file_location("fibo_paper_monitor_srv", srv_path)
-            if spec and spec.loader and (art_dir / "paper.sqlite3").exists():
-                mod = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(mod)
-                reader = mod.PaperReader(artifact_dir=art_dir)
-                snap = reader.snapshot()
-                raw_state_accounts: dict[str, Any] = {}
-                try:
-                    import sqlite3
-                    from contextlib import closing
-                    with closing(sqlite3.connect((art_dir / "paper.sqlite3").as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
-                        row_snap = db.execute("SELECT payload FROM snapshot WHERE id=1").fetchone()
-                        if row_snap and row_snap[0]:
-                            raw_state_accounts = (json.loads(row_snap[0]).get("accounts") or {})
-                except Exception as exc_st:
-                    logger.warning("paper_oos_state_read_warning error=%s", exc_st)
+            cache_key = str(art_dir.resolve())
 
-                raw_accounts = snap.get("accounts", [])
-                accounts = []
-                all_open_positions: list[dict[str, Any]] = []
-                all_closed_trades: list[dict[str, Any]] = []
-                total_open = 0
-                total_closed = 0
-                for a in raw_accounts:
-                    acc_id = a["id"]
-                    st_acc = raw_state_accounts.get(acc_id) or {}
-                    st_positions = st_acc.get("positions") or {}
-                    st_internal = st_acc.get("internal") or {}
-                    account_open_positions: list[dict[str, Any]] = []
-
-                    for p_stub in a.get("positions", []):
-                        pid = p_stub.get("id")
-                        full_pos = st_positions.get(pid) or p_stub
-                        int_meta = st_internal.get(pid) or {}
-                        targets = int_meta.get("targets") or [None, None, None]
-                        hits = int_meta.get("hits") or [False, False, False]
-                        deadline_ms = int_meta.get("deadline_ms")
-                        entry_ts_ms = int(full_pos.get("entry_ts_ms") or 0)
-                        entry_px = float(full_pos.get("entry") or 0.0)
-                        mark_px = float(full_pos.get("mark") or entry_px)
-                        init_stop = float(full_pos.get("stop") or full_pos.get("active") or 0.0)
-                        act_stop = float(full_pos.get("active") or init_stop)
-                        fills = full_pos.get("fills") or []
-                        exec_px = float(fills[0].get("execution_price") or entry_px) if fills else entry_px
-                        ref_notional = float(full_pos.get("reference_notional") or 0.0)
-                        rem_frac = float(full_pos.get("rem") or 1.0)
-                        stop_risk = float(full_pos.get("stop_risk_with_execution_costs") or 0.0)
-                        price_move_pct = ((mark_px - entry_px) / max(1e-9, entry_px)) * 100.0
-                        gross_ret_pct = ((entry_px - mark_px) / max(1e-9, entry_px)) * 100.0
-                        sl_state = (
-                            "INITIAL_SL"
-                            if abs(act_stop - init_stop) < 1e-9
-                            else ("TP1_LOCKED" if (len(hits) > 1 and hits[1]) else "BE_LOCKED")
-                        )
-                        pos_item = {
-                            "id": pid,
-                            "account_id": acc_id,
-                            "policy_id": a["policy"],
-                            "scenario_id": a["scenario"],
-                            "symbol": full_pos.get("symbol"),
-                            "tf": full_pos.get("tf"),
-                            "entry_ts_ms": entry_ts_ms,
-                            "entry_utc": datetime.fromtimestamp(entry_ts_ms / 1000, tz=timezone.utc).isoformat() if entry_ts_ms else None,
-                            "deadline_ms": deadline_ms,
-                            "deadline_utc": datetime.fromtimestamp(deadline_ms / 1000, tz=timezone.utc).isoformat() if deadline_ms else None,
-                            "entry_price": entry_px,
-                            "execution_price": exec_px,
-                            "mark_price": mark_px,
-                            "price_move_pct": round(price_move_pct, 3),
-                            "gross_trade_return_pct": round(gross_ret_pct, 3),
-                            "initial_stop": init_stop,
-                            "active_stop": act_stop,
-                            "sl_distance_pct": round(((init_stop - entry_px) / max(1e-9, entry_px)) * 100.0, 3),
-                            "sl_ratchet_state": sl_state,
-                            "tp1": float(targets[0]) if len(targets) > 0 and targets[0] is not None else None,
-                            "tp2": float(targets[1]) if len(targets) > 1 and targets[1] is not None else None,
-                            "tp3": float(targets[2]) if len(targets) > 2 and targets[2] is not None else None,
-                            "tp1_hit": bool(hits[0]) if len(hits) > 0 else False,
-                            "tp2_hit": bool(hits[1]) if len(hits) > 1 else False,
-                            "tp3_hit": bool(hits[2]) if len(hits) > 2 else False,
-                            "qty": float(full_pos.get("qty") or 0.0),
-                            "remaining_pct": round(rem_frac * 100.0, 1),
-                            "reference_notional_pct": round(ref_notional, 2),
-                            "stop_risk_pct": round(stop_risk, 4),
-                            "nav_pnl_pct": round(float(full_pos.get("pnl") or 0.0), 4),
-                            "fees_pct": round(float(full_pos.get("fees") or 0.0), 4),
-                            "slippage_pct": round(float(full_pos.get("slippage") or 0.0), 4),
-                            "funding_pct": round(float(full_pos.get("funding") or 0.0), 4),
-                            "funding_events_count": len(full_pos.get("funding_events") or []),
-                        }
-                        account_open_positions.append(pos_item)
-                        all_open_positions.append(pos_item)
-
-                    account_closed_trades: list[dict[str, Any]] = []
-                    for tr in a.get("trades", []):
-                        e_ms = int(tr.get("entry_ts_ms") or 0)
-                        x_ms = int(tr.get("exit_ts_ms") or 0)
-                        tr_item = {
-                            "id": tr.get("id"),
-                            "account_id": acc_id,
-                            "policy_id": a["policy"],
-                            "scenario_id": a["scenario"],
-                            "symbol": tr.get("symbol"),
-                            "tf": tr.get("tf"),
-                            "entry_ts_ms": e_ms,
-                            "exit_ts_ms": x_ms,
-                            "entry_utc": datetime.fromtimestamp(e_ms / 1000, tz=timezone.utc).isoformat() if e_ms else None,
-                            "exit_utc": datetime.fromtimestamp(x_ms / 1000, tz=timezone.utc).isoformat() if x_ms else None,
-                            "entry_price": float(tr.get("entry") or 0.0),
-                            "exit_mark_price": float(tr.get("mark") or 0.0),
-                            "active_stop": float(tr.get("active") or 0.0),
-                            "qty": float(tr.get("qty") or 0.0),
-                            "nav_pnl_pct": round(float(tr.get("pnl") or 0.0), 4),
-                            "fees_pct": round(float(tr.get("fees") or 0.0), 4),
-                            "slippage_pct": round(float(tr.get("slippage") or 0.0), 4),
-                            "funding_pct": round(float(tr.get("funding") or 0.0), 4),
-                            "exit_reason": tr.get("exit_reason"),
-                        }
-                        account_closed_trades.append(tr_item)
-                        all_closed_trades.append(tr_item)
-
-                    open_cnt = len(account_open_positions)
-                    closed_cnt = int(a.get("closed", 0))
-                    total_open += open_cnt
-                    total_closed += closed_cnt
-                    costs = a.get("costs", {})
-                    accounts.append(
-                        {
-                            "account_id": acc_id,
-                            "policy_id": a["policy"],
-                            "scenario_id": a["scenario"],
-                            "gate": a["policy"],
-                            "sizing": "fixed" if "fixed" in a["policy"] else "risk",
-                            "hours": 24 if "24" in a["policy"] else 72,
-                            "rr_min": 1.0 if "rr1" in a["policy"] else None,
-                            "fee_bps": 2.5 if a["scenario"] == "standard_vip6" else 5.0,
-                            "slippage_bps": 10.0 if a["scenario"] == "standard_vip6" else 50.0,
-                            "equity": float(a.get("nav", 100.0)),
-                            "net_return_pct": float(a.get("return_pct", 0.0)),
-                            "max_dd_pct": float(a.get("max_dd_pct", 0.0)),
-                            "accepted_trades_count": int(a.get("accepted", 0)),
-                            "open_positions_count": open_cnt,
-                            "closed_trades_count": closed_cnt,
-                            "win_rate_pct": a.get("win_rate_pct"),
-                            "fees_pct": float(costs.get("fees", 0.0)),
-                            "slippage_pct": float(costs.get("slippage", 0.0)),
-                            "funding_pct": float(costs.get("funding", 0.0)),
-                            "rejected": a.get("rejected") or {},
-                            "filtered": a.get("filtered") or {},
-                            "open_positions": account_open_positions,
-                            "closed_trades": account_closed_trades,
-                        }
+            with _PAPER_OOS_READER_LOCK:
+                cached = _PAPER_OOS_PAYLOAD_CACHE.get(cache_key)
+                if cached is not None and (time.monotonic() - cached[0]) <= _PAPER_OOS_CACHE_TTL_SEC:
+                    body = cached[1]
+                else:
+                    pit_meta = load_latest_pit_top50_membership()
+                    reader = (
+                        _get_paper_oos_reader(srv_path, art_dir)
+                        if (art_dir / "paper.sqlite3").exists()
+                        else None
                     )
-                health_str = str(snap.get("health", "healthy"))
-                age_sec = float(snap.get("heartbeat_age_seconds", 0.0))
-                challenger_v427 = None
-                try:
-                    from dao_vang.fibo_short.challenger_v427_shadow import (
-                        ChallengerV427ShadowStore,
-                    )
+                    if reader is not None:
+                        snap = reader.snapshot()
+                        raw_state_accounts: dict[str, Any] = {}
+                        try:
+                            import sqlite3
+                            from contextlib import closing
+                            with closing(sqlite3.connect((art_dir / "paper.sqlite3").as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
+                                row_snap = db.execute("SELECT payload FROM snapshot WHERE id=1").fetchone()
+                                if row_snap and row_snap[0]:
+                                    raw_state_accounts = (json.loads(row_snap[0]).get("accounts") or {})
+                        except Exception as exc_st:
+                            logger.warning("paper_oos_state_read_warning error=%s", exc_st)
 
-                    challenger_db = (
-                        _settings.paths.data_dir
-                        / "fibo_trend_short"
-                        / "challenger_v427_shadow.sqlite3"
-                    )
-                    challenger_v427 = ChallengerV427ShadowStore(challenger_db).read_summary()
-                except Exception as exc_ch:
-                    logger.warning("challenger_v427_read_warning error=%s", exc_ch)
-                payload = {
-                    "status": "ok",
-                    "health": {
-                        "code": "ACTIVE_OK" if health_str == "healthy" else health_str.upper(),
-                        "severity": "ok" if health_str == "healthy" else "warn",
-                        "headline": (
-                            f"Paper OOS v1 đang chạy ({snap.get('status', 'OBSERVING')}) — Nhật ký SQLite toàn vẹn (rev #{snap.get('revision', 0)})"
-                            if health_str == "healthy"
-                            else f"Paper OOS v1 trạng thái {snap.get('status')} (Nhịp tim cách đây {int(age_sec)}s)"
-                        ),
-                        "detail": f"Protocol SHA256: {str(snap.get('protocol_sha256', ''))[:16]}... · 12 tài khoản độc lập (6 chính sách × 2 kịch bản phí) · Không gửi lệnh thật.",
-                        "heartbeat_age_sec": round(age_sec, 1),
-                        "engine_lag_sec": 0.0,
-                        "orders_allowed": False,
-                        "live_signoff": "NOT_GRANTED",
-                        "sqlite_journal_ok": True,
-                    },
-                    "study": {
-                        "version": "paper_oos_v1",
-                        "protocol_sha256": snap.get("protocol_sha256", ""),
-                        "protocol_verified": True,
-                        "start_utc": datetime.fromtimestamp(snap["start_ms"] / 1000, tz=timezone.utc).isoformat(),
-                        "end_utc": datetime.fromtimestamp(snap["end_ms"] / 1000, tz=timezone.utc).isoformat(),
-                        "engine_clock_utc": datetime.fromtimestamp(snap["last_bar_ms"] / 1000, tz=timezone.utc).isoformat(),
-                        "completed_full_weeks": int(snap.get("completed_full_weeks", 0)),
-                        "target_full_weeks": int(snap.get("full_weeks", 104)),
-                        "remaining_full_weeks": max(0, int(snap.get("full_weeks", 104)) - int(snap.get("completed_full_weeks", 0))),
-                        "progress_pct": round(int(snap.get("completed_full_weeks", 0)) / max(1, int(snap.get("full_weeks", 104))) * 100, 2),
-                        "membership_month": pit_meta.get("month") or "2026-10",
-                        "membership_count": len(pit_meta.get("members", [])),
-                        "active_signal_universe_count": len(pit_meta.get("members", [])),
-                        "pending_signals_count": 0,
-                        "open_positions_count": total_open,
-                        "closed_trades_count": total_closed,
-                    },
-                    "accounts": accounts,
-                    "open_positions": all_open_positions,
-                    "closed_trades": all_closed_trades,
-                    "pit_top50_membership": pit_meta,
-                    "challenger_v427": challenger_v427,
-                }
-            else:
-                payload = {"status": "unavailable", "pit_top50_membership": pit_meta}
-            body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
-            self._set_headers(200, content_length=len(body))
-            self.wfile.write(body)
+                        raw_accounts = snap.get("accounts", [])
+                        accounts = []
+                        all_open_positions: list[dict[str, Any]] = []
+                        all_closed_trades: list[dict[str, Any]] = []
+                        total_open = 0
+                        total_closed = 0
+                        for a in raw_accounts:
+                            acc_id = a["id"]
+                            st_acc = raw_state_accounts.get(acc_id) or {}
+                            st_positions = st_acc.get("positions") or {}
+                            st_internal = st_acc.get("internal") or {}
+                            account_open_positions: list[dict[str, Any]] = []
+
+                            for p_stub in a.get("positions", []):
+                                pid = p_stub.get("id")
+                                full_pos = st_positions.get(pid) or p_stub
+                                int_meta = st_internal.get(pid) or {}
+                                targets = int_meta.get("targets") or [None, None, None]
+                                hits = int_meta.get("hits") or [False, False, False]
+                                deadline_ms = int_meta.get("deadline_ms")
+                                entry_ts_ms = int(full_pos.get("entry_ts_ms") or 0)
+                                entry_px = float(full_pos.get("entry") or 0.0)
+                                mark_px = float(full_pos.get("mark") or entry_px)
+                                init_stop = float(full_pos.get("stop") or full_pos.get("active") or 0.0)
+                                act_stop = float(full_pos.get("active") or init_stop)
+                                fills = full_pos.get("fills") or []
+                                exec_px = float(fills[0].get("execution_price") or entry_px) if fills else entry_px
+                                ref_notional = float(full_pos.get("reference_notional") or 0.0)
+                                rem_frac = float(full_pos.get("rem") or 1.0)
+                                stop_risk = float(full_pos.get("stop_risk_with_execution_costs") or 0.0)
+                                price_move_pct = ((mark_px - entry_px) / max(1e-9, entry_px)) * 100.0
+                                gross_ret_pct = ((entry_px - mark_px) / max(1e-9, entry_px)) * 100.0
+                                sl_state = (
+                                    "INITIAL_SL"
+                                    if abs(act_stop - init_stop) < 1e-9
+                                    else ("TP1_LOCKED" if (len(hits) > 1 and hits[1]) else "BE_LOCKED")
+                                )
+                                pos_item = {
+                                    "id": pid,
+                                    "account_id": acc_id,
+                                    "policy_id": a["policy"],
+                                    "scenario_id": a["scenario"],
+                                    "symbol": full_pos.get("symbol"),
+                                    "tf": full_pos.get("tf"),
+                                    "entry_ts_ms": entry_ts_ms,
+                                    "entry_utc": datetime.fromtimestamp(entry_ts_ms / 1000, tz=timezone.utc).isoformat() if entry_ts_ms else None,
+                                    "deadline_ms": deadline_ms,
+                                    "deadline_utc": datetime.fromtimestamp(deadline_ms / 1000, tz=timezone.utc).isoformat() if deadline_ms else None,
+                                    "entry_price": entry_px,
+                                    "execution_price": exec_px,
+                                    "mark_price": mark_px,
+                                    "price_move_pct": round(price_move_pct, 3),
+                                    "gross_trade_return_pct": round(gross_ret_pct, 3),
+                                    "initial_stop": init_stop,
+                                    "active_stop": act_stop,
+                                    "sl_distance_pct": round(((init_stop - entry_px) / max(1e-9, entry_px)) * 100.0, 3),
+                                    "sl_ratchet_state": sl_state,
+                                    "tp1": float(targets[0]) if len(targets) > 0 and targets[0] is not None else None,
+                                    "tp2": float(targets[1]) if len(targets) > 1 and targets[1] is not None else None,
+                                    "tp3": float(targets[2]) if len(targets) > 2 and targets[2] is not None else None,
+                                    "tp1_hit": bool(hits[0]) if len(hits) > 0 else False,
+                                    "tp2_hit": bool(hits[1]) if len(hits) > 1 else False,
+                                    "tp3_hit": bool(hits[2]) if len(hits) > 2 else False,
+                                    "qty": float(full_pos.get("qty") or 0.0),
+                                    "remaining_pct": round(rem_frac * 100.0, 1),
+                                    "reference_notional_pct": round(ref_notional, 2),
+                                    "stop_risk_pct": round(stop_risk, 4),
+                                    "nav_pnl_pct": round(float(full_pos.get("pnl") or 0.0), 4),
+                                    "fees_pct": round(float(full_pos.get("fees") or 0.0), 4),
+                                    "slippage_pct": round(float(full_pos.get("slippage") or 0.0), 4),
+                                    "funding_pct": round(float(full_pos.get("funding") or 0.0), 4),
+                                    "funding_events_count": len(full_pos.get("funding_events") or []),
+                                }
+                                account_open_positions.append(pos_item)
+                                all_open_positions.append(pos_item)
+
+                            account_closed_trades: list[dict[str, Any]] = []
+                            for tr in a.get("trades", []):
+                                e_ms = int(tr.get("entry_ts_ms") or 0)
+                                x_ms = int(tr.get("exit_ts_ms") or 0)
+                                tr_item = {
+                                    "id": tr.get("id"),
+                                    "account_id": acc_id,
+                                    "policy_id": a["policy"],
+                                    "scenario_id": a["scenario"],
+                                    "symbol": tr.get("symbol"),
+                                    "tf": tr.get("tf"),
+                                    "entry_ts_ms": e_ms,
+                                    "exit_ts_ms": x_ms,
+                                    "entry_utc": datetime.fromtimestamp(e_ms / 1000, tz=timezone.utc).isoformat() if e_ms else None,
+                                    "exit_utc": datetime.fromtimestamp(x_ms / 1000, tz=timezone.utc).isoformat() if x_ms else None,
+                                    "entry_price": float(tr.get("entry") or 0.0),
+                                    "exit_mark_price": float(tr.get("mark") or 0.0),
+                                    "active_stop": float(tr.get("active") or 0.0),
+                                    "qty": float(tr.get("qty") or 0.0),
+                                    "nav_pnl_pct": round(float(tr.get("pnl") or 0.0), 4),
+                                    "fees_pct": round(float(tr.get("fees") or 0.0), 4),
+                                    "slippage_pct": round(float(tr.get("slippage") or 0.0), 4),
+                                    "funding_pct": round(float(tr.get("funding") or 0.0), 4),
+                                    "exit_reason": tr.get("exit_reason"),
+                                }
+                                account_closed_trades.append(tr_item)
+                                all_closed_trades.append(tr_item)
+
+                            open_cnt = len(account_open_positions)
+                            closed_cnt = int(a.get("closed", 0))
+                            total_open += open_cnt
+                            total_closed += closed_cnt
+                            costs = a.get("costs", {})
+                            nav_val = float(a.get("nav", 100.0))
+                            ret_pct = float(a.get("return_pct", 0.0))
+                            eq_usd = round(nav_val * 100.0, 2)
+                            accounts.append(
+                                {
+                                    "account_id": acc_id,
+                                    "policy_id": a["policy"],
+                                    "scenario_id": a["scenario"],
+                                    "gate": a["policy"],
+                                    "sizing": "fixed" if "fixed" in a["policy"] else "risk",
+                                    "hours": 24 if "24" in a["policy"] else 72,
+                                    "rr_min": 1.0 if "rr1" in a["policy"] else None,
+                                    "fee_bps": 2.5 if a["scenario"] == "standard_vip6" else 5.0,
+                                    "slippage_bps": 10.0 if a["scenario"] == "standard_vip6" else 50.0,
+                                    "initial_equity": 10000.0,
+                                    "nav": nav_val,
+                                    "equity": eq_usd,
+                                    "pnl_usd": round(eq_usd - 10000.0, 2),
+                                    "net_return_pct": ret_pct,
+                                    "max_dd_pct": float(a.get("max_dd_pct", 0.0)),
+                                    "accepted_trades_count": int(a.get("accepted", 0)),
+                                    "open_positions_count": open_cnt,
+                                    "closed_trades_count": closed_cnt,
+                                    "win_rate_pct": a.get("win_rate_pct"),
+                                    "fees_pct": float(costs.get("fees", 0.0)),
+                                    "slippage_pct": float(costs.get("slippage", 0.0)),
+                                    "funding_pct": float(costs.get("funding", 0.0)),
+                                    "rejected": a.get("rejected") or {},
+                                    "filtered": a.get("filtered") or {},
+                                    "open_positions": account_open_positions,
+                                    "closed_trades": account_closed_trades,
+                                }
+                            )
+                        health_str = str(snap.get("health", "healthy"))
+                        age_sec = float(snap.get("heartbeat_age_seconds", 0.0))
+                        challenger_v427 = None
+                        try:
+                            from dao_vang.fibo_short.challenger_v427_shadow import (
+                                ChallengerV427ShadowStore,
+                            )
+
+                            challenger_db = (
+                                _settings.paths.data_dir
+                                / "fibo_trend_short"
+                                / "challenger_v427_shadow.sqlite3"
+                            )
+                            challenger_v427 = ChallengerV427ShadowStore(challenger_db).read_summary()
+                        except Exception as exc_ch:
+                            logger.warning("challenger_v427_read_warning error=%s", exc_ch)
+                        payload = {
+                            "status": "ok",
+                            "health": {
+                                "code": "ACTIVE_OK" if health_str == "healthy" else health_str.upper(),
+                                "severity": "ok" if health_str == "healthy" else "warn",
+                                "headline": (
+                                    f"Paper OOS v1 đang chạy ({snap.get('status', 'OBSERVING')}) — Nhật ký SQLite toàn vẹn (rev #{snap.get('revision', 0)})"
+                                    if health_str == "healthy"
+                                    else f"Paper OOS v1 trạng thái {snap.get('status')} (Nhịp tim cách đây {int(age_sec)}s)"
+                                ),
+                                "detail": f"Protocol SHA256: {str(snap.get('protocol_sha256', ''))[:16]}... · 12 tài khoản độc lập (6 chính sách × 2 kịch bản phí) · Không gửi lệnh thật.",
+                                "heartbeat_age_sec": round(age_sec, 1),
+                                "engine_lag_sec": 0.0,
+                                "orders_allowed": False,
+                                "live_signoff": "NOT_GRANTED",
+                                "sqlite_journal_ok": True,
+                            },
+                            "study": {
+                                "version": "paper_oos_v1",
+                                "protocol_sha256": snap.get("protocol_sha256", ""),
+                                "protocol_verified": True,
+                                "start_utc": datetime.fromtimestamp(snap["start_ms"] / 1000, tz=timezone.utc).isoformat(),
+                                "end_utc": datetime.fromtimestamp(snap["end_ms"] / 1000, tz=timezone.utc).isoformat(),
+                                "engine_clock_utc": datetime.fromtimestamp(snap["last_bar_ms"] / 1000, tz=timezone.utc).isoformat(),
+                                "completed_full_weeks": int(snap.get("completed_full_weeks", 0)),
+                                "target_full_weeks": int(snap.get("full_weeks", 104)),
+                                "remaining_full_weeks": max(0, int(snap.get("full_weeks", 104)) - int(snap.get("completed_full_weeks", 0))),
+                                "progress_pct": round(int(snap.get("completed_full_weeks", 0)) / max(1, int(snap.get("full_weeks", 104))) * 100, 2),
+                                "membership_month": pit_meta.get("month") or "2026-10",
+                                "membership_count": len(pit_meta.get("members", [])),
+                                "active_signal_universe_count": len(pit_meta.get("members", [])),
+                                "pending_signals_count": 0,
+                                "open_positions_count": total_open,
+                                "closed_trades_count": total_closed,
+                            },
+                            "accounts": accounts,
+                            "open_positions": all_open_positions,
+                            "closed_trades": all_closed_trades,
+                            "pit_top50_membership": pit_meta,
+                            "challenger_v427": challenger_v427,
+                        }
+                    else:
+                        payload = {"status": "unavailable", "pit_top50_membership": pit_meta}
+                    body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+                    _PAPER_OOS_PAYLOAD_CACHE[cache_key] = (time.monotonic(), body)
+
+            try:
+                self._set_headers(200, content_length=len(body))
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                return
         except Exception as exc:
             logger.warning("fibo_paper_oos_read_failed error=%s", exc)
             err = json.dumps({"status": "error", "error": str(exc)}, ensure_ascii=False).encode("utf-8")
-            self._set_headers(200, content_length=len(err))
-            self.wfile.write(err)
+            try:
+                self._set_headers(200, content_length=len(err))
+                self.wfile.write(err)
+            except (BrokenPipeError, ConnectionResetError):
+                return
 
     def get_pump_microcap_snapshot(self):
         """Serve Independent Track B (Pump-Dump $10M-$500M) PIT snapshot & ledger stats."""
@@ -1860,6 +1904,74 @@ class APIHandler(BaseHTTPRequestHandler):
                 },
                 "items": [],
             }
+        body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+        self._set_headers(200, content_length=len(body))
+        self.wfile.write(body)
+
+    def get_portfolio_snapshot(self):
+        """Serve Multi-Strategy Blended Portfolio Shadow snapshot (Tracks A + B + C)."""
+        snapshot_path = _settings.paths.data_dir / "portfolio" / "snapshot.json"
+        payload: dict[str, Any]
+        if snapshot_path.is_file():
+            try:
+                raw = json.loads(snapshot_path.read_text(encoding="utf-8"))
+                payload = raw if isinstance(raw, dict) else {"status": "waiting", "orders_allowed": False}
+            except Exception as exc:
+                logger.warning("portfolio_snapshot_read_failed error=%s", exc)
+                payload = {"status": "error", "error": str(exc), "orders_allowed": False}
+        else:
+            manifest_dict: dict[str, Any] = {}
+            try:
+                from dao_vang.strategies.registry import load_strategies_manifest
+
+                manifest_dict = load_strategies_manifest().to_dict()
+            except Exception:
+                pass
+            payload = {
+                "status": "waiting",
+                "version": "blended_portfolio_shadow_v1",
+                "orders_allowed": False,
+                "updated_at_utc": None,
+                "manifest": manifest_dict,
+                "accounts": [],
+                "track_c_standalone": [],
+                "correlation": {
+                    "series": ["A_fibo", "B_pump", "C_dikibagast", "BLENDED"],
+                    "min_days_required": 14,
+                    "observed_return_days": 0,
+                    "ready": False,
+                    "matrix": {},
+                },
+            }
+        body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+        self._set_headers(200, content_length=len(body))
+        self.wfile.write(body)
+
+    def get_strategies_registry(self):
+        """Serve validated `configs/strategies.yaml` manifest."""
+        try:
+            from dao_vang.strategies.registry import load_strategies_manifest
+
+            payload = {"status": "ok", **load_strategies_manifest().to_dict()}
+        except Exception as exc:
+            logger.warning("strategies_registry_read_failed error=%s", exc)
+            payload = {"status": "error", "error": str(exc), "strategies": []}
+        body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+        self._set_headers(200, content_length=len(body))
+        self.wfile.write(body)
+
+    def get_portfolio_stability_audit(self):
+        """Serve latest 8-hour stability & anomaly audit checkpoint + recent history."""
+        audit_path = _settings.paths.data_dir / "portfolio" / "stability_audit_latest.json"
+        if audit_path.is_file():
+            try:
+                raw = json.loads(audit_path.read_text(encoding="utf-8"))
+                payload = {"status": "ok", **(raw if isinstance(raw, dict) else {})}
+            except Exception as exc:
+                logger.warning("stability_audit_read_failed error=%s", exc)
+                payload = {"status": "error", "error": str(exc), "latest": None, "history": []}
+        else:
+            payload = {"status": "waiting", "latest": None, "history": []}
         body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
         self._set_headers(200, content_length=len(body))
         self.wfile.write(body)
@@ -1931,6 +2043,12 @@ class APIHandler(BaseHTTPRequestHandler):
                 self.get_fibo_short_paper_oos()
             elif path in ('/api/pump-microcap/snapshot', '/api/pump-microcap'):
                 self.get_pump_microcap_snapshot()
+            elif path in ('/api/portfolio/snapshot', '/api/portfolio'):
+                self.get_portfolio_snapshot()
+            elif path == '/api/portfolio/stability-audit':
+                self.get_portfolio_stability_audit()
+            elif path == '/api/strategies/registry':
+                self.get_strategies_registry()
             elif path == '/api/signals':
                 self.get_signals()
             elif path == '/api/candidates':
@@ -5683,6 +5801,42 @@ class APIHandler(BaseHTTPRequestHandler):
 
             extra_artifact_reports: list[tuple[str, Path, dict[str, Any]]] = [
                 (
+                    "pit_2020_2025_bear_opportunity_k3",
+                    REPO_ROOT / "artifacts" / "fibo_trend_short" / "bear_opportunity_20261205" / "REPORT.md",
+                    {
+                        "id": "pit_2020_2025_bear_opportunity_k3",
+                        "code": "RES-2026-1205-01",
+                        "title": "Kiểm Định 6 Năm PIT: Chế Độ Cơ Hội Thị Trường Sập Mạnh (Strong Bear Mode · K3)",
+                        "title_en": "6-Year PIT Audit: Strong Bear Opportunity Mode (K3: A2 + C1 + C2)",
+                        "date": "2026-12-05",
+                        "category": "QUANT_REPORT",
+                        "tags": ["STRONG_BEAR_K3", "ASYMMETRIC_ATR", "BE_SLOT_RELEASE", "PIT_2020_2025", "STRESS_50BPS"],
+                        "key_metric": "VIP6 +31.24% (R +0.785) · Stress 50bps +10.54% (dương cả Train & Val, DD giảm)",
+                        "sample_size": "20 biến thể + lưới độ nhạy 3×3 · PIT 6 năm 2020–2025 (0% dữ liệu 2026)",
+                        "badge": "Áp dụng K3",
+                        "badge_color": "emerald",
+                        "abstract": "Kiểm định tách biệt Train/Validation cho 20 giả thuyết tận dụng thị trường sập mạnh (gồm cả chiến lược Breakdown Short độc lập 114 mã). Bác bỏ trung thực Breakdown Short (âm 5/5 trên Stress), bác bỏ tăng risk/lệnh và nới runner TP; chấp nhận K3 = G3 bất đối xứng (2.2× / 3.0× khi Strong Bear ewmac 1D ≤ -1.0) + giải phóng slot khi kéo SL hòa vốn (C1) + mở rộng 5→7 slot trong Strong Bear (C2), đạt 100% điểm lưới vượt baseline trên cả VIP6 và Stress 50 bps.",
+                    },
+                ),
+                (
+                    "pit_2020_2025_btc_atr_shock_guards",
+                    REPO_ROOT / "artifacts" / "fibo_trend_short" / "shock_guards_20261203" / "REPORT.md",
+                    {
+                        "id": "pit_2020_2025_btc_atr_shock_guards",
+                        "code": "RES-2026-1203-01",
+                        "title": "Kiểm Định 6 Năm PIT: Chốt Chặn Sốc Biến Động BTC ATR (2.2×) & Cầu Dao Lỗ 24h",
+                        "title_en": "6-Year PIT Audit: BTC ATR Shock Guard (2.2×) & 24h Loss Circuit Breaker",
+                        "date": "2026-12-03",
+                        "category": "QUANT_REPORT",
+                        "tags": ["BTC_ATR_SHOCK", "CIRCUIT_BREAKER", "PIT_2020_2025", "STRESS_50BPS"],
+                        "key_metric": "VIP6 +23.31% / R +0.629 · Stress 50bps +5.37% (gấp đôi baseline)",
+                        "sample_size": "14 biến thể · 804 lệnh PIT 6 năm (Train 20–23 / Val 24–25, không chạm 2026)",
+                        "badge": "Áp dụng Blended",
+                        "badge_color": "emerald",
+                        "abstract": "Kiểm định tách biệt Train/Validation cho 14 biến thể phòng vệ sốc biến động & cầu dao lỗ 24h. Bác bỏ chốt chặn theo % giá BTC vì làm giảm lãi; chấp nhận G3 BTC 1H ATR Spike >= 2.2× (nhân đôi lãi ròng Stress +2.74% → +5.37%) và cầu dao lỗ 24h 2.5%/12h (zero-drag tail guard).",
+                    },
+                ),
+                (
                     "pit_2020_2025_year2023_g2_guard",
                     REPO_ROOT / "artifacts" / "fibo_trend_short" / "year2023_diagnostic_20261201" / "REPORT.md",
                     {
@@ -5772,6 +5926,8 @@ class APIHandler(BaseHTTPRequestHandler):
         try:
             clean_id = Path(report_id).name
             extra_map = {
+                "pit_2020_2025_bear_opportunity_k3": REPO_ROOT / "artifacts" / "fibo_trend_short" / "bear_opportunity_20261205" / "REPORT.md",
+                "pit_2020_2025_btc_atr_shock_guards": REPO_ROOT / "artifacts" / "fibo_trend_short" / "shock_guards_20261203" / "REPORT.md",
                 "pit_2020_2025_year2023_g2_guard": REPO_ROOT / "artifacts" / "fibo_trend_short" / "year2023_diagnostic_20261201" / "REPORT.md",
                 "pit_2020_2025_p1_p2_execution_study": REPO_ROOT / "artifacts" / "fibo_trend_short" / "vps_improvements_20261201" / "REPORT.md",
             }

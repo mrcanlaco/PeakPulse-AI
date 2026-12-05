@@ -20,13 +20,18 @@ SYNC_PATHS = (
     "configs/live.yaml",
     "configs/dev.yaml",
     "configs/default.example.yaml",
+    "configs/strategies.yaml",
+    "configs/handoffs/dikibagast_ema_rsi_1h.handoff.json",
     "docs/PRODUCTION_DEPLOYMENT_GUIDE.md",
     "docs/DEPLOYMENT_ENVIRONMENT.md",
     "docs/OPERATIONS_RUNBOOK.md",
     "docs/PRODUCTION_MODEL.md",
     "docs/ARCHITECTURE.md",
+    "docs/MULTI_STRATEGY_ARCHITECTURE.md",
     "docs/DEV_LIVE_SETUP.md",
     "docs/INDEX.md",
+    "artifacts/fibo_trend_short/bear_opportunity_20261205/REPORT.md",
+    "artifacts/fibo_trend_short/shock_guards_20261203/REPORT.md",
     "artifacts/fibo_trend_short/vps_improvements_20261201/REPORT.md",
     "artifacts/fibo_trend_short/year2023_diagnostic_20261201/REPORT.md",
     "scripts/fibo_research/run_paper_oos_daemon.py",
@@ -41,12 +46,28 @@ SYNC_PATHS = (
     "src/dao_vang/fibo_short/adaptive_policy_v427.py",
     "src/dao_vang/fibo_short/challenger_v427_shadow.py",
     "src/dao_vang/fibo_short/scanner_lane.py",
+    "src/dao_vang/portfolio/__init__.py",
+    "src/dao_vang/portfolio/mixer.py",
+    "src/dao_vang/portfolio/models.py",
+    "src/dao_vang/portfolio/service.py",
+    "src/dao_vang/portfolio/shadow_ledger.py",
+    "src/dao_vang/portfolio/stability_audit.py",
     "src/dao_vang/pump_microcap/__init__.py",
     "src/dao_vang/pump_microcap/scanner_lane.py",
     "src/dao_vang/pump_microcap/shadow_ledger.py",
     "src/dao_vang/scanner/daemon.py",
     "src/dao_vang/scanner/healthcheck.py",
     "src/dao_vang/scoring/engine_comparison.py",
+    "src/dao_vang/strategies/__init__.py",
+    "src/dao_vang/strategies/adapters/__init__.py",
+    "src/dao_vang/strategies/adapters/fibo_short_adapter.py",
+    "src/dao_vang/strategies/adapters/pump_microcap_adapter.py",
+    "src/dao_vang/strategies/base.py",
+    "src/dao_vang/strategies/dikibagast_ema_rsi_1h/__init__.py",
+    "src/dao_vang/strategies/dikibagast_ema_rsi_1h/indicators.py",
+    "src/dao_vang/strategies/dikibagast_ema_rsi_1h/strategy.py",
+    "src/dao_vang/strategies/handoff.py",
+    "src/dao_vang/strategies/registry.py",
     "src/dao_vang/web/api_server.py",
     "src/dao_vang/web/execution_api.py",
     "src/dao_vang/web/execution_dashboard.py",
@@ -72,7 +93,7 @@ done
 sudo rm -rf "$RT/frontend/dist"
 sudo mkdir -p "$RT/frontend/dist"
 sudo tar -xzf - -C "$RT"
-sudo chown -R root:root "$RT/src" "$RT/scripts" "$RT/frontend/dist" "$RT/docs" "$RT/CHANGELOG.md" "$RT/configs/live.yaml" "$RT/configs/dev.yaml" "$RT/configs/default.example.yaml"
+sudo chown -R root:root "$RT/src" "$RT/scripts" "$RT/frontend/dist" "$RT/docs" "$RT/CHANGELOG.md" "$RT/configs/live.yaml" "$RT/configs/dev.yaml" "$RT/configs/default.example.yaml" "$RT/configs/strategies.yaml" "$RT/configs/handoffs"
 sudo python3 - "$RT/configs/msi-production.yaml" <<'PY'
 import os
 import pathlib
@@ -260,7 +281,7 @@ http:
 YML
 fi
 echo "$REV" | sudo tee "$RT/.git/refs/heads/main" >/dev/null
-sudo docker exec daovang-oracle-scanner python -c "from pathlib import Path; from dao_vang.config.settings import AppSettings; s = AppSettings.from_yaml(Path('/app/configs/msi-production.yaml')); assert s.scanner.shadow_telegram_enabled is False and s.execution.enabled is True and s.execution.initial_equity == 10000.0 and s.execution.live_activated is False and s.execution.risk_based_sizing is True and s.execution.enable_staged_tp is True and s.execution.require_nonnegative_funding is True"
+sudo docker exec daovang-oracle-scanner python -c "from pathlib import Path; from dao_vang.config.settings import AppSettings; from dao_vang.strategies.registry import load_strategies_manifest; from dao_vang.portfolio.service import run_portfolio_cycle; s = AppSettings.from_yaml(Path('/app/configs/msi-production.yaml')); m = load_strategies_manifest(Path('/app/configs/strategies.yaml')); assert s.scanner.shadow_telegram_enabled is False and s.execution.enabled is True and s.execution.initial_equity == 10000.0 and s.execution.live_activated is False and s.execution.risk_based_sizing is True and s.execution.enable_staged_tp is True and s.execution.require_nonnegative_funding is True and m.portfolio.orders_allowed is False and len(m.enabled_strategies()) == 3 and m.strategies['dikibagast_ema_rsi_1h'].handoff_verified is True"
 COMPOSE_DIR="$(dirname "$(dirname "$RT")")/code"
 COMPOSE_PROJECT="$(basename "$(dirname "$COMPOSE_DIR")")"
 if sudo test -f /tmp/daovang_compose_changed; then
@@ -280,7 +301,7 @@ else
   fi
 fi
 sudo docker network connect dokploy-network daovang-oracle-web 2>/dev/null || true
-(sudo crontab -l 2>/dev/null | grep -v 'shadow_hourly_watchdog.py' || true; echo "0 * * * * python3 $RT/scripts/shadow_hourly_watchdog.py --apply --runtime-dir $RT >> /var/log/daovang-shadow-watchdog.log 2>&1") | sudo crontab -
+(sudo crontab -l 2>/dev/null | grep -v 'shadow_hourly_watchdog.py' || true; echo "2 * * * * python3 $RT/scripts/shadow_hourly_watchdog.py --apply --runtime-dir $RT >> /var/log/daovang-shadow-watchdog.log 2>&1") | sudo crontab -
 for i in $(seq 1 36); do
   if curl --fail --silent http://127.0.0.1:18000/api/health >/dev/null && curl --fail --silent http://127.0.0.1:18000/api/ready >/dev/null; then
     echo "DEPLOY_READY_OK (backup=$BK)"

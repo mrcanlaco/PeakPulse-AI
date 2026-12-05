@@ -282,3 +282,239 @@ def test_execution_dashboard_loads_fibo_paper_manifest_progress(tmp_path: Path) 
     assert result["progress"]["observed_days"] == pytest.approx(10.0, abs=0.2)
     assert result["progress"]["independent_events"] == 1
     assert result["setup"]["manifest_loaded"] is True
+
+
+def test_staged_tp_50_30_20_leaves_zero_dust_on_ieee754_edge_quantities(tmp_path: Path) -> None:
+    """Reproduces exact VPS AAVEUSDT (7.6, step=0.1) and BCHUSDT (3.347, step=0.001) cases."""
+    from dao_vang.execution.binance_api import format_to_step
+    from dao_vang.execution.contracts import floor_step
+
+    # IEEE-754 floor_step tolerance snaps 1.5999999999999996 -> 1.6 while keeping true floor 1.599 -> 1.5
+    assert floor_step(7.6 - 3.8 - 2.2, "0.1") == 1.6
+    assert format_to_step(7.6 - 3.8 - 2.2, "0.1") == "1.6"
+    assert floor_step(3.347 - 1.673 - 1.004, "0.001") == 0.67
+    assert format_to_step(3.347 - 1.673 - 1.004, "0.001") == "0.670"
+    assert floor_step(1.599, "0.1") == 1.5
+
+    engine, broker = _make_engine(tmp_path, risk_based_sizing=True, enable_staged_tp=True)
+    aave_rules = {**RULES, "step_size": "0.1", "market_step": "0.1", "min_qty": 0.1, "market_min_qty": 0.1}
+    broker.get_symbol_rules = Mock(return_value=aave_rules)
+    broker.quote = Mock(return_value={"bid": 93.06, "ask": 93.07, "bids": [[93.06, 1000.0]], "asks": [[93.07, 1000.0]]})
+
+    now = utc_now()
+    sig = TradeSignal(
+        event_id="aave_dust_test",
+        source_id="aave_dust_test",
+        symbol="AAVEUSDT",
+        manifest_id=engine.manifest.identity,
+        observed_at=now - timedelta(seconds=1),
+        expires_at=now + timedelta(minutes=5),
+        reference_price=92.9,
+        atr=2.15285714,
+        stop_loss=98.0865,
+        tp1=85.10,
+        tp2=81.27,
+        tp3=76.41,
+        eligible=True,
+    )
+    assert engine._enter(sig, broker.account()) == "submitted"
+    engine.reconcile()
+    tr0 = engine.store.trades(False)[0]
+    plan = tr0["staged_tp_plan"]
+    assert len(plan) == 3
+    # Exact sum of TP1 + TP2 + TP3 MUST equal filled_qty with zero dust
+    assert sum(leg["qty"] for leg in plan) == pytest.approx(tr0["filled_qty"], abs=1e-12)
+
+    # Walk price through TP1 -> TP2 -> TP3 and confirm trade closes cleanly without pause
+    for px in (85.0, 81.2, 76.3):
+        broker.quote = Mock(return_value={"bid": px, "ask": px, "bids": [[px, 1000.0]], "asks": [[px, 1000.0]]})
+        for o in list(broker.data["orders"].values()):
+            if o["status"] == "NEW" and float(o["price"]) >= px:
+                broker._fill(o, float(o["price"]))
+        broker.save()
+        engine.reconcile()
+
+    tr_final = engine.store.trades(False)[0]
+    assert tr_final["status"] == "closed"
+    assert broker.data["positions"] == {}
+    assert not engine.store.get("pause", {}).get("paused")
+
+
+def test_legacy_final_tp_dust_self_heals_while_real_mismatch_still_pauses(tmp_path: Path) -> None:
+    engine, broker = _make_engine(tmp_path, risk_based_sizing=True, enable_staged_tp=True)
+    aave_rules = {**RULES, "step_size": "0.1", "market_step": "0.1", "min_qty": 0.1, "market_min_qty": 0.1}
+    broker.get_symbol_rules = Mock(return_value=aave_rules)
+    broker.quote = Mock(return_value={"bid": 75.5, "ask": 75.5, "bids": [[75.5, 1000.0]], "asks": [[75.5, 1000.0]]})
+
+    # Seed legacy stuck trade: entry 7.6 filled, TP1(3.8)+TP2(2.2)+TP3(1.5)=7.5 filled, 0.1 dust remains
+    broker.data["orders"]["dv-e-legacy"] = {
+        "symbol": "AAVEUSDT",
+        "clientOrderId": "dv-e-legacy",
+        "orderId": "dv-e-legacy",
+        "status": "FILLED",
+        "side": "SELL",
+        "origQty": "7.6",
+        "executedQty": "7.6",
+        "price": "93.06",
+        "reduceOnly": False,
+    }
+    broker.data["fills"]["dv-e-legacy"] = [{"id": "dv-e-legacy", "qty": "7.6", "price": "93.06", "commission": "0.35", "commissionAsset": "USDT", "time": 1_796_342_537_954}]
+    broker.data["positions"]["AAVEUSDT"] = {
+        "symbol": "AAVEUSDT",
+        "positionAmt": -0.09999999999999964,
+        "entryPrice": 93.06,
+        "markPrice": 75.5,
+        "opened_at": 1_796_342_537_954,
+        "positionSide": "BOTH",
+    }
+    broker.data["orders"]["dv-t-legacy-3"] = {
+        "symbol": "AAVEUSDT",
+        "clientOrderId": "dv-t-legacy-3",
+        "orderId": "dv-t-legacy-3",
+        "status": "FILLED",
+        "side": "BUY",
+        "origQty": "1.5",
+        "executedQty": "1.5",
+        "price": "76.41",
+        "reduceOnly": True,
+    }
+    broker.data["fills"]["dv-t-legacy-3"] = [{"id": "dv-t-legacy-3", "qty": "1.5", "price": "76.41", "commission": "0.05", "commissionAsset": "USDT", "time": 1_796_424_509_727}]
+    broker.save()
+    engine.store.trade(
+        {
+            "id": "legacy_aave_trade_000001",
+            "symbol": "AAVEUSDT",
+            "status": "open",
+            "entry_id": "dv-e-legacy",
+            "entry_price": 93.06,
+            "entry_time_ms": 1_796_342_537_954,
+            "filled_qty": 7.6,
+            "requested_qty": 7.6,
+            "entry_fee": 0.35,
+            "exit_fee": 0.30,
+            "exit_fills": {
+                "dv-t-legacy-1": {"id": "dv-t-legacy-1", "qty": "3.8", "price": "85.10", "commission": "0.16", "time": 1_796_415_853_370},
+                "dv-t-legacy-2": {"id": "dv-t-legacy-2", "qty": "2.2", "price": "81.27", "commission": "0.09", "time": 1_796_424_399_649},
+            },
+            "funding": 0.0,
+            "target": 30.0,
+            "rules": aave_rules,
+            "signal": {"atr": 2.15, "tp1": 85.1, "tp2": 81.27, "tp3": 76.41},
+            "staged_tp_plan": [
+                {"name": "tp1", "price": 85.1, "qty": 3.8},
+                {"name": "tp2", "price": 81.27, "qty": 2.2},
+                {"name": "tp3", "price": 76.41, "qty": 1.5},
+            ],
+            "tp_stage": 2,
+            "tp_id": "dv-t-legacy-3",
+            "tp_price": 76.41,
+            "tp_revision": 3,
+        }
+    )
+
+    engine.reconcile()
+    engine.reconcile()
+    tr = engine.store.trades(False)[0]
+    assert tr["status"] == "closed"
+    assert tr["auto_close_reason"] == "staged_tp_dust_cleanup"
+    assert broker.data["positions"] == {}
+    assert not engine.store.get("pause", {}).get("paused")
+
+    # Non-dust remainder (1.0 >> 1.5 * 0.1) MUST still fail closed with reconciliation_required
+    broker.data["orders"]["dv-e-bad"] = {**broker.data["orders"]["dv-e-legacy"], "symbol": "SOLUSDT", "clientOrderId": "dv-e-bad", "orderId": "dv-e-bad", "origQty": "5.0", "executedQty": "5.0"}
+    broker.data["fills"]["dv-e-bad"] = [{"id": "dv-e-bad", "qty": "5.0", "price": "100.0", "commission": "0.2", "commissionAsset": "USDT", "time": 1_796_342_537_954}]
+    broker.data["positions"]["SOLUSDT"] = {"symbol": "SOLUSDT", "positionAmt": -1.0, "entryPrice": 100.0, "markPrice": 90.0, "opened_at": 1_796_342_537_954, "positionSide": "BOTH"}
+    broker.data["orders"]["dv-t-bad-3"] = {**broker.data["orders"]["dv-t-legacy-3"], "symbol": "SOLUSDT", "clientOrderId": "dv-t-bad-3", "orderId": "dv-t-bad-3", "origQty": "1.0", "executedQty": "1.0"}
+    broker.data["fills"]["dv-t-bad-3"] = [{"id": "dv-t-bad-3", "qty": "1.0", "price": "85.0", "commission": "0.04", "commissionAsset": "USDT", "time": 1_796_424_509_727}]
+    broker.save()
+    engine.store.trade(
+        {
+            "id": "bad_sol_trade_000002",
+            "symbol": "SOLUSDT",
+            "status": "open",
+            "entry_id": "dv-e-bad",
+            "entry_price": 100.0,
+            "entry_time_ms": 1_796_342_537_954,
+            "filled_qty": 5.0,
+            "requested_qty": 5.0,
+            "entry_fee": 0.2,
+            "exit_fee": 0.1,
+            "exit_fills": {
+                "dv-t-bad-1": {"id": "dv-t-bad-1", "qty": "2.0", "price": "95.0", "commission": "0.05", "time": 1_796_415_853_370},
+                "dv-t-bad-2": {"id": "dv-t-bad-2", "qty": "1.0", "price": "90.0", "commission": "0.05", "time": 1_796_424_399_649},
+            },
+            "funding": 0.0,
+            "target": 30.0,
+            "rules": aave_rules,
+            "signal": {"atr": 2.0, "tp1": 95.0, "tp2": 90.0, "tp3": 85.0},
+            "staged_tp_plan": [{"name": "tp1", "price": 95.0, "qty": 2.0}, {"name": "tp2", "price": 90.0, "qty": 1.0}, {"name": "tp3", "price": 85.0, "qty": 1.0}],
+            "tp_stage": 2,
+            "tp_id": "dv-t-bad-3",
+            "tp_price": 85.0,
+            "tp_revision": 3,
+        }
+    )
+    engine.reconcile()
+    assert engine.store.get("pause", {}).get("paused") is True
+    assert engine.store.get("pause", {}).get("reason") == "reconciliation_required"
+
+
+def test_k3_strong_bear_mode_a2_c1_c2_in_execution_engine(tmp_path: Path) -> None:
+    engine, broker = _make_engine(tmp_path, risk_based_sizing=True, enable_staged_tp=True)
+    engine.settings.adaptive_regime_sizing = True
+    engine.settings.max_open_positions = 5
+    now = utc_now()
+
+    def _sig(
+        sym: str,
+        *,
+        btc_weak: bool = True,
+        ewmac_d1: float | None = -0.2,
+        atr_ratio: float | None = None,
+    ) -> TradeSignal:
+        return TradeSignal(
+            event_id=f"k3_{sym}_{ewmac_d1}_{atr_ratio}",
+            source_id=f"k3_{sym}",
+            symbol=sym,
+            manifest_id=engine.manifest.identity,
+            observed_at=now - timedelta(seconds=1),
+            expires_at=now + timedelta(minutes=5),
+            reference_price=100.0,
+            atr=1.5,
+            stop_loss=106.0,
+            tp1=92.0,
+            tp2=88.0,
+            tp3=84.0,
+            btc_weak=btc_weak,
+            btc_ewmac_d1=ewmac_d1,
+            btc_atr_ratio=atr_ratio,
+            matched_policies=["sniper_risk", "elite_sniper_risk"],
+            eligible=True,
+        )
+
+    # A2: 2.5x ATR blocked in Normal (ewmac_d1=-0.2), ALLOWED in Strong Bear (ewmac_d1=-1.8), 3.2x still blocked
+    assert engine._enter(_sig("SOLUSDT", ewmac_d1=-0.2, atr_ratio=2.5), broker.account()) == "btc_atr_shock_pause"
+    assert engine._enter(_sig("SOLUSDT", ewmac_d1=-1.8, atr_ratio=3.2), broker.account()) == "btc_atr_shock_pause"
+    assert engine._enter(_sig("SOLUSDT", ewmac_d1=-1.8, atr_ratio=2.5), broker.account()) == "submitted"
+
+    # Seed 4 more open at-risk positions (total 5 at-risk)
+    for sym in ("ADAUSDT", "AVAXUSDT", "SUIUSDT", "LINKUSDT"):
+        assert engine._enter(_sig(sym, ewmac_d1=-0.2, atr_ratio=1.5), broker.account()) == "submitted"
+    assert len(engine.store.trades()) == 5
+
+    # Normal regime with 5 at-risk: 6th MUST be blocked by position_limit
+    assert engine._enter(_sig("DOTUSDT", ewmac_d1=-0.2, atr_ratio=1.5), broker.account()) == "position_limit"
+
+    # C2: Strong Bear (+2 slots -> 7 at-risk) admits 6th and 7th, then blocks 8th
+    assert engine._enter(_sig("DOTUSDT", ewmac_d1=-2.0, atr_ratio=2.5), broker.account()) == "submitted"
+    assert engine._enter(_sig("NEARUSDT", ewmac_d1=-2.0, atr_ratio=2.5), broker.account()) == "submitted"
+    assert engine._enter(_sig("APTUSDT", ewmac_d1=-2.0, atr_ratio=2.5), broker.account()) == "position_limit"
+
+    # C1: Lock one open trade at breakeven (sl_ratchet_price == entry_price) -> releases 1 risk slot -> APTUSDT enters!
+    t0 = engine.store.trades()[0]
+    t0["entry_price"] = 100.0
+    t0["sl_ratchet_price"] = 100.0
+    t0["sl_ratchet_state"] = "BE_LOCKED"
+    engine.store.trade(t0)
+    assert engine._enter(_sig("APTUSDT", ewmac_d1=-2.0, atr_ratio=2.5), broker.account()) == "submitted"
+    assert len(engine.store.trades()) == 8

@@ -35,6 +35,33 @@ class AdaptivePolicyConfig:
     core_max_wick_p90_pct: float = 2.4
     tail_tier_multiplier: float = 0.50
     require_nonnegative_funding: bool = True
+    # K3 Strong Bear Opportunity Mode (validated on 6Y PIT 2020-2025: VIP6 +31.24%, Stress +10.54%)
+    strong_bear_ewmac_d1_threshold: float = -1.0
+    btc_atr_shock_cap_normal: float = 2.2
+    btc_atr_shock_cap_strong_bear: float = 3.0
+    risk_free_slot_release: bool = True
+    strong_bear_extra_slots: int = 2
+
+
+def is_strong_bear_from_btc_context(
+    btc_context: dict[str, Any] | None,
+    *,
+    ewmac_d1_threshold: float = -1.0,
+) -> tuple[bool, float | None]:
+    """Return `(is_strong_bear, btc_ewmac_d1)` strictly from closed BTC 4H/1D context (PIT)."""
+    if not isinstance(btc_context, dict):
+        return False, None
+    by_tf = btc_context.get("by_tf") or {}
+    if not isinstance(by_tf, dict):
+        return False, None
+    d1 = by_tf.get("1d") or {}
+    h4 = by_tf.get("4h") or {}
+    raw_ew = d1.get("ewmac_16_64") if isinstance(d1, dict) else None
+    ew_d1 = float(raw_ew) if raw_ew is not None else None
+    d1_weak = bool(d1.get("btc_weak")) if isinstance(d1, dict) else False
+    h4_ok = bool(h4.get("btc_weak")) if isinstance(h4, dict) and h4 else True
+    strong = bool(d1_weak and h4_ok and ew_d1 is not None and ew_d1 <= ewmac_d1_threshold)
+    return strong, ew_d1
 
 
 @dataclass(frozen=True)

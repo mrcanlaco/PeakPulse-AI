@@ -11,6 +11,7 @@ import {
   Radio,
   Clock,
   GitPullRequest,
+  GitMerge,
   Zap,
   Settings,
   HelpCircle,
@@ -18,6 +19,7 @@ import {
   Wallet,
   BookOpen,
   Gauge,
+  Flame,
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import type { SignalItem } from '../types';
@@ -32,8 +34,10 @@ export type WorkspaceTab =
   | 'RANKING'
   | 'MARKET'
   // 2. Shadow Live (SHADOW_LIVE) — Các version & các bản cải tiến giả lập thời gian thực
+  | 'BLENDED_PORTFOLIO'
   | 'PAPER_OOS'
   | 'SHADOW_COMPARE'
+  | 'PUMP_SHADOW'
   | 'FORWARD'
   | 'BACKTEST'
   | 'MULTISCAN'
@@ -107,8 +111,10 @@ export function getCategoryForTab(tab: WorkspaceTab): TabCategory {
     case 'RANKING':
     case 'MARKET':
       return 'SIGNALS';
+    case 'BLENDED_PORTFOLIO':
     case 'PAPER_OOS':
     case 'SHADOW_COMPARE':
+    case 'PUMP_SHADOW':
     case 'FORWARD':
     case 'BACKTEST':
     case 'MULTISCAN':
@@ -218,6 +224,14 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
   const shadowLiveTabs: TabItemConfig[] = useMemo(() => {
     const base: TabItemConfig[] = [
       {
+        id: 'BLENDED_PORTFOLIO',
+        labelKey: 'ws_tab_blended_portfolio',
+        descKey: 'ws_tab_blended_portfolio_desc',
+        icon: GitMerge,
+        badge: 'A+B+C',
+        category: 'SHADOW_LIVE',
+      },
+      {
         id: 'PAPER_OOS',
         labelKey: 'ws_tab_paper_oos',
         descKey: 'ws_tab_paper_oos_desc',
@@ -230,6 +244,14 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
         descKey: 'ws_tab_shadow_compare_desc',
         icon: Gauge,
         badge: fiboShadowCount > 0 ? fiboShadowCount : null,
+        category: 'SHADOW_LIVE',
+      },
+      {
+        id: 'PUMP_SHADOW',
+        labelKey: 'ws_tab_pump_shadow',
+        descKey: 'ws_tab_pump_shadow_desc',
+        icon: Flame,
+        badge: '2 TK',
         category: 'SHADOW_LIVE',
       },
       {

@@ -225,7 +225,7 @@ def test_format_shadow_daily_telegram_report_includes_both_tracks_and_disk() -> 
         disk_free_gb=27.4,
     )
 
-    assert "BÁO CÁO SHADOW HÀNG NGÀY · 2 NHÁNH" in msg
+    assert "BÁO CÁO SHADOW HÀNG NGÀY · NỀN $10,000" in msg
     assert "Đĩa trống <code>27.4GB</code>" in msg
     assert "Nhánh A · Sniper v4.0.21:" in msg
     assert "Paper OOS (12 TK):" in msg
@@ -247,7 +247,7 @@ def test_format_shadow_daily_telegram_report_backward_compatible() -> None:
         paper_oos_summary={"status": "OBSERVING", "revision": 1},
         now=now,
     )
-    assert "BÁO CÁO SHADOW HÀNG NGÀY · 2 NHÁNH" in msg
+    assert "BÁO CÁO SHADOW HÀNG NGÀY · NỀN $10,000" in msg
     assert "Challenger v4.0.27+G2" not in msg
     assert "Nhánh B · Pump-Dump" not in msg
     assert "Đĩa trống" not in msg
@@ -415,3 +415,113 @@ def test_evaluate_and_report_shadow_health_sends_only_to_private_shadow_chat(
     )
     assert res_same["daily_report_sent_this_cycle"] is False
     assert sent_calls == []
+
+
+def test_watchdog_does_not_restart_healthy_paper_oos_on_web_timeout(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    watchdog = _load_watchdog_module()
+    now_ts = 1_800_000_000.0
+    now_iso = datetime.fromtimestamp(now_ts, tz=timezone.utc).isoformat()
+    oos_dir = tmp_path / "artifacts" / "fibo_trend_short" / "paper_oos_v1"
+    oos_dir.mkdir(parents=True)
+    # Seed healthy STATUS.json on disk
+    (oos_dir / "STATUS.json").write_text(
+        json.dumps(
+            {
+                "heartbeat_ms": int((now_ts - 15) * 1000),
+                "last_bar_ms": int((now_ts - 60) * 1000),
+                "revision": 14671,
+                "error": None,
+                "critical_incidents": 0,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    def _fake_http(url: str, timeout: float = 20.0, retries: int = 2) -> dict | None:
+        if url.endswith("/api/fibo-short/paper-oos"):
+            return None  # Simulate transient web timeout
+        if url.endswith("/api/fibo-short/snapshot"):
+            return {"status": "ok", "updated_at": now_iso, "shadow_comparison": {"updated_at": now_iso, "tracks": [1, 2, 3, 4, 5]}}
+        if "execution/dashboard" in url:
+            return {"healthy": True, "pause": {"reason": None}}
+        return {"latest": {"slot_vn": "ok"}}
+
+    restarted_cmds: list[list[str]] = []
+
+    def _fake_run(cmd: list[str], **kwargs: Any) -> Any:
+        if cmd[:2] == ["docker", "restart"]:
+            restarted_cmds.append(cmd)
+
+        class _R:
+            returncode = 0
+
+        return _R()
+
+    monkeypatch.setattr(watchdog, "_http_json", _fake_http)
+    monkeypatch.setattr(watchdog.subprocess, "run", _fake_run)
+    monkeypatch.setattr(watchdog.time, "time", lambda: now_ts)
+
+    res = watchdog.run_check(runtime_dir=tmp_path, api_base="http://127.0.0.1:18000", apply=True)
+    assert any("paper_oos_web_api_timeout_daemon_ok" in x for x in res["issues"])
+    assert res["restarted"] == []
+    assert restarted_cmds == []
+
+    # Now make STATUS.json stale (> 10 min) -> watchdog MUST restart paper_oos
+    (oos_dir / "STATUS.json").write_text(
+        json.dumps(
+            {
+                "heartbeat_ms": int((now_ts - 900) * 1000),
+                "last_bar_ms": int((now_ts - 1200) * 1000),
+                "revision": 14671,
+                "error": None,
+                "critical_incidents": 0,
+            }
+        ),
+        encoding="utf-8",
+    )
+    res_stale = watchdog.run_check(runtime_dir=tmp_path, api_base="http://127.0.0.1:18000", apply=True)
+    assert "paper_oos_api_unavailable" in res_stale["issues"]
+    assert res_stale["restarted"] == ["daovang-oracle-paper_oos"]
+    assert restarted_cmds == [["docker", "restart", "daovang-oracle-paper_oos"]]
+
+
+def test_paper_oos_reader_singleton_reuses_incremental_instance(tmp_path: Path) -> None:
+    from dao_vang.web import api_server
+
+    art_dir = tmp_path / "paper_oos_v1"
+    art_dir.mkdir(parents=True)
+    srv_path = Path(__file__).resolve().parents[3] / "apps" / "fibo-paper-monitor" / "server.py"
+    api_server._PAPER_OOS_READERS.clear()
+    r1 = api_server._get_paper_oos_reader(srv_path, art_dir)
+    r2 = api_server._get_paper_oos_reader(srv_path, art_dir)
+    assert r1 is not None
+    assert r1 is r2
+    api_server._PAPER_OOS_READERS.clear()
+
+
+def test_watchdog_treats_zero_second_heartbeat_as_healthy(tmp_path: Path, monkeypatch: Any) -> None:
+    watchdog = _load_watchdog_module()
+    now_ts = 1_800_000_000.0
+    now_iso = datetime.fromtimestamp(now_ts, tz=timezone.utc).isoformat()
+
+    def _fake_http(url: str, timeout: float = 20.0, retries: int = 2) -> dict | None:
+        if url.endswith("/api/fibo-short/paper-oos"):
+            return {
+                "status": "ok",
+                "health": {"code": "ACTIVE_OK", "heartbeat_age_sec": 0.0},
+                "study": {"engine_clock_utc": now_iso},
+            }
+        if url.endswith("/api/fibo-short/snapshot"):
+            return {"status": "ok", "updated_at": now_iso, "shadow_comparison": {"updated_at": now_iso, "tracks": [1, 2, 3, 4, 5]}}
+        if "execution/dashboard" in url:
+            return {"healthy": True, "pause": {"reason": None}}
+        return {"latest": {"slot_vn": "ok"}}
+
+    monkeypatch.setattr(watchdog, "_http_json", _fake_http)
+    monkeypatch.setattr(watchdog.time, "time", lambda: now_ts)
+
+    res = watchdog.run_check(runtime_dir=tmp_path, api_base="http://127.0.0.1:18000", apply=False)
+    assert res["healthy"] is True
+    assert res["issues"] == []

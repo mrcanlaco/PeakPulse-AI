@@ -850,6 +850,22 @@ class ScannerDaemon:
         except Exception as exc:
             logger.warning("pump_microcap_cycle_failed", error=str(exc))
 
+        # Multi-Strategy Blended Portfolio Shadow (Tracks A + B + C `DikibagastEmaRsi1h`).
+        # Strictly observational (`orders_allowed: false`); never impacts Track A/B or Telegram.
+        try:
+            phase_start = time.perf_counter()
+            from dao_vang.portfolio.service import run_portfolio_cycle
+
+            port_payload = run_portfolio_cycle(self._settings)
+            logger.info(
+                "scanner_phase_done",
+                phase="blended_portfolio",
+                elapsed_s=round(time.perf_counter() - phase_start, 3),
+                intents=port_payload.get("intents_this_cycle", {}).get("total", 0),
+            )
+        except Exception as exc:
+            logger.warning("blended_portfolio_cycle_failed", error=str(exc))
+
         phase_start = time.perf_counter()
         self._publish_system_stats(db)
         logger.info("scanner_phase_done", phase="system_stats", elapsed_s=round(time.perf_counter()-phase_start, 3))

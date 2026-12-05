@@ -318,15 +318,25 @@ def fibo_short_signals(
         if raw_wick is None:
             raw_wick = pit_row.get("wick_p90_pct")
         htf = str(item.get("higher_timeframe") or "").strip().lower() or None
+        btc_ctx = payload.get("btc_context")
+        btc_d1_ewmac: float | None = None
+        if isinstance(btc_ctx, dict):
+            d1_entry = (btc_ctx.get("by_tf") or {}).get("1d")
+            if isinstance(d1_entry, dict) and d1_entry.get("ewmac_16_64") is not None:
+                btc_d1_ewmac = float(d1_entry["ewmac_16_64"])
+        btc_atr_info = payload.get("btc_atr_shock")
+        btc_atr_ratio_val: float | None = (
+            float(btc_atr_info["atr_ratio"])
+            if isinstance(btc_atr_info, dict) and btc_atr_info.get("atr_ratio") is not None
+            else None
+        )
         btc_weak_val = wave.get("btc_weak")
         if btc_weak_val is None:
             btc_weak_val = alpha_layers.get("btc_weak")
-        if btc_weak_val is None and htf:
-            btc_ctx = payload.get("btc_context")
-            if isinstance(btc_ctx, dict):
-                tf_entry = (btc_ctx.get("by_tf") or {}).get(htf)
-                if isinstance(tf_entry, dict):
-                    btc_weak_val = tf_entry.get("btc_weak")
+        if btc_weak_val is None and htf and isinstance(btc_ctx, dict):
+            tf_entry = (btc_ctx.get("by_tf") or {}).get(htf)
+            if isinstance(tf_entry, dict):
+                btc_weak_val = tf_entry.get("btc_weak")
         raw_funding = alpha_layers.get("funding_rate")
         swing_hi_t = str(wave.get("swing_high_time") or "")
         imp_lo_t = str(wave.get("impulse_low_time") or "")
@@ -353,6 +363,8 @@ def fibo_short_signals(
             score=float(item.get("score")) if item.get("score") is not None else None,
             wave_key=w_key,
             btc_weak=bool(btc_weak_val) if btc_weak_val is not None else None,
+            btc_ewmac_d1=btc_d1_ewmac,
+            btc_atr_ratio=btc_atr_ratio_val,
             pit_rank=int(raw_rank) if raw_rank is not None else None,
             pit_wick_p90_pct=float(raw_wick) if raw_wick is not None else None,
             funding_rate=float(raw_funding) if raw_funding is not None else None,

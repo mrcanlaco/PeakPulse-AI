@@ -7,6 +7,7 @@ import math
 import time
 from contextlib import nullcontext
 from datetime import datetime
+from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
 
 from dao_vang.scanner.healthcheck import inspect_heartbeat
@@ -344,6 +345,26 @@ class ExecutionEngine:
                 )
                 tp = None
             else:
+                # Defensive self-heal: if final staged TP filled and <= 1 step_size dust remains
+                # (e.g. from legacy IEEE-754 rounding), close residual dust cleanly at market.
+                step_f = float(trade["rules"]["step_size"])
+                if staged_plan and qty <= step_f * 1.5 + 1e-12 and not trade.get("close_id"):
+                    trade["auto_close_reason"] = "staged_tp_dust_cleanup"
+                    trade["close_id"] = "dv-c-" + trade["id"][:24]
+                    trade["manual_close_requested"] = True
+                    self.store.trade(trade)
+                    self.store.record(
+                        "staged_tp_dust_cleanup",
+                        {"trade": trade["id"], "symbol": trade["symbol"], "dust_qty": qty},
+                    )
+                    self.broker.submit(
+                        trade["symbol"],
+                        trade["close_id"],
+                        "BUY",
+                        format_to_step(qty, trade["rules"]["step_size"]),
+                        reduce_only=True,
+                    )
+                    return
                 raise ValueError("tp_filled_but_position_remains")
 
         # Automated risk exit checks (Ratchet SL, Stop Loss, Trailing TP, Max Hold Time)
@@ -430,7 +451,9 @@ class ExecutionEngine:
             return []
         q1 = floor_step(filled_qty * 0.50, step)
         q2 = floor_step(filled_qty * 0.30, step)
-        q3 = floor_step(max(0.0, filled_qty - q1 - q2), step)
+        step_dec = Decimal(step)
+        rem_dec = max(Decimal("0"), Decimal(str(filled_qty)) - Decimal(str(q1)) - Decimal(str(q2)))
+        q3 = float((rem_dec / step_dec).to_integral_value(rounding=ROUND_DOWN) * step_dec)
         legs = [
             {"name": "tp1", "price": tp1, "qty": q1},
             {"name": "tp2", "price": tp2, "qty": q2},
@@ -626,18 +649,18 @@ class ExecutionEngine:
     def _adaptive_policy_config(self):
         from dao_vang.fibo_short.adaptive_policy_v427 import AdaptivePolicyConfig
 
+        adaptive_on = bool(getattr(self.settings, "adaptive_regime_sizing", False))
         return AdaptivePolicyConfig(
             prioritize_d1=bool(getattr(self.settings, "prioritize_d1", False)),
             first_attempt_only_wave=bool(
                 getattr(self.settings, "first_attempt_only_wave", False)
             ),
-            adaptive_regime_sizing=bool(
-                getattr(self.settings, "adaptive_regime_sizing", False)
-            ),
+            adaptive_regime_sizing=adaptive_on,
             tiered_pit_sizing=bool(getattr(self.settings, "tiered_pit_sizing", False)),
             require_nonnegative_funding=bool(
                 getattr(self.settings, "require_nonnegative_funding", False)
             ),
+            risk_free_slot_release=adaptive_on,
         )
 
     @staticmethod
@@ -745,8 +768,43 @@ class ExecutionEngine:
         if not adaptive_decision.allowed:
             return adaptive_decision.reason or "adaptive_policy_rejected"
 
+        # K3 Strong Bear Opportunity Mode (A2 + C1 + C2, validated on 6Y PIT 2020-2025)
+        raw_ewmac_d1 = getattr(signal, "btc_ewmac_d1", None)
+        is_strong_bear = bool(
+            adaptive_cfg.adaptive_regime_sizing
+            and getattr(signal, "btc_weak", None) is True
+            and raw_ewmac_d1 is not None
+            and float(raw_ewmac_d1) <= adaptive_cfg.strong_bear_ewmac_d1_threshold
+        )
+        raw_atr_ratio = getattr(signal, "btc_atr_ratio", None)
+        if raw_atr_ratio is not None:
+            eff_atr_cap = (
+                adaptive_cfg.btc_atr_shock_cap_strong_bear
+                if is_strong_bear
+                else adaptive_cfg.btc_atr_shock_cap_normal
+            )
+            if float(raw_atr_ratio) >= eff_atr_cap:
+                self._record_attempted_wave(getattr(signal, "wave_key", None))
+                return "btc_atr_shock_pause"
+
         active = self.store.trades()
-        if len(active) >= self.settings.max_open_positions:
+        if adaptive_cfg.risk_free_slot_release:
+            def _is_risk_free(t: dict) -> bool:
+                r_sl = t.get("sl_ratchet_price")
+                ep = float(t.get("entry_price") or 0.0)
+                if r_sl is not None and ep > 0 and float(r_sl) <= ep + 1e-12:
+                    return True
+                return str(t.get("sl_ratchet_state") or "").upper() in ("BE_LOCKED", "TP1_LOCKED")
+
+            at_risk = [t for t in active if not _is_risk_free(t)]
+            max_risk_pos = self.settings.max_open_positions + (
+                adaptive_cfg.strong_bear_extra_slots if is_strong_bear else 0
+            )
+            max_total_pos = max_risk_pos + 3
+            if len(at_risk) >= max_risk_pos or len(active) >= max_total_pos:
+                self._record_attempted_wave(getattr(signal, "wave_key", None))
+                return "position_limit"
+        elif len(active) >= self.settings.max_open_positions:
             self._record_attempted_wave(getattr(signal, "wave_key", None))
             return "position_limit"
         if any(t["symbol"] == signal.symbol for t in active):
