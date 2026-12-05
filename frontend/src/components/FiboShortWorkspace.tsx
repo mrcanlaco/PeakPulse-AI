@@ -3200,8 +3200,8 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                     <th className="py-2 px-2.5">{tr('Mã TK / Nhánh Chiến Thuật (N1–N6)', 'Account Code / Branch (N1–N6)', '账户代码 / 分支 (N1–N6)', '계좌 코드 / 브랜치 (N1–N6)')}</th>
                     <th className="py-2 px-2.5">{tr('Kịch Bản Phí', 'Cost Scenario', '成本场景', '비용 시나리오')}</th>
                     <th className="py-2 px-2.5 text-right">{tr(`Tài Sản (${tierLabel}) / PnL`, `Equity (${tierLabel}) / PnL`, `权益 (${tierLabel}) / 盈亏`, `자산 (${tierLabel}) / 손익`)}</th>
-                    <th className="py-2 px-2.5 text-right">Net Return</th>
-                    <th className="py-2 px-2.5 text-right">MaxDD</th>
+                    <th className="py-2 px-2.5 text-right">{tr('Lợi nhuận ròng', 'Net return', '净收益率', '순수익률')}</th>
+                    <th className="py-2 px-2.5 text-right">{tr('Sụt giảm tối đa', 'Max drawdown', '最大回撤', '최대 낙폭')}</th>
                     <th className="py-2 px-2.5 text-right">{tr('Đang Mở', 'Open', '当前持仓', '보유 중')}</th>
                     <th className="py-2 px-2.5 text-right">{tr('Đã Khớp / Bị Lọc', 'Accepted / Filtered', '已成交 / 已拦截', '체결 / 차단')}</th>
                     <th className="py-2 px-2.5 text-right">{tr('Đã Đóng', 'Closed', '已平仓', '종료')}</th>
@@ -3270,13 +3270,13 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                         <td className="py-2 px-2.5 text-right text-rose-300 whitespace-nowrap">{acc.max_dd_pct.toFixed(3)}%</td>
                         <td className="py-2 px-2.5 text-right whitespace-nowrap">
                           <span className={acc.open_positions_count > 0 ? 'px-2 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-500/35 font-semibold whitespace-nowrap' : 'text-slate-500'}>
-                            {acc.open_positions_count} lệnh
+                            {acc.open_positions_count} {tr('lệnh', 'open', '笔持仓', '건 보유')}
                           </span>
                         </td>
                         <td className="py-2 px-2.5 text-right text-[11px] whitespace-nowrap">
-                          <span className="text-emerald-300">{acc.accepted_trades_count ?? acc.open_positions_count} khớp</span>
+                          <span className="text-emerald-300">{acc.accepted_trades_count ?? acc.open_positions_count} {tr('khớp', 'accepted', '已接纳', '건 수락')}</span>
                           <span className="text-slate-600"> / </span>
-                          <span className="text-slate-400">{filteredCount} lọc</span>
+                          <span className="text-slate-400">{filteredCount} {tr('lọc', 'filtered', '已拦截', '건 차단')}</span>
                         </td>
                         <td className="py-2 px-2.5 text-right text-slate-200 whitespace-nowrap">{acc.closed_trades_count}</td>
                         <td className="py-2 px-2.5 text-right text-slate-400 whitespace-nowrap">
@@ -3353,13 +3353,13 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                             <td className="py-2 px-2.5 text-right text-rose-300 whitespace-nowrap">{acc.max_dd_pct.toFixed(3)}%</td>
                             <td className="py-2 px-2.5 text-right whitespace-nowrap">
                               <span className={acc.open_positions_count > 0 ? 'px-2 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-500/35 font-semibold whitespace-nowrap' : 'text-slate-500'}>
-                                {acc.open_positions_count} lệnh
+                                {acc.open_positions_count} {tr('lệnh', 'open', '笔持仓', '건 보유')}
                               </span>
                             </td>
-                            <td className="py-2 px-2.5 text-right text-[11px] whitespace-nowrap" title={g2Blocked > 0 ? `G2 chặn Funding âm: ${g2Blocked}` : undefined}>
-                              <span className="text-emerald-300">{acc.open_positions_count + acc.closed_trades_count} khớp</span>
+                            <td className="py-2 px-2.5 text-right text-[11px] whitespace-nowrap" title={g2Blocked > 0 ? `${tr('G2 chặn Funding âm:', 'G2 negative funding blocks:', 'G2 负资金费率拦截：', 'G2 음수 펀딩 차단:')} ${g2Blocked}` : undefined}>
+                              <span className="text-emerald-300">{acc.open_positions_count + acc.closed_trades_count} {tr('khớp', 'accepted', '已接纳', '건 수락')}</span>
                               <span className="text-slate-600"> / </span>
-                              <span className="text-slate-400">{totalRej} lọc</span>
+                              <span className="text-slate-400">{totalRej} {tr('lọc', 'filtered', '已拦截', '건 차단')}</span>
                               {g2Blocked > 0 && <span className="ml-1 text-[10px] text-rose-300">(G2:{g2Blocked})</span>}
                             </td>
                             <td className="py-2 px-2.5 text-right text-slate-200 whitespace-nowrap">{acc.closed_trades_count}</td>
@@ -3439,7 +3439,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                         : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
                     }`}
                   >
-                    {hasChallenger ? `Tất cả (${allOpen.length})` : `Tất cả 12 TK (${allOpen.length})`}
+                    {hasChallenger ? tr('Tất cả', 'All', '全部', '전체') : tr('Tất cả 12 TK', 'All 12 accounts', '全部 12 个账户', '계좌 12개 전체')} ({allOpen.length})
                   </button>
                   <button
                     type="button"
@@ -3450,7 +3450,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                         : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
                     }`}
                   >
-                    Chuẩn VIP6 ({allOpen.filter((p) => p.scenario_id === 'standard_vip6').length})
+                    {tr('Chuẩn VIP6', 'Standard VIP6', '标准 VIP6', '표준 VIP6')} ({allOpen.filter((p) => p.scenario_id === 'standard_vip6').length})
                   </button>
                   <button
                     type="button"
@@ -3461,7 +3461,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                         : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
                     }`}
                   >
-                    Stress Phí Cao ({allOpen.filter((p) => p.scenario_id === 'stress_regular').length})
+                    {tr('Stress Phí Cao', 'High-fee stress', '高费率压力', '고수수료 스트레스')} ({allOpen.filter((p) => p.scenario_id === 'stress_regular').length})
                   </button>
                   {oosAccountFilter !== 'ALL' && oosAccountFilter !== 'standard_vip6' && oosAccountFilter !== 'stress_regular' && (
                     <span className="px-2.5 py-1 rounded bg-amber-950/80 text-amber-300 border border-amber-500/50 font-bold">
