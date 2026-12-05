@@ -5,7 +5,7 @@ import {
   Sliders, ShieldCheck, Zap, Check,
   Bot, Server, Lock
 } from 'lucide-react';
-import { useTranslation, LANGUAGES } from '../i18n/LanguageContext';
+import { useTranslation, LANGUAGES, type Language } from '../i18n/LanguageContext';
 import { pulseWorkspaceLabel, type PulseWorkspaceLabel } from '../i18n/pulseWorkspaceLabels';
 import type { LlmConfig, LlmProvider } from '../types';
 
@@ -23,14 +23,14 @@ interface SystemSettingsTabProps {
 
 const STORAGE_CONFIG_KEY = 'dao_vang_llm_config';
 
-const PROVIDER_OPTIONS: { id: LlmProvider; name: string; icon: string; defaultModel: string; placeholderUrl?: string; desc: string; badge?: PulseWorkspaceLabel }[] = [
+const PROVIDER_OPTIONS: { id: LlmProvider; name: string; icon: string; defaultModel: string; placeholderUrl?: string; desc: Record<Language, string>; badge?: PulseWorkspaceLabel }[] = [
   {
     id: 'openai',
-    name: 'OpenAI / AI Proxy (Mặc Định)',
+    name: 'OpenAI / AI Proxy',
     icon: '🟢',
     defaultModel: 'antigravity/gemini-3.7-flash-tiered',
     placeholderUrl: 'https://proxy-ai.comaygiauco.com/v1',
-    desc: 'Mô hình chuẩn mặc định của hệ thống: Gemini 3.7 Flash Tiered tốc độ cao',
+    desc: { vi: "Mô hình chuẩn mặc định của hệ thống: Gemini 3.7 Flash Tiered tốc độ cao", en: "System default: Gemini 3.7 Flash Tiered", zh: "系统默认：Gemini 3.7 Flash Tiered", ko: "시스템 기본값: Gemini 3.7 Flash Tiered" },
     badge: 'pulse_system_default',
   },
   {
@@ -38,7 +38,7 @@ const PROVIDER_OPTIONS: { id: LlmProvider; name: string; icon: string; defaultMo
     name: 'Google Gemini',
     icon: '✨',
     defaultModel: 'gemini-1.5-flash',
-    desc: 'Tốc độ phản hồi cực nhanh, nhận thức ngữ cảnh tốt',
+    desc: { vi: "Tốc độ phản hồi cực nhanh, nhận thức ngữ cảnh tốt", en: "Fast responses and strong context handling", zh: "响应迅速，善于理解上下文", ko: "빠른 응답과 우수한 문맥 처리" },
     badge: 'pulse_system_recommended',
   },
   {
@@ -47,7 +47,7 @@ const PROVIDER_OPTIONS: { id: LlmProvider; name: string; icon: string; defaultMo
     icon: '🐳',
     defaultModel: 'deepseek-chat',
     placeholderUrl: 'https://api.deepseek.com',
-    desc: 'Chi phí cực thấp, hiệu năng định lượng và suy luận sâu vượt trội',
+    desc: { vi: "Chi phí cực thấp, hiệu năng định lượng và suy luận sâu vượt trội", en: "Low cost with quantitative and reasoning capabilities", zh: "低成本，支持量化分析和推理", ko: "낮은 비용으로 정량 분석과 추론 지원" },
     badge: 'pulse_system_economy',
   },
   {
@@ -55,7 +55,7 @@ const PROVIDER_OPTIONS: { id: LlmProvider; name: string; icon: string; defaultMo
     name: 'Anthropic Claude',
     icon: '🟣',
     defaultModel: 'claude-3-5-haiku-20241022',
-    desc: 'Văn phong tự nhiên, sắc sảo, đánh giá rủi ro tài chính chuyên sâu',
+    desc: { vi: "Văn phong tự nhiên, sắc sảo, đánh giá rủi ro tài chính chuyên sâu", en: "Natural language and detailed financial risk assessment", zh: "语言自然，支持深入的财务风险评估", ko: "자연스러운 문장과 상세한 금융 위험 평가" },
   },
   {
     id: 'ollama',
@@ -63,7 +63,7 @@ const PROVIDER_OPTIONS: { id: LlmProvider; name: string; icon: string; defaultMo
     icon: '💻',
     defaultModel: 'llama3.2',
     placeholderUrl: 'http://localhost:11434/v1',
-    desc: 'Chạy offline bảo mật 100% trên GPU/máy chủ riêng không phụ thuộc internet',
+    desc: { vi: "Chạy offline bảo mật 100% trên GPU/máy chủ riêng không phụ thuộc internet", en: "Runs offline on your GPU or server", zh: "可在自己的 GPU 或服务器上离线运行", ko: "개인 GPU 또는 서버에서 오프라인으로 실행" },
     badge: 'pulse_system_private',
   },
 ];
@@ -81,6 +81,7 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
 }) => {
   const { language, setLanguage, t } = useTranslation();
   const label = (key: PulseWorkspaceLabel) => pulseWorkspaceLabel(language, key);
+  const tr = (vi: string, en: string, zh: string, ko: string) => ({ vi, en, zh, ko })[language];
   const isEn = language === 'en';
   const isZh = language === 'zh';
   const isKo = language === 'ko';
@@ -183,13 +184,13 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
       } else {
         setTestResult({
           success: false,
-          message: data.error || (isEn ? 'Failed to connect. Please check API Key or Base URL.' : 'Không thể kết nối. Vui lòng kiểm tra lại API Key hoặc Endpoint.'),
+          message: data.error || (tr("Không thể kết nối. Vui lòng kiểm tra lại API Key hoặc Endpoint.", "Failed to connect. Please check API Key or Base URL.", "连接失败，请检查 API 密钥或接口地址。", "연결에 실패했습니다. API 키 또는 엔드포인트를 확인하세요.")),
         });
       }
     } catch (err: any) {
       setTestResult({
         success: false,
-        message: err.message || (isEn ? 'Network error occurred.' : 'Lỗi kết nối mạng.'),
+        message: err.message || (tr("Lỗi kết nối mạng.", "Network error occurred.", "网络连接错误。", "네트워크 연결 오류가 발생했습니다.")),
       });
     } finally {
       setTesting(false);
@@ -271,7 +272,7 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
         {saveSuccess && (
           <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-950 border border-emerald-600 text-emerald-300 text-xs font-bold animate-in fade-in">
             <Check className="w-4 h-4" />
-            <span>{isEn ? 'Saved successfully!' : 'Đã lưu cấu hình thành công!'}</span>
+            <span>{tr("Đã lưu cấu hình thành công!", "Saved successfully!", "设置已保存！", "설정을 저장했습니다!")}</span>
           </div>
         )}
       </div>
@@ -289,7 +290,7 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
                 </h3>
               </div>
               <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-300">
-                <span>{isEn ? 'Enable AI Analysis' : 'Kích hoạt Trợ lý AI'}</span>
+                <span>{tr("Kích hoạt Trợ lý AI", "Enable AI Analysis", "启用 AI 助手", "AI 어시스턴트 활성화")}</span>
                 <input
                   type="checkbox"
                   checked={enabled}
@@ -338,7 +339,7 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="text-[10px] text-slate-400 mt-1 leading-normal line-clamp-2">{opt.desc}</div>
+                        <div className="text-[10px] text-slate-400 mt-1 leading-normal line-clamp-2">{opt.desc[language]}</div>
                       </div>
                       {isSelected && <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />}
                     </button>
@@ -363,7 +364,12 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
                   type={showKey ? 'text' : 'password'}
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
-                  placeholder={provider === 'ollama' ? (isEn ? 'Optional for local Ollama' : 'Không bắt buộc với Ollama local') : `Nhập ${currentProviderMeta.name} API Key...`}
+                  placeholder={provider === 'ollama' ? (tr("Không bắt buộc với Ollama local", "Optional for local Ollama", "本地 Ollama 可留空", "로컬 Ollama는 선택 사항")) : tr(
+                    `Nhập khóa API ${currentProviderMeta.name}…`,
+                    `Enter ${currentProviderMeta.name} API key…`,
+                    `输入 ${currentProviderMeta.name} API 密钥…`,
+                    `${currentProviderMeta.name} API 키 입력…`,
+                  )}
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 pr-10 text-slate-200 font-mono text-xs focus:outline-none focus:border-amber-500 transition shadow-inner"
                 />
                 <button
@@ -401,7 +407,7 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
                   type="text"
                   value={baseUrl}
                   onChange={(e) => setBaseUrl(e.target.value)}
-                  placeholder={currentProviderMeta.placeholderUrl || (isEn ? 'Default official endpoint' : 'Mặc định nhà cung cấp')}
+                  placeholder={currentProviderMeta.placeholderUrl || (tr("Mặc định nhà cung cấp", "Default official endpoint", "提供商默认接口", "제공자 기본 엔드포인트"))}
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-slate-200 font-mono text-xs focus:outline-none focus:border-amber-500 transition shadow-inner"
                 />
               </div>
@@ -435,17 +441,17 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
                   className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl text-xs flex items-center gap-1.5 transition border border-slate-700 shadow-sm disabled:opacity-50"
                 >
                   {testing ? <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" /> : <Sparkles className="w-3.5 h-3.5 text-amber-400" />}
-                  <span>{testing ? (isEn ? 'Testing API...' : 'Đang thử kết nối...') : (isZh ? '测试 API 连接' : isKo ? 'API 연결 테스트' : isEn ? 'Test Connection' : 'Kiểm Tra Kết Nối API')}</span>
+                  <span>{testing ? (tr("Đang thử kết nối...", "Testing API...", "正在测试 API…", "API 연결 테스트 중…")) : (isZh ? '测试 API 连接' : isKo ? 'API 연결 테스트' : isEn ? 'Test Connection' : 'Kiểm Tra Kết Nối API')}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleResetDefaults}
                   className="px-3 py-2 text-slate-400 hover:text-slate-200 text-xs flex items-center gap-1 transition"
-                  title={isEn ? 'Reset to default' : 'Đặt lại mặc định'}
+                  title={tr("Đặt lại mặc định", "Reset to default", "恢复默认设置", "기본값으로 재설정")}
                 >
                   <RefreshCw className="w-3 h-3" />
-                  <span>{isEn ? 'Reset' : 'Mặc định'}</span>
+                  <span>{tr("Mặc định", "Reset", "重置", "재설정")}</span>
                 </button>
               </div>
 
@@ -493,7 +499,7 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
             {setThreshold && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-300 font-medium">{isEn ? 'Probability Threshold' : 'Ngưỡng xác suất xả AI'}:</span>
+                  <span className="text-slate-300 font-medium">{tr("Ngưỡng xác suất xả AI", "Probability Threshold", "派发概率阈值", "분배 확률 임계값")}:</span>
                   <span className="font-mono font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
                     {(threshold * 100).toFixed(0)}%
                   </span>
@@ -518,7 +524,7 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
             {/* Active Scan Modes */}
             <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400">{isEn ? 'Active Scan Modes' : 'Chế độ quét hiện tại'}:</span>
+                <span className="text-slate-400">{tr("Chế độ quét hiện tại", "Active Scan Modes", "当前扫描模式", "활성 스캔 모드")}:</span>
                 <span className="font-mono text-xs text-sky-400 font-bold uppercase">
                   {activeScanModes.join(', ')}
                 </span>
@@ -549,7 +555,7 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
             {onSelectGuiVersion && (
               <div className="space-y-1.5">
                 <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider">
-                  {isEn ? 'Workspace Layout Version' : 'Phiên bản giao diện Workspace'}
+                  {tr("Phiên bản giao diện Workspace", "Workspace Layout Version", "工作区布局版本", "작업 공간 레이아웃 버전")}
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -583,7 +589,7 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
             {/* Language Selection */}
             <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
               <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider">
-                {isEn ? 'Interface Language' : 'Ngôn ngữ hiển thị'}
+                {tr("Ngôn ngữ hiển thị", "Interface Language", "界面语言", "인터페이스 언어")}
               </label>
               <div className="grid grid-cols-2 gap-1.5">
                 {LANGUAGES.map((lang) => (

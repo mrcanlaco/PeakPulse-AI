@@ -249,6 +249,12 @@ test('guest browses public dashboard without login, saves browser tracking, gate
   await expect
     .poll(() => page.evaluate(() => JSON.stringify(localStorage)))
     .not.toContain('smoke-password');
+  const locale = page.getByTestId('locale-selector').filter({ visible: true });
+  for (const [code, toggle] of [['zh', '启用 AI 助手'], ['ko', 'AI 어시스턴트 활성화']]) {
+    await locale.click();
+    await page.getByTestId(`locale-option-${code}`).filter({ visible: true }).click();
+    await expect(page.getByRole('checkbox', { name: toggle, exact: true })).toBeVisible();
+  }
 });
 
 test('authenticated dashboard loads the release-critical API chain', async ({ page }) => {
@@ -579,6 +585,13 @@ test('non-FIRED Fibo setup handoff renders ML probability as N/A without fabrica
   });
 
   await page.goto('/');
+  const locale = page.getByTestId('locale-selector').filter({ visible: true });
+  await expect(page.getByText('64đ · B', { exact: true })).toBeVisible();
+  await locale.click();
+  await page.getByTestId('locale-option-en').filter({ visible: true }).click();
+  await expect(page.getByText('64 pts · B', { exact: true })).toBeVisible();
+  await locale.click();
+  await page.getByTestId('locale-option-vi').filter({ visible: true }).click();
   await page.getByTestId('fibo-open-decision').click();
 
   const banner = page.getByTestId('fibo-provenance-banner');
@@ -668,10 +681,10 @@ for (const [language, signoff] of [['en', 'Live sign-off'], ['zh', '实盘批准
 
 
 const pulseLocaleCases = [
-  { code: 'en', html: 'en', badge: 'EN', system: 'System', settings: 'Settings', admin: 'Administrator Area', fibo: 'A · Fibo Short (Top-50)', guide: 'Select a trading pair on the left', armed: '2 armed', help: '1. Purpose', close: 'Close', pump: 'B · Pump-Dump', paper: 'Open positions by account', exec: 'New entries:' },
-  { code: 'zh', html: 'zh-CN', badge: 'ZH-CN', system: '系统', settings: '设置', admin: '管理员专区', fibo: 'A · Fibo 做空 (Top-50)', guide: '选择左侧交易对', armed: '2 待命', help: '1. 用途', close: '关闭', pump: 'B · 小市值拉砸', paper: '按账户查看持仓明细', exec: '新开仓：' },
-  { code: 'ko', html: 'ko', badge: 'KO', system: '시스템', settings: '설정', admin: '관리자 전용 구역', fibo: 'A · Fibo 숏 (Top-50)', guide: '왼쪽에서 거래 페어를 선택', armed: '2 대기', help: '1. 목적', close: '닫기', pump: 'B · 펌프덤프', paper: '계좌별 미결 포지션', exec: '신규 진입:' },
-  { code: 'vi', html: 'vi', badge: 'VI', system: 'Hệ thống', settings: 'Cài đặt', admin: 'Khu Vực Quản Trị Viên', fibo: 'A · Fibo Short (Top-50)', guide: 'Chọn một cặp giao dịch bên trái', armed: '2 chờ', help: '1. Mục Đích & Giá Trị Cốt Lõi', close: 'Đóng', pump: 'B · Pump-Dump', paper: 'Sổ Lệnh Chi Tiết Đang Vào Cho Từng Tài Khoản', exec: 'Mở lệnh mới:' },
+  { code: 'en', html: 'en', badge: 'EN', system: 'System', settings: 'Settings', admin: 'Administrator Area', fibo: 'A · Fibo Short (Top-50)', guide: 'Select a trading pair on the left', armed: '2 armed', help: '1. Purpose', close: 'Close', pump: 'B · Pump-Dump', paper: 'Open positions by account', exec: 'New entries:', paperFields: ['Entry:', 'Remaining quantity:', 'Fees + slippage:'], units: ['12.0/28 days', '42/100 signals', '0.0 h'], empty: 'Simulation needs no API key' },
+  { code: 'zh', html: 'zh-CN', badge: 'ZH-CN', system: '系统', settings: '设置', admin: '管理员专区', fibo: 'A · Fibo 做空 (Top-50)', guide: '选择左侧交易对', armed: '2 待命', help: '1. 用途', close: '关闭', pump: 'B · 小市值拉砸', paper: '按账户查看持仓明细', exec: '新开仓：', paperFields: ['入场：', '剩余数量：', '手续费 + 滑点：'], units: ['12.0/28 天', '42/100 个信号', '0.0 小时'], empty: '模拟模式无需 API 密钥' },
+  { code: 'ko', html: 'ko', badge: 'KO', system: '시스템', settings: '설정', admin: '관리자 전용 구역', fibo: 'A · Fibo 숏 (Top-50)', guide: '왼쪽에서 거래 페어를 선택', armed: '2 대기', help: '1. 목적', close: '닫기', pump: 'B · 펌프덤프', paper: '계좌별 미결 포지션', exec: '신규 진입:', paperFields: ['진입:', '남은 수량:', '수수료 + 슬리피지:'], units: ['12.0/28 일', '42/100 개 시그널', '0.0 시간'], empty: '모의 거래에 API 키 불필요' },
+  { code: 'vi', html: 'vi', badge: 'VI', system: 'Hệ thống', settings: 'Cài đặt', admin: 'Khu Vực Quản Trị Viên', fibo: 'A · Fibo Short (Top-50)', guide: 'Chọn một cặp giao dịch bên trái', armed: '2 chờ', help: '1. Mục Đích & Giá Trị Cốt Lõi', close: 'Đóng', pump: 'B · Pump-Dump', paper: 'Sổ Lệnh Chi Tiết Đang Vào Cho Từng Tài Khoản', exec: 'Mở lệnh mới:', paperFields: ['Vào:', 'Khối lượng còn:', 'Phí+Trượt:'], units: ['12.0/28 ngày', '42/100 tín hiệu', '0.0 giờ'], empty: 'Mô phỏng không cần khóa API' },
 ];
 
 for (const mobile of [false, true]) {
@@ -680,8 +693,25 @@ for (const mobile of [false, true]) {
     await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
     await mockApi(page, { authenticated: false, scannerTriggers: 0 });
     const source = 'Paper OOS v1 đang chạy — Nhịp sập thiếu dứt khoát (fixture)';
+    const account = {
+      account_id: 'reference_m6_fixed__standard_vip6', policy_id: 'reference_m6_fixed',
+      scenario_id: 'standard_vip6', equity: 10000, initial_equity: 10000, net_return_pct: 0,
+      max_dd_pct: 0, open_positions_count: 1, closed_trades_count: 0, fees_pct: 0, slippage_pct: 0, funding_pct: 0,
+    };
+    const position = {
+      account_id: account.account_id, policy_id: account.policy_id, scenario_id: account.scenario_id,
+      id: 'fixture-open', symbol: 'ABCUSDT', tf: '4h', entry_utc: '2026-11-01T06:00:00Z',
+      deadline_utc: '2026-11-02T06:00:00Z', entry_price: 10, execution_price: 10, mark_price: 9.9,
+      price_move_pct: -1, gross_trade_return_pct: 1, remaining_pct: 50, fees_pct: 0.1, slippage_pct: 0.2,
+      nav_pnl_pct: 0.5,
+    };
+    let emptyExecution = false;
+    await page.route('**/api/execution/dashboard?*', route => {
+      const trade = tradingFixture();
+      return route.fulfill({ json: { ...trade, account: emptyExecution ? null : trade.account } });
+    });
     await page.route('**/api/fibo-short/paper-oos', async route => {
-      await route.fulfill({ json: { health: { code: 'OBSERVING', headline: source, orders_allowed: false, live_signoff: 'NOT_GRANTED' }, accounts: [] } });
+      await route.fulfill({ json: { health: { code: 'OBSERVING', headline: source, orders_allowed: false, live_signoff: 'NOT_GRANTED' }, accounts: [account], open_positions: [position] } });
     });
     const capture = async (code: string, screen: string) => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(mobile ? 390 : 1440);
@@ -734,13 +764,47 @@ for (const mobile of [false, true]) {
       await expect(page.getByText(source, { exact: true })).toBeVisible();
       await expect(page.getByText('NOT_GRANTED', { exact: true })).toBeVisible();
       await expect(page.getByText(c.paper, { exact: true })).toBeVisible();
+      const open = page.getByTestId('paper-open');
+      for (const field of c.paperFields) await expect(open).toContainText(field);
+      if (mobile) {
+        for (const id of ['paper-accounts', 'paper-open']) {
+          const region = page.getByTestId(id);
+          await region.focus();
+          await expect(region).toBeFocused();
+          await page.keyboard.press('ArrowRight');
+          await expect.poll(() => region.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+          const edges = await region.evaluate(el => {
+            el.scrollLeft = el.scrollWidth;
+            const bounds = el.getBoundingClientRect();
+            const row = el.querySelector('tbody tr')!;
+            const code = row.querySelector('th[scope="row"]')!.getBoundingClientRect();
+            const last = row.querySelector('td:last-child')!.getBoundingClientRect();
+            return { code: code.left >= bounds.left - 1 && code.right <= bounds.right + 1,
+              last: last.left >= code.right - 1 && last.right <= bounds.right + 1 };
+          });
+          expect(edges).toEqual({ code: true, last: true });
+          await region.evaluate(el => { el.scrollLeft = 0; });
+        }
+        const accountFilter = page.getByTestId('paper-accounts').getByRole('button', { name: 'N1-VIP6' });
+        await accountFilter.focus();
+        await page.keyboard.press('Enter');
+        await expect(accountFilter).toHaveAttribute('aria-pressed', 'true');
+        await page.keyboard.press('Enter');
+        await expect(accountFilter).toHaveAttribute('aria-pressed', 'false');
+      }
       await capture(c.code, 'paper');
 
       await pillar('live').click();
       await page.getByTestId('workspace-tab-live_account').click();
       await expect(page.getByTestId('trading-dashboard')).toContainText(c.exec);
+      for (const unit of c.units) await expect(page.getByTestId('trading-dashboard')).toContainText(unit);
       await capture(c.code, 'execution');
+      emptyExecution = true;
       await page.reload();
+      await pillar('live').click();
+      await page.getByTestId('workspace-tab-live_account').click();
+      await expect(page.getByTestId('trading-empty')).toContainText(c.empty);
+      emptyExecution = false;
       await expect(selector).toHaveAttribute('data-locale', c.html);
       await expect(page.locator('html')).toHaveAttribute('lang', c.html);
       await expect(pillar('system')).toContainText(c.system);

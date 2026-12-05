@@ -76,7 +76,8 @@ jobs:
 
   frontend-tests:
     name: Frontend Build & Typecheck
-    runs-on: ubuntu-latest
+    # Playwright 1.60 provides Chromium and system dependencies for Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend

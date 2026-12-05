@@ -808,6 +808,16 @@ const evaluateSignalGateChecklist = (item: FiboShortSignalItem): SignalGateEvalu
   };
 };
 
+// Keep row identity visible while the rest of the Paper OOS table scrolls on phones.
+const paperAccountColumn = 'max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:bg-slate-900 max-sm:border-r max-sm:border-slate-700';
+function paperAccountCode(code: string, scenario: unknown, accountId: unknown): string {
+  if (code && scenario === 'standard_vip6') return `${code}-VIP6`;
+  if (code && scenario === 'stress_regular') return `${code}-Stress`;
+  return String(accountId ?? code);
+}
+
+const paperScrollArea = 'overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cyan-400 max-sm:scroll-pl-32';
+
 export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
   onSelectCoin,
   isAdmin = false,
@@ -832,6 +842,10 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
     if (language === 'ko') return ko ?? en;
     return vi;
   };
+  const points = tr('đ', ' pts', ' 分', '점');
+  const paperAccount = tr('Mã tài khoản', 'Account code', '账户代码', '계좌 코드');
+  const paperOpen = tr('Vị thế đang mở', 'Open positions', '未平仓头寸', '미결 포지션');
+  const paperClosed = tr('Lệnh đã đóng', 'Closed trades', '已平仓交易', '종료 거래');
   const POLICY_META = useMemo(() => getPolicyMetaByLang(language), [language]);
 
   const [snapshot, setSnapshot] = useState<FiboSnapshotResponse | null>(null);
@@ -1755,7 +1769,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                                 : 'bg-slate-900 text-slate-400 border-slate-800'
                             }`}
                           >
-                            {item.score.toFixed(0)}đ · {tier}
+                            {item.score.toFixed(0)}{points} · {tier}
                           </span>
                           {univTier === 'PIT_TOP50' && (
                             <span
@@ -1996,25 +2010,25 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                         <div className="bg-slate-900/90 p-2 rounded border border-slate-800">
                           <div className="text-slate-400 text-[10px]">F1A · Sóng Bơm Trước</div>
                           <div className="text-slate-100 font-bold">
-                            +{(selectedSignal.wave.prior_pump_pct * 100).toFixed(1)}% ({selectedSignal.alpha_layers?.L1_pump_exhaustion_pts ?? '—'}/25đ)
+                            +{(selectedSignal.wave.prior_pump_pct * 100).toFixed(1)}% ({selectedSignal.alpha_layers?.L1_pump_exhaustion_pts ?? '—'}/25{points})
                           </div>
                         </div>
                         <div className="bg-slate-900/90 p-2 rounded border border-slate-800">
                           <div className="text-slate-400 text-[10px]">F1C & F2 · Wave/Imp KER</div>
                           <div className="text-cyan-300 font-bold">
-                            W:{(selectedSignal.wave.wave_ker ?? 0).toFixed(2)} · I:{(selectedSignal.wave.impulse_ker ?? 0).toFixed(2)} ({selectedSignal.alpha_layers?.L2_wave_impulse_physics_pts ?? '—'}/30đ)
+                            W:{(selectedSignal.wave.wave_ker ?? 0).toFixed(2)} · I:{(selectedSignal.wave.impulse_ker ?? 0).toFixed(2)} ({selectedSignal.alpha_layers?.L2_wave_impulse_physics_pts ?? '—'}/30{points})
                           </div>
                         </div>
                         <div className="bg-slate-900/90 p-2 rounded border border-slate-800">
                           <div className="text-slate-400 text-[10px]">F1B · Carver EWMAC/Accel</div>
                           <div className="text-indigo-300 font-bold">
-                            EW:{(selectedSignal.wave.peak_ewmac_16_64 ?? 0).toFixed(2)} · Ac:{(selectedSignal.wave.cur_accel_4_16 ?? 0).toFixed(2)} ({selectedSignal.alpha_layers?.L3_pst_momentum_collapse_pts ?? '—'}/25đ)
+                            EW:{(selectedSignal.wave.peak_ewmac_16_64 ?? 0).toFixed(2)} · Ac:{(selectedSignal.wave.cur_accel_4_16 ?? 0).toFixed(2)} ({selectedSignal.alpha_layers?.L3_pst_momentum_collapse_pts ?? '—'}/25{points})
                           </div>
                         </div>
                         <div className="bg-slate-900/90 p-2 rounded border border-slate-800">
                           <div className="text-slate-400 text-[10px]">F3 · Vol Hồi/Sập & H1</div>
                           <div className="text-emerald-300 font-bold">
-                            Vol {(selectedSignal.h1_confirmation.pullback_vol_ratio ?? 1).toFixed(2)}x ({selectedSignal.alpha_layers?.L4_fibo_h1_trigger_pts ?? '—'}/20đ)
+                            Vol {(selectedSignal.h1_confirmation.pullback_vol_ratio ?? 1).toFixed(2)}x ({selectedSignal.alpha_layers?.L4_fibo_h1_trigger_pts ?? '—'}/20{points})
                           </div>
                         </div>
                       </div>
@@ -3193,11 +3207,11 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                 </span>
               </div>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs font-mono text-left border-collapse">
+            <div className={paperScrollArea} role="region" aria-label={paperAccount} tabIndex={0} data-testid="paper-accounts">
+              <table className="w-full text-xs font-mono text-left border-separate border-spacing-0 max-sm:[&_thead_th]:min-w-20">
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 text-[11px]">
-                    <th className="py-2 px-2.5">{tr('Mã TK / Nhánh Chiến Thuật (N1–N6)', 'Account Code / Branch (N1–N6)', '账户代码 / 分支 (N1–N6)', '계좌 코드 / 브랜치 (N1–N6)')}</th>
+                    <th scope="col" className={`py-2 px-2 ${paperAccountColumn}`}>{paperAccount}</th>
                     <th className="py-2 px-2.5">{tr('Kịch Bản Phí', 'Cost Scenario', '成本场景', '비용 시나리오')}</th>
                     <th className="py-2 px-2.5 text-right">{tr(`Tài Sản (${tierLabel}) / PnL`, `Equity (${tierLabel}) / PnL`, `权益 (${tierLabel}) / 盈亏`, `자산 (${tierLabel}) / 손익`)}</th>
                     <th className="py-2 px-2.5 text-right">{tr('Lợi nhuận ròng', 'Net return', '净收益率', '순수익률')}</th>
@@ -3211,11 +3225,11 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                 <tbody className="divide-y divide-slate-800/70">
                   {(paperOos?.accounts || []).map((acc) => {
                     const pm = POLICY_META[acc.policy_id] || {
-                      code: '—',
+                      code: '',
                       label: acc.policy_id,
                       badgeCls: 'bg-slate-900 text-slate-300 border-slate-700',
                     };
-                    const shortAccCode = `${pm.code}-${acc.scenario_id === 'standard_vip6' ? 'VIP6' : 'Stress'}`;
+                    const shortAccCode = paperAccountCode(pm.code, acc.scenario_id, acc.account_id);
                     const isSelectedAcc = oosAccountFilter === acc.account_id;
                     const filteredCount =
                       Object.values(acc.filtered || {}).reduce((s: number, v: unknown) => s + Number(v || 0), 0) +
@@ -3228,21 +3242,21 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                           isSelectedAcc ? 'bg-cyan-950/40 ring-1 ring-inset ring-cyan-500/40' : 'hover:bg-slate-950/60'
                         }`}
                       >
-                        <td className="py-2 px-2.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-slate-950 text-white border border-slate-700 whitespace-nowrap">
+                        <th scope="row" className={`py-2 px-2.5 text-left font-normal ${paperAccountColumn}`}>
+                          <div className="flex flex-wrap items-center gap-1.5 max-sm:w-28">
+                            <button type="button" aria-pressed={isSelectedAcc} title={acc.account_id} className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-slate-950 text-white border border-slate-700 max-sm:max-w-full max-sm:break-all focus-visible:outline-2 focus-visible:outline-cyan-300">
                               {shortAccCode}
-                            </span>
-                            <span className={`px-2 py-0.5 text-[10px] font-semibold rounded border whitespace-nowrap ${pm.badgeCls}`}>
+                            </button>
+                            <span className={`px-2 py-0.5 text-[10px] font-semibold rounded border whitespace-nowrap max-sm:max-w-full max-sm:truncate ${pm.badgeCls}`}>
                               {pm.label}
                             </span>
                           </div>
                           {acc.open_positions && acc.open_positions.length > 0 && (
-                            <div className="mt-1 text-[10px] text-amber-300/85 truncate max-w-[290px]" title={acc.open_positions.map((p) => `${p.symbol} ${String(p.tf || '').toUpperCase()}`).join(', ')}>
+                            <div className="mt-1 text-[10px] text-amber-300/85 truncate max-w-[290px] max-sm:max-w-28" title={acc.open_positions.map((p) => `${p.symbol} ${String(p.tf || '').toUpperCase()}`).join(', ')}>
                               {acc.open_positions.map((p) => `${p.symbol.replace(/USDT$/i, '')} ${String(p.tf || '').toUpperCase()}`).join(' · ')}
                             </div>
                           )}
-                        </td>
+                        </th>
                         <td className="py-2 px-2.5 whitespace-nowrap">
                           <span
                             className={`px-2 py-0.5 text-[10px] rounded whitespace-nowrap ${
@@ -3299,7 +3313,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                       </tr>
                       {(paperOos?.challenger_v427?.accounts || []).map((acc) => {
                         const pm = POLICY_META[acc.policy_id] || POLICY_META.v427_def_tiered;
-                        const shortAccCode = `v427-${acc.scenario_id === 'standard_vip6' ? 'VIP6' : 'Stress'}`;
+                        const shortAccCode = paperAccountCode('v427', acc.scenario_id, acc.account_id);
                         const isSelectedAcc = oosAccountFilter === acc.account_id;
                         const g2Blocked = Number(acc.rejected?.negative_funding_short_squeeze_guard || 0);
                         const totalRej = Object.values(acc.rejected || {}).reduce((s: number, v: unknown) => s + Number(v || 0), 0);
@@ -3311,21 +3325,21 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                               isSelectedAcc ? 'bg-fuchsia-950/40 ring-1 ring-inset ring-fuchsia-500/40' : 'bg-fuchsia-950/10 hover:bg-fuchsia-950/25'
                             }`}
                           >
-                            <td className="py-2 px-2.5">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-fuchsia-950 text-fuchsia-200 border border-fuchsia-600/50 whitespace-nowrap">
+                            <th scope="row" className={`py-2 px-2.5 text-left font-normal ${paperAccountColumn}`}>
+                              <div className="flex flex-wrap items-center gap-1.5 max-sm:w-28">
+                                <button type="button" aria-pressed={isSelectedAcc} title={acc.account_id} className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-fuchsia-950 text-fuchsia-200 border border-fuchsia-600/50 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-cyan-300">
                                   {shortAccCode}
-                                </span>
-                                <span className={`px-2 py-0.5 text-[10px] font-semibold rounded border whitespace-nowrap ${pm.badgeCls}`}>
+                                </button>
+                                <span className={`px-2 py-0.5 text-[10px] font-semibold rounded border whitespace-nowrap max-sm:max-w-full max-sm:truncate ${pm.badgeCls}`}>
                                   {pm.label}
                                 </span>
                               </div>
                               {acc.open_positions && acc.open_positions.length > 0 && (
-                                <div className="mt-1 text-[10px] text-amber-300/85 truncate max-w-[290px]" title={acc.open_positions.map((p) => `${p.symbol} ${String(p.tf || '').toUpperCase()}`).join(', ')}>
+                                <div className="mt-1 text-[10px] text-amber-300/85 truncate max-w-[290px] max-sm:max-w-28" title={acc.open_positions.map((p) => `${p.symbol} ${String(p.tf || '').toUpperCase()}`).join(', ')}>
                                   {acc.open_positions.map((p) => `${p.symbol.replace(/USDT$/i, '')} ${String(p.tf || '').toUpperCase()}`).join(' · ')}
                                 </div>
                               )}
-                            </td>
+                            </th>
                             <td className="py-2 px-2.5 whitespace-nowrap">
                               <span
                                 className={`px-2 py-0.5 text-[10px] rounded whitespace-nowrap ${
@@ -3476,17 +3490,17 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                 if (filteredPositions.length === 0) {
                   return (
                     <div className="bg-slate-950/70 border border-slate-800 rounded-lg p-4 text-xs font-mono text-slate-400">
-                      Tài khoản đang chọn hiện không có vị thế mở (ví dụ: <strong>Elite Sniper ≥ 75đ</strong> đã chặn tín hiệu chưa đủ chuẩn hội tụ). Bấm <strong>"Tất cả 12 TK"</strong> để xem toàn bộ vị thế đang mở.
+                      {tr('Tài khoản đã chọn không có vị thế đang mở. Chọn bộ lọc tất cả tài khoản để xem toàn bộ vị thế.', 'The selected account has no open positions. Select the all-accounts filter to see all positions.', '所选账户没有未平仓头寸。请选择全部账户以查看所有持仓。', '선택한 계좌에 미결 포지션이 없습니다. 계좌 전체 필터로 모든 포지션을 확인하세요.')}
                     </div>
                   );
                 }
 
                 return (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs font-mono text-left border-collapse">
+                  <div className={paperScrollArea} role="region" aria-label={paperOpen} tabIndex={0} data-testid="paper-open">
+                    <table className="w-full text-xs font-mono text-left border-separate border-spacing-0 max-sm:[&_thead_th]:min-w-20">
                       <thead>
                         <tr className="border-b border-slate-800 text-slate-400 text-[11px]">
-                          <th className="py-2 px-2">{tr("Tài Khoản (Chính Sách · Kịch Bản)", "Account (policy · scenario)", "账户（策略 · 场景）", "계좌 (정책 · 시나리오)")}</th>
+                          <th scope="col" className={`py-2 px-2 ${paperAccountColumn}`}>{paperAccount}</th>
                           <th className="py-2 px-2">{tr("Coin / Khung", "Coin / Timeframe", "币种 / 周期", "코인 / 주기")}</th>
                           <th className="py-2 px-2">{tr("Thời Điểm Vào / Hết Hạn (UTC)", "Entry / Expiry (UTC)", "入场 / 到期（UTC）", "진입 / 만료 (UTC)")}</th>
                           <th className="py-2 px-2 text-right">{tr("Entry (Giá Khớp) → Mark", "Entry fill → Mark", "入场成交价 → 标记价", "진입 체결가 → 표시 가격")}</th>
@@ -3500,23 +3514,17 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                       </thead>
                       <tbody className="divide-y divide-slate-800/60">
                         {filteredPositions.map((pos: Record<string, any>) => {
-                          const pm = POLICY_META[pos.policy_id] || { label: pos.policy_id, badgeCls: 'bg-slate-900 text-slate-300 border-slate-700' };
+                          const pm = POLICY_META[pos.policy_id] || { code: '', label: pos.policy_id, badgeCls: 'bg-slate-900 text-slate-300 border-slate-700' };
                           return (
                             <tr key={`${pos.account_id}-${pos.id}`} className="hover:bg-slate-950/60">
-                              <td className="py-2.5 px-2">
-                                <span className={`px-1.5 py-0.5 text-[10px] font-bold rounded border ${pm.badgeCls}`}>
+                              <th scope="row" className={`py-2.5 px-2 text-left font-normal ${paperAccountColumn}`}>
+                                <span className={`block w-fit max-sm:max-w-28 max-sm:break-all px-1.5 py-0.5 text-[10px] font-bold rounded border ${pm.badgeCls}`} title={String(pos.account_id)}>
+                                  {paperAccountCode(pm.code, pos.scenario_id, pos.account_id ?? pm.label)}
+                                </span>
+                                <span className="block text-[10px] max-sm:max-w-28 max-sm:truncate text-slate-400" title={pm.label}>
                                   {pm.label}
                                 </span>
-                                <span
-                                  className={`ml-1.5 px-1.5 py-0.5 text-[10px] rounded ${
-                                    pos.scenario_id === 'standard_vip6'
-                                      ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-700/40'
-                                      : 'bg-rose-950/80 text-rose-300 border border-rose-700/40'
-                                  }`}
-                                >
-                                  {pos.scenario_id === 'standard_vip6' ? 'VIP6' : 'Stress'}
-                                </span>
-                              </td>
+                              </th>
                               <td className="py-2.5 px-2">
                                 <button
                                   type="button"
@@ -3528,11 +3536,11 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                                 <span className="ml-1 px-1 py-0.5 text-[10px] rounded bg-slate-800 text-slate-300">
                                   {String(pos.tf || '').toUpperCase()}
                                 </span>
-                                <div className="text-[10px] text-slate-500 mt-0.5">Qty: {Number(pos.qty || 0).toFixed(1)}</div>
+                                <div className="text-[10px] text-slate-500 mt-0.5">{tr("Qty:", "Qty:", "数量：", "수량:")} {Number(pos.qty || 0).toFixed(1)}</div>
                               </td>
                               <td className="py-2.5 px-2 text-[11px]">
-                                <div className="text-slate-200">Vào: {formatUtcShort(pos.entry_utc)}</div>
-                                <div className="text-[10px] text-slate-400">Hạn: {formatUtcShort(pos.deadline_utc)}</div>
+                                <div className="text-slate-200">{tr("Vào:", "Entry:", "入场：", "진입:")} {formatUtcShort(pos.entry_utc)}</div>
+                                <div className="text-[10px] text-slate-400">{tr("Hạn:", "Expiry:", "到期：", "만료:")} {formatUtcShort(pos.deadline_utc)}</div>
                               </td>
                               <td className="py-2.5 px-2 text-right">
                                 <div>
@@ -3540,13 +3548,13 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                                   <span className="font-bold text-white">${formatPrice(pos.mark_price)}</span>
                                 </div>
                                 <div className={`text-[10px] ${pos.price_move_pct <= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                  Biến động giá: {pos.price_move_pct > 0 ? `+${pos.price_move_pct.toFixed(2)}%` : `${pos.price_move_pct.toFixed(2)}%`} (Lãi gộp coin: {pos.gross_trade_return_pct >= 0 ? `+${pos.gross_trade_return_pct.toFixed(2)}%` : `${pos.gross_trade_return_pct.toFixed(2)}%`})
+                                  {tr("Biến động giá:", "Price move:", "价格变动：", "가격 변동:")} {pos.price_move_pct > 0 ? `+${pos.price_move_pct.toFixed(2)}%` : `${pos.price_move_pct.toFixed(2)}%`} ({tr("Lãi gộp coin:", "Gross coin return:", "币种毛收益：", "코인 총수익:")} {pos.gross_trade_return_pct >= 0 ? `+${pos.gross_trade_return_pct.toFixed(2)}%` : `${pos.gross_trade_return_pct.toFixed(2)}%`})
                                 </div>
                               </td>
                               <td className="py-2.5 px-2 text-right">
                                 <div className="text-rose-300 font-bold">${formatPrice(pos.active_stop)}</div>
                                 <div className="text-[10px] text-slate-400">
-                                  +{Number(pos.sl_distance_pct || 0).toFixed(2)}% ({pos.sl_ratchet_state === 'INITIAL_SL' ? 'SL 0.886 gốc' : pos.sl_ratchet_state})
+                                  +{Number(pos.sl_distance_pct || 0).toFixed(2)}% ({pos.sl_ratchet_state === 'INITIAL_SL' ? tr("SL 0.886 gốc", "Initial SL 0.886", "初始止损 0.886", "초기 손절 0.886") : pos.sl_ratchet_state})
                                 </div>
                               </td>
                               <td className="py-2.5 px-2 text-right text-[11px]">
@@ -3559,7 +3567,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                               </td>
                               <td className="py-2.5 px-2 text-right">
                                 <div className="font-bold text-cyan-300">{Number(pos.reference_notional_pct || 0).toFixed(2)}% NAV</div>
-                                <div className="text-[10px] text-slate-400">Khối lượng còn: {Number(pos.remaining_pct ?? 100).toFixed(0)}%</div>
+                                <div className="text-[10px] text-slate-400">{tr("Khối lượng còn:", "Remaining quantity:", "剩余数量：", "남은 수량:")} {Number(pos.remaining_pct ?? 100).toFixed(0)}%</div>
                               </td>
                               <td className="py-2.5 px-2 text-right">
                                 <span className={Number(pos.stop_risk_pct || 0) > 1.0 ? 'text-rose-400 font-bold' : 'text-emerald-300 font-bold'}>
@@ -3567,8 +3575,8 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                                 </span>
                               </td>
                               <td className="py-2.5 px-2 text-right text-[10px] text-slate-400">
-                                <div>Phí+Trượt: -{(Number(pos.fees_pct || 0) + Number(pos.slippage_pct || 0)).toFixed(3)}%</div>
-                                <div>Funding ({pos.funding_events_count || 0} kỳ): {Number(pos.funding_pct || 0) >= 0 ? `+${Number(pos.funding_pct || 0).toFixed(4)}%` : `${Number(pos.funding_pct || 0).toFixed(4)}%`}</div>
+                                <div>{tr("Phí+Trượt:", "Fees + slippage:", "手续费 + 滑点：", "수수료 + 슬리피지:")} -{(Number(pos.fees_pct || 0) + Number(pos.slippage_pct || 0)).toFixed(3)}%</div>
+                                <div>Funding ({pos.funding_events_count || 0} {tr("kỳ", "settlements", "次", "회")}): {Number(pos.funding_pct || 0) >= 0 ? `+${Number(pos.funding_pct || 0).toFixed(4)}%` : `${Number(pos.funding_pct || 0).toFixed(4)}%`}</div>
                               </td>
                               <td
                                 className={`py-2.5 px-2 text-right font-black ${
@@ -3597,7 +3605,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <div className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4" />
-                    Lịch Sử Lệnh Đã Đóng Trong Paper OOS v1 (
+                    {tr("Lịch Sử Lệnh Đã Đóng Trong Paper OOS v1", "Closed trades in Paper OOS v1", "Paper OOS v1 已平仓历史", "Paper OOS v1 종료 거래 내역")} (
                     {
                       (paperOos?.closed_trades || []).filter((tr: Record<string, unknown>) => {
                         if (oosAccountFilter === 'ALL') return true;
@@ -3607,22 +3615,22 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                         return tr.account_id === oosAccountFilter;
                       }).length
                     }{' '}
-                    lệnh hoàn tất)
+                    {tr("lệnh hoàn tất", "completed trades", "笔已完成交易", "건 완료")})
                   </div>
                   <span className="text-[11px] font-mono text-slate-400">
-                    Đối soát đầy đủ phí khớp lệnh, độ trượt giá và Funding thực tế trên Binance USD-M
+                    {tr("Đối soát đầy đủ phí khớp lệnh, độ trượt giá và Funding thực tế trên Binance USD-M", "Reconciles execution fees, slippage and actual Binance USD-M funding", "核对成交手续费、滑点与 Binance USD-M 实际资金费", "체결 수수료, 슬리피지 및 바이낸스 USD-M 실제 펀딩비를 대사합니다")}
                   </span>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs font-mono text-left border-collapse">
+                <div className={paperScrollArea} role="region" aria-label={paperClosed} tabIndex={0} data-testid="paper-closed">
+                  <table className="w-full text-xs font-mono text-left border-separate border-spacing-0 max-sm:[&_thead_th]:min-w-20">
                     <thead>
                       <tr className="border-b border-slate-800 text-slate-400 text-[11px]">
-                        <th className="py-2 px-2">{tr("Tài Khoản (Chính Sách · Kịch Bản)", "Account (policy · scenario)", "账户（策略 · 场景）", "계좌 (정책 · 시나리오)")}</th>
+                        <th scope="col" className={`py-2 px-2 ${paperAccountColumn}`}>{paperAccount}</th>
                         <th className="py-2 px-2">{tr("Coin / Khung", "Coin / Timeframe", "币种 / 周期", "코인 / 주기")}</th>
-                        <th className="py-2 px-2">Thời Gian Vào → Đóng (UTC)</th>
-                        <th className="py-2 px-2 text-right">Giá Vào → Giá Đóng</th>
-                        <th className="py-2 px-2">Lý Do Thoát Lệnh</th>
-                        <th className="py-2 px-2 text-right">Phí + Trượt + Funding</th>
+                        <th className="py-2 px-2">{tr("Thời Gian Vào → Đóng (UTC)", "Entry → Close (UTC)", "入场 → 平仓（UTC）", "진입 → 종료 (UTC)")}</th>
+                        <th className="py-2 px-2 text-right">{tr("Giá Vào → Giá Đóng", "Entry → Close price", "入场价 → 平仓价", "진입가 → 종료가")}</th>
+                        <th className="py-2 px-2">{tr("Lý Do Thoát Lệnh", "Exit reason", "退出原因", "종료 사유")}</th>
+                        <th className="py-2 px-2 text-right">{tr("Phí + Trượt + Funding", "Fees + Slip + Funding", "手续费 + 滑点 + 资金费", "수수료 + 슬리피지 + 펀딩")}</th>
                         <th className="py-2 px-2 text-right">{tr("PnL Ròng (% NAV)", "Net P&L (% NAV)", "净盈亏（% NAV）", "순손익 (% NAV)")}</th>
                       </tr>
                     </thead>
@@ -3639,26 +3647,21 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                         .map((tr: Record<string, unknown>, idx: number) => {
                           const policyIdStr = String(tr.policy_id || '');
                           const pm = POLICY_META[policyIdStr] || {
+                            code: '',
                             label: policyIdStr,
                             badgeCls: 'bg-slate-900 text-slate-300 border-slate-700',
                           };
                           const pnl = Number(tr.nav_pnl_pct || 0);
                           return (
                             <tr key={`${tr.account_id}-${tr.id || idx}`} className="hover:bg-slate-950/60">
-                              <td className="py-2 px-2">
-                                <span className={`px-1.5 py-0.5 text-[10px] font-bold rounded border ${pm.badgeCls}`}>
+                              <th scope="row" className={`py-2 px-2 text-left font-normal ${paperAccountColumn}`}>
+                                <span className={`block w-fit max-sm:max-w-28 max-sm:break-all px-1.5 py-0.5 text-[10px] font-bold rounded border ${pm.badgeCls}`} title={String(tr.account_id)}>
+                                  {paperAccountCode(pm.code, tr.scenario_id, tr.account_id ?? pm.label)}
+                                </span>
+                                <span className="block text-[10px] max-sm:max-w-28 max-sm:truncate text-slate-400" title={pm.label}>
                                   {pm.label}
                                 </span>
-                                <span
-                                  className={`ml-1.5 px-1.5 py-0.5 text-[10px] rounded ${
-                                    tr.scenario_id === 'standard_vip6'
-                                      ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-700/40'
-                                      : 'bg-rose-950/80 text-rose-300 border border-rose-700/40'
-                                  }`}
-                                >
-                                  {tr.scenario_id === 'standard_vip6' ? 'VIP6' : 'Stress'}
-                                </span>
-                              </td>
+                              </th>
                               <td className="py-2 px-2">
                                 <button
                                   type="button"
