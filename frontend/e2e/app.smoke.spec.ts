@@ -388,7 +388,7 @@ test('4 top-level pillars (Signals, Shadow Live, Live, System) switch cleanly ac
   await expect(page.getByTestId('workspace-pillar-signals')).toBeVisible();
   await expect(page.getByTestId('workspace-tab-fibo_short')).toBeVisible();
   await page.getByTestId('workspace-tab-models').click();
-  await expect(page.getByText(/Phương Pháp 4 Nhân Tố/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /A · Fibo Short \(Kiểm toán 6 năm\)/ })).toBeVisible();
 
   // Pillar 2: Shadow Live (Paper OOS v1 + Đối chiếu Phiên bản)
   await page.getByTestId('workspace-pillar-shadow_live').click();
@@ -614,7 +614,7 @@ test('guest switches mobile sections, reads snapshot and safety state, and opens
   await page.getByTestId('admin-login-close').click();
 
   await nav.getByRole('button', { name: 'Shadow Live' }).click();
-  await expect(main.getByText('Phê duyệt live · NOT_GRANTED')).toBeInViewport();
+  await expect(main.getByText('NOT_GRANTED', { exact: true })).toBeInViewport();
   await expect(main.getByText('Cho phép đặt lệnh · Không')).toBeInViewport();
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await nav.getByRole('button', { name: 'Thực thi' }).click();
@@ -661,6 +661,90 @@ for (const [language, signoff] of [['en', 'Live sign-off'], ['zh', '实盘批准
     } });
     await expect(page.getByText('OBSERVING', { exact: true })).toBeVisible();
     await nextPaint();
-    await expect(gate).toHaveText(signoff + ' · NOT_GRANTED');
+    await expect(gate).toContainText(signoff);
+    await expect(gate.getByText('NOT_GRANTED', { exact: true })).toBeVisible();
+  });
+}
+
+
+const pulseLocaleCases = [
+  { code: 'en', html: 'en', badge: 'EN', system: 'System', settings: 'Settings', admin: 'Administrator Area', fibo: 'A · Fibo Short (Top-50)', guide: 'Select a trading pair on the left', armed: '2 armed', help: '1. Purpose', close: 'Close', pump: 'B · Pump-Dump', paper: 'Open positions by account', exec: 'New entries:' },
+  { code: 'zh', html: 'zh-CN', badge: 'ZH-CN', system: '系统', settings: '设置', admin: '管理员专区', fibo: 'A · Fibo 做空 (Top-50)', guide: '选择左侧交易对', armed: '2 待命', help: '1. 用途', close: '关闭', pump: 'B · 小市值拉砸', paper: '按账户查看持仓明细', exec: '新开仓：' },
+  { code: 'ko', html: 'ko', badge: 'KO', system: '시스템', settings: '설정', admin: '관리자 전용 구역', fibo: 'A · Fibo 숏 (Top-50)', guide: '왼쪽에서 거래 페어를 선택', armed: '2 대기', help: '1. 목적', close: '닫기', pump: 'B · 펌프덤프', paper: '계좌별 미결 포지션', exec: '신규 진입:' },
+  { code: 'vi', html: 'vi', badge: 'VI', system: 'Hệ thống', settings: 'Cài đặt', admin: 'Khu Vực Quản Trị Viên', fibo: 'A · Fibo Short (Top-50)', guide: 'Chọn một cặp giao dịch bên trái', armed: '2 chờ', help: '1. Mục Đích & Giá Trị Cốt Lõi', close: 'Đóng', pump: 'B · Pump-Dump', paper: 'Sổ Lệnh Chi Tiết Đang Vào Cho Từng Tài Khoản', exec: 'Mở lệnh mới:' },
+];
+
+for (const mobile of [false, true]) {
+  test(`Pulse switches all four locales and retains them across navigation and reload (${mobile ? 'mobile' : 'desktop'})`, async ({ page }, testInfo) => {
+    test.setTimeout(70_000);
+    await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+    await mockApi(page, { authenticated: false, scannerTriggers: 0 });
+    const source = 'Paper OOS v1 đang chạy — Nhịp sập thiếu dứt khoát (fixture)';
+    await page.route('**/api/fibo-short/paper-oos', async route => {
+      await route.fulfill({ json: { health: { code: 'OBSERVING', headline: source, orders_allowed: false, live_signoff: 'NOT_GRANTED' }, accounts: [] } });
+    });
+    const capture = async (code: string, screen: string) => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(mobile ? 390 : 1440);
+      if (process.env.PULSE_LOCALE_SCREENSHOTS) {
+        await page.screenshot({ path: testInfo.outputPath(`${code}-${screen}.png`), animations: 'disabled' });
+      }
+    };
+
+    const pillar = (id: string) => page.getByTestId(
+      mobile ? `mobile-pillar-${id}` : id === 'system' ? 'workspace-system-menu' : `workspace-pillar-${id}`,
+    );
+    const selector = page.getByTestId('locale-selector').filter({ visible: true });
+    const settings = page.getByTestId('workspace-tab-settings');
+    await page.goto('/');
+    await pillar('system').click();
+    await settings.click();
+
+    for (const c of pulseLocaleCases) {
+      await selector.click();
+      await page.getByTestId(`locale-option-${c.code}`).filter({ visible: true }).click();
+      await expect(selector).toHaveAttribute('data-locale', c.html);
+      await expect(selector).toContainText(c.badge);
+      await expect(page.locator('html')).toHaveAttribute('lang', c.html);
+      await expect(pillar('system')).toContainText(c.system);
+      await expect(settings).toHaveText(c.settings);
+      await expect(page.getByTestId('settings-admin-gate')).toContainText(c.admin);
+      await capture(c.code, 'system');
+
+      await pillar('signals').click();
+      await page.getByTestId('workspace-tab-fibo_short').click();
+      await expect(page.getByTestId('workspace-tab-fibo_short')).toContainText(c.fibo);
+      await expect(page.getByTestId('workspace-tab-fibo_short')).toContainText(c.armed);
+      await expect(page.getByText(c.guide, { exact: false })).toBeVisible();
+      await capture(c.code, 'fibo');
+      if (!mobile) {
+        await page.getByTestId('workspace-help').filter({ visible: true }).click();
+        await expect(page.getByText(c.help, { exact: true })).toBeVisible();
+        await page.getByRole('button', { name: c.close, exact: true }).click();
+      }
+      const pump = page.getByTestId('workspace-tab-radar');
+      await pump.click();
+      await expect(pump).toContainText(c.pump);
+      await expect(page.getByText(/PIT Ledger|PIT 记录|PIT 원장|Sổ PIT/).first()).toBeVisible();
+      await capture(c.code, 'pump');
+
+      await pillar('shadow_live').click();
+      await page.getByTestId('workspace-tab-paper_oos').click();
+      await expect(page.getByText(source, { exact: true })).toBeVisible();
+      await expect(page.getByText('NOT_GRANTED', { exact: true })).toBeVisible();
+      await expect(page.getByText(c.paper, { exact: true })).toBeVisible();
+      await capture(c.code, 'paper');
+
+      await pillar('live').click();
+      await page.getByTestId('workspace-tab-live_account').click();
+      await expect(page.getByTestId('trading-dashboard')).toContainText(c.exec);
+      await capture(c.code, 'execution');
+      await page.reload();
+      await expect(selector).toHaveAttribute('data-locale', c.html);
+      await expect(page.locator('html')).toHaveAttribute('lang', c.html);
+      await expect(pillar('system')).toContainText(c.system);
+      await pillar('system').click();
+      await settings.click();
+      await expect(page.getByTestId('settings-admin-gate')).toContainText(c.admin);
+    }
   });
 }

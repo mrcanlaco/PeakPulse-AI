@@ -532,6 +532,7 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
           <button
             type="button"
             onClick={() => onOpenTabHelp(activeTab)}
+            data-testid="workspace-help"
             className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 bg-slate-900/70 border border-slate-800 hover:border-slate-700 hover:text-slate-200 transition shrink-0 cursor-pointer"
             title={
               language === 'en'
@@ -639,6 +640,7 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({
           <button
             type="button"
             onClick={() => onOpenTabHelp(activeTab)}
+            data-testid="workspace-help"
             className="md:hidden inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold text-violet-300 bg-slate-950 border border-slate-800 shrink-0"
             aria-label={t('guide')}
           >

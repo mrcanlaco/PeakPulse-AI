@@ -17,6 +17,7 @@ import {
 import { SnapshotTime } from './SnapshotTime';
 import type { FiboHandoff, TradeSetup } from '../types';
 import { useTranslation, type Language } from '../i18n/LanguageContext';
+import { pulseWorkspaceLabel, type PulseWorkspaceLabel } from '../i18n/pulseWorkspaceLabels';
 import { useCapital } from '../contexts/CapitalContext';
 import { LiquidityCapacityBanner } from './LiquidityCapacityBanner';
 
@@ -815,7 +816,15 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
   hideModeSwitcher = false,
   onSummaryChange,
 }) => {
-  const { language, t } = useTranslation();
+  const { language } = useTranslation();
+  const label = (key: PulseWorkspaceLabel) => pulseWorkspaceLabel(language, key);
+  const paperStatusLabels: Partial<Record<string, PulseWorkspaceLabel>> = {
+    OBSERVING: 'pulse_paper_observing',
+    ACTIVE_OK: 'pulse_paper_active',
+    INITIALIZING: 'pulse_paper_init',
+    STALE: 'pulse_paper_stale',
+    BLOCKED: 'pulse_paper_blocked',
+  };
   const { scaleEquityFromBase, pnlFromReturnPct, formatUsd, tierLabel } = useCapital();
   const tr = (vi: string, en: string, zh?: string, ko?: string): string => {
     if (language === 'en') return en;
@@ -828,6 +837,10 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
   const [snapshot, setSnapshot] = useState<FiboSnapshotResponse | null>(null);
   const [backtest, setBacktest] = useState<FiboBacktestResponse | null>(null);
   const [paperOos, setPaperOos] = useState<PaperOosResponse | null>(null);
+  const paperHealthCode = paperOos?.health?.code || 'INITIALIZING';
+  const paperHealthLabel = Object.hasOwn(paperStatusLabels, paperHealthCode)
+    ? paperStatusLabels[paperHealthCode]
+    : undefined;
   const [candidateCompare, setCandidateCompare] = useState<CandidateComparisonResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [scanning, setScanning] = useState<boolean>(false);
@@ -1685,7 +1698,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
 
             <div className="overflow-y-auto space-y-2.5 pr-1 flex-1">
               {loading ? (
-                <div className="text-center py-12 text-slate-400 text-xs">Đang tải dữ liệu Radar Fibo...</div>
+                <div className="text-center py-12 text-slate-400 text-xs">{label('pulse_fibo_loading')}</div>
               ) : filteredItems.length === 0 ? (
                 <div className="text-center py-12 px-4 text-slate-400 text-xs">
                   {tr('Chưa có tín hiệu khớp bộ lọc. Bạn có thể đổi khung thời gian hoặc nhánh.', 'No signals match these filters. Try another timeframe or branch.', '没有符合筛选条件的信号。可切换周期或分支。', '필터와 일치하는 신호가 없습니다. 다른 시간대나 브랜치를 선택하세요.')}
@@ -1817,13 +1830,13 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
 
                       <div className="grid grid-cols-4 gap-1.5 mt-2 pt-2 border-t border-slate-800/60 text-[11px] font-mono">
                         <div>
-                          <span className="text-slate-500 block text-[10px]">Sóng sập</span>
+                          <span className="text-slate-500 block text-[10px]">{tr("Sóng sập", "Impulse drop", "下跌波幅", "하락 파동")}</span>
                           <span className="text-rose-300 font-semibold">
                             -{(item.wave.impulse_drop_pct * 100).toFixed(1)}%
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-500 block text-[10px]">Mốc Fibo</span>
+                          <span className="text-slate-500 block text-[10px]">{tr("Mốc Fibo", "Fibo level", "Fibo 位", "Fibo 수준")}</span>
                           <span className="text-slate-200 font-semibold">
                             {item.h1_confirmation.current_fibo_ratio.toFixed(3)}
                           </span>
@@ -1833,7 +1846,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                           <span className="text-rose-300/90 font-semibold">+{slM6Pct.toFixed(2)}%</span>
                         </div>
                         <div>
-                          <span className="text-slate-500 block text-[10px]">Đi vốn</span>
+                          <span className="text-slate-500 block text-[10px]">{tr("Đi vốn", "Sizing", "定仓", "비중")}</span>
                           {gateEval.isActionable ? (
                             <span className="text-emerald-300 font-semibold">{notionalPct.toFixed(1)}% NAV</span>
                           ) : (
@@ -1845,11 +1858,11 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                       {isFired && !gateEval.isActionable && gateEval.failReasonsVi.length > 0 ? (
                         <div className="mt-1.5 text-[10px] text-rose-300/80 truncate" title={gateEval.failReasonsVi.join(' · ')}>
                           <span className="text-slate-500">{tr('Lọc:', 'Blocked:', '拦截:', '차단:')}</span>{' '}
-                          {gateEval.failReasonsVi.slice(0, 2).join(' · ')}
+                          <span lang="vi" translate="no">{gateEval.failReasonsVi.slice(0, 2).join(' · ')}</span>
                         </div>
                       ) : (
                         <div className="mt-1.5 text-[10px] text-slate-400 truncate">
-                          {item.h1_confirmation.reason_vi}
+                          <span translate="no" lang="vi">{item.h1_confirmation.reason_vi}</span>
                         </div>
                       )}
                     </div>
@@ -1948,7 +1961,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                             KẾT LUẬN: ĐỨNG NGOÀI — KHÔNG VÀO LỆNH (CHỈ THEO DÕI CẤU TRÚC SÓNG)
                           </div>
                           <span className="px-2 py-0.5 rounded bg-slate-950 text-slate-300 border border-slate-700 text-[11px] font-mono font-bold">
-                            Đi vốn khuyến nghị: 0% NAV
+                            {tr("Đi vốn", "Sizing", "定仓", "비중")} khuyến nghị: 0% NAV
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-300">
@@ -1960,7 +1973,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                               key={rIdx}
                               className="px-2 py-0.5 rounded bg-rose-950/80 text-rose-200 border border-rose-700/60 text-[11px] font-mono"
                             >
-                              ✗ {reason}
+                              ✗ <span translate="no">{reason}</span>
                             </span>
                           ))}
                         </div>
@@ -1973,7 +1986,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                     <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 shrink-0" /> Điểm Hội Tụ 4 Tầng
+                          <Sparkles className="w-3.5 h-3.5 shrink-0" /> {tr("Điểm Hội Tụ 4 Tầng", "4-layer confluence score", "四层共振评分", "4단계 합류 점수")}
                         </span>
                         <span className="text-xs font-bold font-mono text-amber-300 shrink-0">
                           {selectedSignal.score.toFixed(1)}/100 (Hạng {selectedSignal.conviction_tier || 'B'})
@@ -2010,7 +2023,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                     <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <span className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
-                          <Gauge className="w-3.5 h-3.5 shrink-0" /> Quản Trị Rủi Ro v4.0.21
+                          <Gauge className="w-3.5 h-3.5 shrink-0" /> {tr("Quản Trị Rủi Ro v4.0.21", "v4.0.21 risk management", "v4.0.21 风险管理", "v4.0.21 리스크 관리")}
                         </span>
                         <span className="px-2 py-0.5 text-[10px] font-mono font-semibold rounded bg-emerald-950/80 text-emerald-300 border border-emerald-700/40 shrink-0 whitespace-nowrap">
                           0.5% NAV/lệnh
@@ -2018,7 +2031,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                       </div>
                       <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
                         <div className="bg-slate-900/90 p-2 rounded border border-slate-800">
-                          <div className="text-slate-400 text-[10px]">Khối Lượng Khuyến Nghị</div>
+                          <div className="text-slate-400 text-[10px]">{tr("Khối Lượng Khuyến Nghị", "Suggested position size", "建议仓位", "권장 포지션 규모")}</div>
                           {evaluateSignalGateChecklist(selectedSignal).isActionable ? (
                             <div className="text-emerald-300 font-black text-sm">
                               {(selectedSignal.trade_setup.recommended_notional_pct ?? 10).toFixed(2)}% NAV
@@ -2065,7 +2078,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
 
                   {/* Matched Policies Badges */}
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-[10px] font-bold uppercase text-slate-400">Chính sách thỏa mãn:</span>
+                    <span className="text-[10px] font-bold uppercase text-slate-400">{tr("Chính sách thỏa mãn:", "Qualified policies:", "满足条件的策略：", "충족한 정책:")}</span>
                     {(selectedSignal.matched_policies && selectedSignal.matched_policies.length > 0
                       ? selectedSignal.matched_policies
                       : ['watch_only']
@@ -2174,7 +2187,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
 
                 {/* Candlestick Chart */}
                 <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5">
-                  <Suspense fallback={<div className="h-[360px] flex items-center justify-center text-slate-400 text-xs">Đang tải biểu đồ...</div>}>
+                  <Suspense fallback={<div className="h-[360px] flex items-center justify-center text-slate-400 text-xs">{label('pulse_chart_loading')}</div>}>
                     <CandlestickChart
                       symbol={selectedSignal.symbol}
                       data={chartKlines}
@@ -2223,7 +2236,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
               </>
             ) : (
               <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-12 text-center text-slate-400 text-xs">
-                Chọn một cặp giao dịch bên trái để xem chi tiết lưới Fibonacci, định cỡ rủi ro v4.0.21 và biểu đồ xác nhận H1.
+                {label('pulse_fibo_choose_pair')}
               </div>
             )}
           </div>
@@ -2573,7 +2586,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                               </span>
                             ) : null}
                             <span className={`font-bold ${isLegacy ? 'text-rose-300' : 'text-emerald-300'}`}>
-                              {tr.label_vi}
+                              <span translate="no" lang="vi">{tr.label_vi}</span>
                             </span>
                           </div>
                         </td>
@@ -2647,7 +2660,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
               <table className="w-full text-xs font-mono text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 text-[11px]">
-                    <th className="py-2 px-2">Coin / Khung</th>
+                    <th className="py-2 px-2">{tr("Coin / Khung", "Coin / Timeframe", "币种 / 周期", "코인 / 주기")}</th>
                     <th className="py-2 px-2">Thời Gian</th>
                     <th className="py-2 px-2 text-right">Entry → Giá Live</th>
                     <th className="py-2 px-2 bg-rose-950/20 border-l border-slate-800">Hệ Thống Cũ (M1 Raw · 20% NAV)</th>
@@ -2727,7 +2740,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                               </div>
                               {!item.v4.accepted_sniper && item.v4.sniper_rejection_reasons_vi.length > 0 && (
                                 <div className="text-[10px] text-amber-300/90 mt-0.5">
-                                  Ghi chú Sniper: {item.v4.sniper_rejection_reasons_vi.join(' · ')}
+                                  Ghi chú Sniper: <span translate="no" lang="vi">{item.v4.sniper_rejection_reasons_vi.join(' · ')}</span>
                                 </div>
                               )}
                             </div>
@@ -2737,7 +2750,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                                 ĐÃ CHẶN NHIỄU (FILTERED OUT)
                               </span>
                               <div className="text-[10px] text-amber-200/90 mt-0.5">
-                                Lý do chặn: {item.v4.m6_rejection_reasons_vi.join(' · ') || 'Không đạt chuẩn sóng v4.0.21'}
+                                Lý do chặn: <span translate="no" lang="vi">{item.v4.m6_rejection_reasons_vi.join(' · ') || 'Không đạt chuẩn sóng v4.0.21'}</span>
                               </div>
                             </div>
                           )}
@@ -2888,14 +2901,14 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                   <table className="w-full text-xs font-mono text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-800 text-slate-400 text-[11px]">
-                        <th className="py-1.5 px-2">Tài Khoản (Chính Sách · Kịch Bản)</th>
-                        <th className="py-1.5 px-2">Coin / Khung</th>
+                        <th className="py-1.5 px-2">{tr("Tài Khoản (Chính Sách · Kịch Bản)", "Account (policy · scenario)", "账户（策略 · 场景）", "계좌 (정책 · 시나리오)")}</th>
+                        <th className="py-1.5 px-2">{tr("Coin / Khung", "Coin / Timeframe", "币种 / 周期", "코인 / 주기")}</th>
                         <th className="py-1.5 px-2 text-right">Entry (Khớp) → Mark</th>
-                        <th className="py-1.5 px-2 text-right">SL Hiệu Lực (Mốc 6)</th>
-                        <th className="py-1.5 px-2 text-right">Mốc Chốt Lời (TP1 / TP2 / TP3)</th>
-                        <th className="py-1.5 px-2 text-right">Quy Mô Vốn (% NAV)</th>
-                        <th className="py-1.5 px-2 text-right">Rủi Ro Tối Đa SL</th>
-                        <th className="py-1.5 px-2 text-right">PnL Ròng (% NAV)</th>
+                        <th className="py-1.5 px-2 text-right">{tr("SL Hiệu Lực (Mốc 6)", "Active stop (Level 6)", "有效止损（第 6 档）", "유효 손절가 (6단계)")}</th>
+                        <th className="py-1.5 px-2 text-right">{tr("Mốc Chốt Lời (TP1 / TP2 / TP3)", "Take-profit levels (TP1 / TP2 / TP3)", "止盈位（TP1 / TP2 / TP3）", "익절 수준 (TP1 / TP2 / TP3)")}</th>
+                        <th className="py-1.5 px-2 text-right">{tr("Quy Mô Vốn (% NAV)", "Position size (% NAV)", "仓位（% NAV）", "포지션 규모 (% NAV)")}</th>
+                        <th className="py-1.5 px-2 text-right">{tr("Rủi Ro Tối Đa SL", "Maximum stop-loss risk", "最大止损风险", "최대 손절 위험")}</th>
+                        <th className="py-1.5 px-2 text-right">{tr("PnL Ròng (% NAV)", "Net P&L (% NAV)", "净盈亏（% NAV）", "순손익 (% NAV)")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/60">
@@ -3086,9 +3099,9 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold text-slate-100">
-                  {paperOos?.health?.headline || 'Paper OOS v1'}
+                  <span translate="no">{paperOos?.health?.headline || 'Paper OOS v1'}</span>
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">{paperOos?.health?.detail}</p>
+                <p className="text-xs text-slate-400 mt-0.5"><span translate="no">{paperOos?.health?.detail}</span></p>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <span
                     className={`px-2.5 py-0.5 text-[11px] font-mono font-bold rounded-full border ${
@@ -3097,16 +3110,22 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                         : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
                     }`}
                   >
-                    {paperOos?.health?.code || 'INITIALIZING'}
+                    {paperHealthLabel && (
+                      <span>{label(paperHealthLabel)} · </span>
+                    )}
+                    <span translate="no">{paperHealthCode}</span>
                   </span>
                   <span className="px-2.5 py-0.5 text-[11px] font-mono rounded-full bg-slate-950 text-slate-300 border border-slate-800">
-                    {t('paper_orders')} · {paperOos?.health?.orders_allowed == null ? '—' : t(paperOos.health.orders_allowed ? 'paper_yes' : 'paper_no')}
+                    {label('paper_orders')} · {paperOos?.health?.orders_allowed == null ? '—' : label(paperOos.health.orders_allowed ? 'paper_yes' : 'paper_no')}
                   </span>
                   <span className="px-2.5 py-0.5 text-[11px] font-mono rounded-full bg-slate-950 text-slate-300 border border-slate-800">
-                    {t('paper_protocol')} · {paperOos?.study?.protocol_verified == null ? '—' : paperOos.study.protocol_verified ? 'SHA256 OK' : 'PENDING'}
+                    {label('paper_protocol')} · {paperOos?.study?.protocol_verified == null ? '—' : paperOos.study.protocol_verified ? 'SHA256 OK' : 'PENDING'}
                   </span>
                   <span className="text-[11px] font-mono text-slate-300">
-                    {t('paper_signoff')} · {paperOos?.health?.live_signoff || '—'}
+                    {label('paper_signoff')} · {paperOos?.health?.live_signoff === 'NOT_GRANTED' && (
+                      <span>{label('pulse_paper_signoff_denied')} · </span>
+                    )}
+                    <span translate="no">{paperOos?.health?.live_signoff || '—'}</span>
                   </span>
                 </div>
               </div>
@@ -3407,7 +3426,8 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4" />
-                  Sổ Lệnh Chi Tiết Đang Vào Cho Từng Tài Khoản ({allOpen.length} vị thế đang mở{hasChallenger ? ' · 12 TK gốc + 2 Challenger' : ' trên 12 tài khoản'})
+                  <span>{label('pulse_paper_ledger')}</span>{' '}
+                  ({allOpen.length} {label('pulse_paper_open')} · {label(hasChallenger ? 'pulse_paper_challengers' : 'pulse_paper_base')})
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
                   <button
@@ -3445,7 +3465,7 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                   </button>
                   {oosAccountFilter !== 'ALL' && oosAccountFilter !== 'standard_vip6' && oosAccountFilter !== 'stress_regular' && (
                     <span className="px-2.5 py-1 rounded bg-amber-950/80 text-amber-300 border border-amber-500/50 font-bold">
-                      Đang lọc: {oosAccountFilter}
+                      {tr("Đang lọc:", "Filter:", "筛选：", "필터:")} {oosAccountFilter}
                     </span>
                   )}
                 </div>
@@ -3466,16 +3486,16 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                     <table className="w-full text-xs font-mono text-left border-collapse">
                       <thead>
                         <tr className="border-b border-slate-800 text-slate-400 text-[11px]">
-                          <th className="py-2 px-2">Tài Khoản (Chính Sách · Kịch Bản)</th>
-                          <th className="py-2 px-2">Coin / Khung</th>
-                          <th className="py-2 px-2">Thời Điểm Vào / Hết Hạn (UTC)</th>
-                          <th className="py-2 px-2 text-right">Entry (Giá Khớp) → Mark</th>
-                          <th className="py-2 px-2 text-right">SL Hiệu Lực (Mốc 6)</th>
-                          <th className="py-2 px-2 text-right">Mốc Chốt Lời (TP1 / TP2 / TP3)</th>
-                          <th className="py-2 px-2 text-right">Quy Mô Vốn (% NAV)</th>
-                          <th className="py-2 px-2 text-right">Rủi Ro Tối Đa SL</th>
-                          <th className="py-2 px-2 text-right">Chi Phí Khớp / Funding</th>
-                          <th className="py-2 px-2 text-right">PnL Ròng (% NAV)</th>
+                          <th className="py-2 px-2">{tr("Tài Khoản (Chính Sách · Kịch Bản)", "Account (policy · scenario)", "账户（策略 · 场景）", "계좌 (정책 · 시나리오)")}</th>
+                          <th className="py-2 px-2">{tr("Coin / Khung", "Coin / Timeframe", "币种 / 周期", "코인 / 주기")}</th>
+                          <th className="py-2 px-2">{tr("Thời Điểm Vào / Hết Hạn (UTC)", "Entry / Expiry (UTC)", "入场 / 到期（UTC）", "진입 / 만료 (UTC)")}</th>
+                          <th className="py-2 px-2 text-right">{tr("Entry (Giá Khớp) → Mark", "Entry fill → Mark", "入场成交价 → 标记价", "진입 체결가 → 표시 가격")}</th>
+                          <th className="py-2 px-2 text-right">{tr("SL Hiệu Lực (Mốc 6)", "Active stop (Level 6)", "有效止损（第 6 档）", "유효 손절가 (6단계)")}</th>
+                          <th className="py-2 px-2 text-right">{tr("Mốc Chốt Lời (TP1 / TP2 / TP3)", "Take-profit levels (TP1 / TP2 / TP3)", "止盈位（TP1 / TP2 / TP3）", "익절 수준 (TP1 / TP2 / TP3)")}</th>
+                          <th className="py-2 px-2 text-right">{tr("Quy Mô Vốn (% NAV)", "Position size (% NAV)", "仓位（% NAV）", "포지션 규모 (% NAV)")}</th>
+                          <th className="py-2 px-2 text-right">{tr("Rủi Ro Tối Đa SL", "Maximum stop-loss risk", "最大止损风险", "최대 손절 위험")}</th>
+                          <th className="py-2 px-2 text-right">{tr("Chi Phí Khớp / Funding", "Execution cost / Funding", "成交成本 / 资金费率", "체결 비용 / 펀딩")}</th>
+                          <th className="py-2 px-2 text-right">{tr("PnL Ròng (% NAV)", "Net P&L (% NAV)", "净盈亏（% NAV）", "순손익 (% NAV)")}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800/60">
@@ -3597,13 +3617,13 @@ export const FiboShortWorkspace: React.FC<FiboShortWorkspaceProps> = ({
                   <table className="w-full text-xs font-mono text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-800 text-slate-400 text-[11px]">
-                        <th className="py-2 px-2">Tài Khoản (Chính Sách · Kịch Bản)</th>
-                        <th className="py-2 px-2">Coin / Khung</th>
+                        <th className="py-2 px-2">{tr("Tài Khoản (Chính Sách · Kịch Bản)", "Account (policy · scenario)", "账户（策略 · 场景）", "계좌 (정책 · 시나리오)")}</th>
+                        <th className="py-2 px-2">{tr("Coin / Khung", "Coin / Timeframe", "币种 / 周期", "코인 / 주기")}</th>
                         <th className="py-2 px-2">Thời Gian Vào → Đóng (UTC)</th>
                         <th className="py-2 px-2 text-right">Giá Vào → Giá Đóng</th>
                         <th className="py-2 px-2">Lý Do Thoát Lệnh</th>
                         <th className="py-2 px-2 text-right">Phí + Trượt + Funding</th>
-                        <th className="py-2 px-2 text-right">PnL Ròng (% NAV)</th>
+                        <th className="py-2 px-2 text-right">{tr("PnL Ròng (% NAV)", "Net P&L (% NAV)", "净盈亏（% NAV）", "순손익 (% NAV)")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/60">

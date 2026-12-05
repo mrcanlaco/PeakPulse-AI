@@ -1158,7 +1158,7 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
                     title="Xem hướng dẫn chi tiết về cơ chế & chỉ số Bảng Ứng Viên"
                   >
                     <HelpCircle className="h-3 w-3 text-violet-400" />
-                    <span>{language === 'en' ? 'Guide' : language === 'zh' ? '功能说明' : language === 'ko' ? '도움말' : 'Hướng dẫn'}</span>
+                    <span>{t('pulse_guide')}</span>
                   </button>
                 )}
                 <span className="text-[10px] text-slate-400 font-mono hidden sm:inline">{t('ranking_sorted_by_risk')}</span>
@@ -1403,7 +1403,7 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
                     title="Xem hướng dẫn chi tiết về Hạ tầng & Giám sát Hệ thống"
                   >
                     <HelpCircle className="w-3.5 h-3.5 text-violet-400" />
-                    <span>{language === 'zh' ? '功能说明' : language === 'ko' ? '도움말' : 'Hướng dẫn'}</span>
+                    <span>{t('pulse_guide')}</span>
                   </button>
                 )}
                 <button
@@ -1625,7 +1625,7 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
                     title="Xem hướng dẫn chi tiết về Thị trường"
                   >
                     <HelpCircle className="w-3 h-3 text-violet-400" />
-                    <span>{language === 'en' ? 'Guide' : language === 'zh' ? '功能说明' : language === 'ko' ? '도움말' : 'Hướng dẫn'}</span>
+                    <span>{t('pulse_guide')}</span>
                   </button>
                 )}
                 <span className="text-[10px] text-slate-400 hidden sm:inline font-mono">

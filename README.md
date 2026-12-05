@@ -86,6 +86,7 @@ count và kết quả theo regime. Xem
 - 📲 **Cảnh báo Telegram 24/7:** Gửi thông báo tín hiệu trực tiếp về Telegram cá nhân/group với đầy đủ chỉ số phân tích và đường dẫn mở thẳng coin trên Dashboard.
 - 💻 **Giao diện Web Dashboard (React + Vite + TypeScript):**
   - Trên điện thoại dùng giao diện V2, chuyển nhóm ở thanh dưới. Chọn **Tín hiệu → Fibo Short / Pump-Dump** để xem thời điểm bản quét (UTC+7), **Shadow Live → Paper OOS** để kiểm tra phê duyệt live, hoặc **Thực thi → Tài khoản** để xem môi trường và quyền điều khiển.
+  - Dùng bộ chọn ngôn ngữ trên thanh đầu trang để chuyển giữa Tiếng Việt, English, 简体中文 và 한국어. Giao diện áp dụng ngay và giữ lựa chọn theo trình duyệt.
   - Biểu đồ nến tương tác (Candlestick Chart) chuẩn Trading.
   - Bảng tổng hợp tín hiệu thời gian thực (Signal Feed).
   - Trạng thái sức khỏe hệ thống, lịch sử backtest & theo dõi watchlist linh hoạt.

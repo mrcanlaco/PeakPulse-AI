@@ -3,12 +3,9 @@ import type { Language } from './translations';
 type LangTuple = readonly [en: string, zh: string, ko: string];
 
 /**
- * Exact & Substring phrase dictionary for localizing Vietnamese UI labels and
- * backend-generated Vietnamese diagnostic strings (`branch_title_vi`, `reason_vi`,
- * `explanation_vi`, `label_vi`, `m6_rejection_reasons_vi`, `ExecutionDashboard`,
- * `FiboShortWorkspace`, `ModelsDocTab`, `TabHelpModal`) into EN / ZH / KO.
- *
- * Loaded lazily only when `language !== 'vi'`, keeping the main entry bundle size untouched.
+ * Legacy UI label translations for views that still render Vietnamese copy.
+ * React renders new translations directly. Source-language API text opts out
+ * with translate="no" and a lang attribute where the language is known.
  */
 const PHRASE_MAP: ReadonlyArray<readonly [vi: string, LangTuple]> = [
   // FiboShortWorkspace — Header & Mode Switcher
@@ -581,12 +578,6 @@ const REGEX_PATTERNS: ReadonlyArray<{
 ];
 
 const SUBSTRING_REPLACEMENTS: ReadonlyArray<readonly [vi: string, LangTuple]> = [
-  ['Biên độ nhịp sập', ['Impulse drop', '下跌波幅', '하락 파동 폭']],
-  ['Nhịp sập thiếu dứt khoát', ['Choppy impulse drop', '下跌波不够干脆', '하락 파동 효율 부족']],
-  ['Nhịp hồi vượt Fibo 0.786', ['Pullback exceeded Fibo 0.786', '反弹超过 Fibo 0.786', '되돌림 Fibo 0.786 초과']],
-  ['Chưa phá đáy H1 liền trước', ['H1 prev low not broken', '未跌破前一根 H1 低点', '이전 H1 저점 미돌파']],
-  ['Paper OOS v1 đang chạy', ['Paper OOS v1 running', 'Paper OOS v1 运行中', 'Paper OOS v1 실행 중']],
-  ['Nhật ký SQLite toàn vẹn', ['SQLite journal verified', 'SQLite 日志完整性已验证', 'SQLite 저널 무결성 확인']],
   ['12 tài khoản độc lập (6 chính sách × 2 kịch bản phí) · Không gửi lệnh thật.', ['12 isolated accounts (6 policies × 2 fee tiers) · No live orders sent.', '12 个独立账户 (6 项策略 × 2 种费率) · 不发送实盘订单。', '12개 독립 계좌 (6대 정책 × 2가지 수수료) · 실주문 미전송.']],
   ['Mở lệnh mới: Theo điều kiện chiến lược', ['New Entries: Active per Strategy Rules', '开立新仓：按策略条件自动执行', '신규 진입: 전략 조건에 따라 활성']],
   ['Mở lệnh mới: Đã dừng', ['New Entries: Paused', '开立新仓：已暂停', '신규 진입: 일시정지됨']],
@@ -610,7 +601,7 @@ function translateString(raw: string, lang: Exclude<Language, 'vi'>): string {
   const idx = lang === 'en' ? 0 : lang === 'zh' ? 1 : 2;
 
   const exact = EXACT_LOOKUP[trimmed];
-  if (exact) {
+  if (Object.hasOwn(EXACT_LOOKUP, trimmed)) {
     return raw.replace(trimmed, exact[idx]);
   }
 
@@ -630,23 +621,48 @@ function translateString(raw: string, lang: Exclude<Language, 'vi'>): string {
   return out;
 }
 
+function localizeText(node: Text, lang: Language) {
+  const parentTag = node.parentElement?.tagName;
+  if (parentTag === 'SCRIPT' || parentTag === 'STYLE' || parentTag === 'TEXTAREA' ||
+      node.parentElement?.closest('[translate="no"]')) return;
+
+  const current = node.data;
+  const previous = localizedText.get(node);
+  const source = previous?.rendered === current ? previous.source : current;
+  const rendered = lang === 'vi' ? source : translateString(source, lang);
+  if (rendered !== current) node.data = rendered;
+  if (rendered === source) localizedText.delete(node);
+  else localizedText.set(node, { source, rendered });
+}
+
 export function applyDomLocalization(root: Node, lang: Language): void {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  let node = walker.nextNode() as Text | null;
-  while (node) {
-    const parentTag = node.parentElement?.tagName;
-    if (parentTag !== 'SCRIPT' && parentTag !== 'STYLE' && parentTag !== 'TEXTAREA') {
-      const current = node.data;
-      const previous = localizedText.get(node);
-      const source = previous?.rendered === current ? previous.source : current;
-      const rendered = lang === 'vi' ? source : translateString(source, lang);
-      if (rendered !== current) node.data = rendered;
-      if (rendered === source) {
-        localizedText.delete(node);
-      } else {
-        localizedText.set(node, { source, rendered });
-      }
-    }
-    node = walker.nextNode() as Text | null;
+  if (root instanceof Text) {
+    localizeText(root, lang);
+    return;
   }
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    localizeText(node as Text, lang);
+  }
+}
+
+export function observeDomLocalization(language: Exclude<Language, 'vi'>): () => void {
+  const observer = new MutationObserver(changes => {
+    observer.disconnect();
+    const roots = new Set<Node>();
+    for (const change of changes) {
+      if (change.type === 'characterData') roots.add(change.target);
+      else change.addedNodes.forEach(node => roots.add(node));
+    }
+    for (const root of roots) {
+      if (root.isConnected) applyDomLocalization(root, language);
+    }
+    observe();
+  });
+  function observe() {
+    observer.observe(document.body, { childList: true, characterData: true, subtree: true });
+  }
+  applyDomLocalization(document.body, language);
+  observe();
+  return () => observer.disconnect();
 }

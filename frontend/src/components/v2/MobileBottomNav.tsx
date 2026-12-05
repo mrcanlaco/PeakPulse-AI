@@ -82,6 +82,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             <button
               key={item.id}
               type="button"
+              data-testid={`mobile-pillar-${item.id.toLowerCase()}`}
               aria-pressed={isActive}
               onClick={() => onSelectTab(item.id)}
               className={`relative flex flex-col items-center justify-center py-1.5 px-1 rounded-lg transition-all ${

@@ -6,6 +6,7 @@ import {
   Bot, Server, Lock
 } from 'lucide-react';
 import { useTranslation, LANGUAGES } from '../i18n/LanguageContext';
+import { pulseWorkspaceLabel, type PulseWorkspaceLabel } from '../i18n/pulseWorkspaceLabels';
 import type { LlmConfig, LlmProvider } from '../types';
 
 interface SystemSettingsTabProps {
@@ -22,7 +23,7 @@ interface SystemSettingsTabProps {
 
 const STORAGE_CONFIG_KEY = 'dao_vang_llm_config';
 
-const PROVIDER_OPTIONS: { id: LlmProvider; name: string; icon: string; defaultModel: string; placeholderUrl?: string; desc: string; badge?: string }[] = [
+const PROVIDER_OPTIONS: { id: LlmProvider; name: string; icon: string; defaultModel: string; placeholderUrl?: string; desc: string; badge?: PulseWorkspaceLabel }[] = [
   {
     id: 'openai',
     name: 'OpenAI / AI Proxy (Mặc Định)',
@@ -30,7 +31,7 @@ const PROVIDER_OPTIONS: { id: LlmProvider; name: string; icon: string; defaultMo
     defaultModel: 'antigravity/gemini-3.7-flash-tiered',
     placeholderUrl: 'https://proxy-ai.comaygiauco.com/v1',
     desc: 'Mô hình chuẩn mặc định của hệ thống: Gemini 3.7 Flash Tiered tốc độ cao',
-    badge: 'Mặc Định',
+    badge: 'pulse_system_default',
   },
   {
     id: 'gemini',
@@ -38,7 +39,7 @@ const PROVIDER_OPTIONS: { id: LlmProvider; name: string; icon: string; defaultMo
     icon: '✨',
     defaultModel: 'gemini-1.5-flash',
     desc: 'Tốc độ phản hồi cực nhanh, nhận thức ngữ cảnh tốt',
-    badge: 'Khuyên Dùng',
+    badge: 'pulse_system_recommended',
   },
   {
     id: 'deepseek',
@@ -47,7 +48,7 @@ const PROVIDER_OPTIONS: { id: LlmProvider; name: string; icon: string; defaultMo
     defaultModel: 'deepseek-chat',
     placeholderUrl: 'https://api.deepseek.com',
     desc: 'Chi phí cực thấp, hiệu năng định lượng và suy luận sâu vượt trội',
-    badge: 'Tiết Kiệm',
+    badge: 'pulse_system_economy',
   },
   {
     id: 'claude',
@@ -63,7 +64,7 @@ const PROVIDER_OPTIONS: { id: LlmProvider; name: string; icon: string; defaultMo
     defaultModel: 'llama3.2',
     placeholderUrl: 'http://localhost:11434/v1',
     desc: 'Chạy offline bảo mật 100% trên GPU/máy chủ riêng không phụ thuộc internet',
-    badge: 'Bảo Mật',
+    badge: 'pulse_system_private',
   },
 ];
 
@@ -79,6 +80,7 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
   setIsDevMode,
 }) => {
   const { language, setLanguage, t } = useTranslation();
+  const label = (key: PulseWorkspaceLabel) => pulseWorkspaceLabel(language, key);
   const isEn = language === 'en';
   const isZh = language === 'zh';
   const isKo = language === 'ko';
@@ -246,7 +248,7 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
 
   return (
     <div className="flex-1 overflow-y-auto space-y-4 pr-1">
-      <a href="#account" className="block rounded-xl border border-sky-700/40 bg-sky-950/20 p-4 text-sm text-sky-200 hover:bg-sky-900/20">Mở trang Tài khoản & giao dịch →</a>
+      <a href="#account" className="block rounded-xl border border-sky-700/40 bg-sky-950/20 p-4 text-sm text-sky-200 hover:bg-sky-900/20">{label('pulse_system_account')}</a>
       {/* Header Banner */}
       <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-slate-950/80 border border-slate-800 rounded-xl shadow-lg">
         <div className="flex items-center gap-3">
@@ -301,8 +303,8 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
             <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-start gap-2.5 text-xs">
               <Sparkles className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <div className="text-slate-300 leading-relaxed text-[11px]">
-                <span className="font-semibold text-amber-300">Model Mặc Định Máy Chủ: </span>
-                Hệ thống máy chủ đã được cấu hình sẵn <strong>Gemini 3.7 Flash Tiered</strong>. Người dùng có thể hỏi đáp AI trực tiếp mà không cần cấu hình key, hoặc nhập cấu hình bên dưới để sử dụng key cá nhân riêng.
+                <span className="font-semibold text-amber-300">{label('pulse_system_server_model')} </span>
+                {label('pulse_system_server_config')}
               </div>
             </div>
 
@@ -332,7 +334,7 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
                           {opt.badge && (
                             <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-normal">
 
-                              {opt.badge}
+                              {label(opt.badge)}
                             </span>
                           )}
                         </div>
@@ -506,9 +508,9 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
                   className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500"
                 />
                 <div className="flex justify-between text-[10px] text-slate-500 font-mono">
-                  <span>50% (Nhạy cảm)</span>
-                  <span>70% (Chuẩn)</span>
-                  <span>95% (Chắc chắn)</span>
+                  <span>{label('pulse_system_sensitive')}</span>
+                  <span>{label('pulse_system_standard')}</span>
+                  <span>{label('pulse_system_strict')}</span>
                 </div>
               </div>
             )}
@@ -648,7 +650,7 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
                 <Server className="w-5 h-5 text-purple-400" />
               </div>
               <div className="flex-1 min-w-0">
-                <h3 className="text-sm font-semibold text-slate-200">Developer Mode</h3>
+                <h3 className="text-sm font-semibold text-slate-200">{label('pulse_system_developer')}</h3>
                 <p className="text-xs text-slate-400 mt-1 line-clamp-2">
                   {isEn ? 'Enable advanced system tools (Backtest, Forward Test, Multiscan, Models, Telemetry) in the workspace tabs.' : isZh ? '启用高级系统工具（回测、前向测试、多重扫描、模型、遥测）。' : isKo ? '작업 공간 탭에서 고급 시스템 도구(백테스트, 포워드 테스트, 다중 스캔, 모델, 원격 측정)를 활성화합니다.' : 'Hiển thị các công cụ hệ thống nâng cao (Backtest, Forward Test, Multiscan, Models, Telemetry) trên thanh tab làm việc.'}
                 </p>
@@ -662,7 +664,7 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
                 role="switch"
                 aria-checked={isDevMode}
               >
-                <span className="sr-only">Toggle Developer Mode</span>
+                <span className="sr-only">{label('pulse_system_developer')}</span>
                 <span
                   className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
                     isDevMode ? 'translate-x-5' : 'translate-x-0'
