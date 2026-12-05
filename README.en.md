@@ -70,6 +70,8 @@ sample/event counts, and regime results. See
   - Uses **Walk-Forward Validation** and regression controls to reduce lookahead risk.
 - 📲 **Telegram 24/7 Alerts:** Sends real-time signal notifications directly to personal/group Telegram channels, complete with comprehensive analytics and direct links to open the asset on the Dashboard.
 - 💻 **Web Dashboard UI (React + Vite + TypeScript):**
+  - On a phone using V2, switch sections in the bottom bar. Open **Signals → Fibo Short / Pump-Dump** for the snapshot time (UTC+7), **Shadow Live → Paper OOS** for live sign-off, or **Execution → Account** for the environment and control permissions.
+  - Use the header language selector for Vietnamese, English, Simplified Chinese or Korean. The interface updates immediately and remembers the selection in your browser.
   - Interactive Candlestick Charts (TradingView-style).
   - Real-time Signal Feed summary table.
   - System health monitor, backtest history, and flexible watchlist tracking.

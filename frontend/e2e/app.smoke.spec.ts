@@ -249,6 +249,12 @@ test('guest browses public dashboard without login, saves browser tracking, gate
   await expect
     .poll(() => page.evaluate(() => JSON.stringify(localStorage)))
     .not.toContain('smoke-password');
+  const locale = page.getByTestId('locale-selector').filter({ visible: true });
+  for (const [code, toggle] of [['zh', '启用 AI 助手'], ['ko', 'AI 어시스턴트 활성화']]) {
+    await locale.click();
+    await page.getByTestId(`locale-option-${code}`).filter({ visible: true }).click();
+    await expect(page.getByRole('checkbox', { name: toggle, exact: true })).toBeVisible();
+  }
 });
 
 test('authenticated dashboard loads the release-critical API chain', async ({ page }) => {
@@ -353,6 +359,7 @@ test('V1 candidate actions, stale analysis, and refresh feedback remain operable
   await mockApi(page, state);
   await page.goto('/');
 
+  await page.getByRole('button', { name: 'Mở rộng ▾' }).click();
   await page.getByTestId('workspace-tab-ranking').click();
   await expect(page.getByTestId('candidate-ranking')).toBeVisible();
   await expect(page.getByText('V1 · Bản chính duy nhất')).toBeVisible();
@@ -387,7 +394,7 @@ test('4 top-level pillars (Signals, Shadow Live, Live, System) switch cleanly ac
   await expect(page.getByTestId('workspace-pillar-signals')).toBeVisible();
   await expect(page.getByTestId('workspace-tab-fibo_short')).toBeVisible();
   await page.getByTestId('workspace-tab-models').click();
-  await expect(page.getByText(/Phương Pháp 4 Nhân Tố/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /A · Fibo Short \(Kiểm toán 6 năm\)/ })).toBeVisible();
 
   // Pillar 2: Shadow Live (Paper OOS v1 + Đối chiếu Phiên bản)
   await page.getByTestId('workspace-pillar-shadow_live').click();
@@ -434,9 +441,6 @@ test('Live displays an account response slower than the polling interval', async
 });
 
 test('non-FIRED Fibo setup handoff renders ML probability as N/A without fabricating an actionable alert', async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('dao_vang_app_language', 'vi');
-  });
   const state: ApiState = { authenticated: true, scannerTriggers: 0 };
   await mockApi(page, state);
   await page.route('**/api/fibo-short/snapshot', async (route) => {
@@ -577,7 +581,85 @@ test('non-FIRED Fibo setup handoff renders ML probability as N/A without fabrica
     });
   });
 
+  const intervals: string[] = [];
+  let delayed: Route | undefined;
+  await page.route('**/api/coin/SOLUSDT/klines?*', async route => {
+    const interval = new URL(route.request().url()).searchParams.get('interval')!;
+    intervals.push(interval);
+    if (interval === '1m') {
+      delayed = route;
+      return;
+    }
+    await route.fulfill({ json: { symbol: 'SOLUSDT', interval, klines: [
+      { time: 1796151600000, open: 141, high: 143, low: 140, close: 142, volume: 1000 },
+    ] } });
+  });
+
   await page.goto('/');
+  const locale = page.getByTestId('locale-selector').filter({ visible: true });
+  const detail = page.getByTestId('fibo-signal-detail');
+  const bar = [
+    ['en', 'Timeframe 1H', 'Grade B', 'VERDICT: STAND ASIDE', '64 pts · B'],
+    ['zh', '周期 1H', '评级 B', '结论：暂不入场', '64 分 · B'],
+    ['ko', '시간봉 1H', '등급 B', '판정: 진입 보류', '64점 · B'],
+    ['vi', 'Khung 1H', 'Hạng B', 'KẾT LUẬN: ĐỨNG NGOÀI', '64đ · B'],
+  ] as const;
+  await expect(detail).toHaveAttribute('data-signal-stage', 'ARMED_IN_FIBO_ZONE');
+  const signalId = await detail.getAttribute('data-signal-id');
+  const source = 'Đang hồi trong vùng Fibo, chờ nến H1 đóng đỏ phá đáy.';
+  for (const [code, timeframe, grade, verdict, score] of bar) {
+    await locale.click();
+    await page.getByTestId(`locale-option-${code}`).filter({ visible: true }).click();
+    await expect(detail).toHaveAttribute('data-signal-id', signalId!);
+    await expect(detail.getByRole('button', { name: timeframe, exact: true })).toBeVisible();
+    await expect(detail).toContainText(grade);
+    await expect(detail).toContainText(verdict);
+    await expect(page.getByText(score, { exact: true })).toBeVisible();
+    await expect(page.getByText(source, { exact: true })).toHaveAttribute('translate', 'no');
+    if (code === 'ko') {
+      await page.reload();
+      await expect(locale).toHaveAttribute('data-locale', 'ko');
+      await expect(detail).toHaveAttribute('data-signal-id', signalId!);
+      await expect(detail).toContainText(verdict);
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  const chart = page.getByTestId('fibo-chart');
+  const toolbar = chart.getByTestId('chart-toolbar');
+  const gear = toolbar.getByRole('button', { name: 'Cài đặt', exact: true });
+  await toolbar.getByRole('button', { name: '4h', exact: true }).click();
+  await expect.poll(() => intervals.at(-1)).toBe('4h');
+  await expect(chart.locator('canvas').first()).toBeVisible();
+  await gear.focus();
+  await page.keyboard.press('Enter');
+  const volume = chart.getByRole('button', { name: 'Khối lượng', exact: true });
+  await expect(volume).toHaveAttribute('aria-pressed', 'true');
+  await volume.click();
+  await expect(volume).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Escape');
+  await expect(gear).toBeFocused();
+  await expect(gear).toHaveAttribute('aria-expanded', 'false');
+
+  await toolbar.getByRole('button', { name: '1m', exact: true }).click();
+  await expect.poll(() => Boolean(delayed)).toBe(true);
+  await expect(chart.getByRole('status')).toContainText('Đang tải biểu đồ');
+  await expect(chart.locator('canvas')).toHaveCount(0);
+  await toolbar.getByRole('button', { name: '5m', exact: true }).click();
+  await expect.poll(() => intervals.at(-1)).toBe('5m');
+  await expect(toolbar.getByRole('button', { name: '5m', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(chart.locator('canvas').first()).toBeVisible();
+  await delayed!.fulfill({ json: { symbol: 'SOLUSDT', interval: '1m', klines: [] } });
+  await expect(chart.getByRole('status')).toHaveCount(0);
+  await expect(chart.locator('canvas').first()).toBeVisible();
+
+  for (const interval of ['15m', '1d']) {
+    await toolbar.getByRole('button', { name: interval, exact: true }).click();
+    await expect.poll(() => intervals.at(-1)).toBe(interval);
+    await expect(toolbar.getByRole('button', { name: interval, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(chart.locator('canvas').first()).toBeVisible();
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   await page.getByTestId('fibo-open-decision').click();
 
   const banner = page.getByTestId('fibo-provenance-banner');
@@ -591,3 +673,212 @@ test('non-FIRED Fibo setup handoff renders ML probability as N/A without fabrica
   await expect(page.getByTestId('main-workspace')).not.toContainText('78%');
   await expect(page.getByText('SHORT SETUP')).toHaveCount(0);
 });
+
+test('guest switches mobile sections, reads snapshot and safety state, and opens guarded controls', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const protectedPosts: string[] = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'POST' && (path === '/api/fibo-short/scan' || path.startsWith('/api/execution/'))) {
+      protectedPosts.push(path);
+    }
+  });
+  await mockApi(page, { authenticated: false, scannerTriggers: 0 });
+  await page.goto('/');
+  const main = page.getByTestId('main-workspace');
+  const nav = page.getByTestId('mobile-bottom-nav');
+  await expect(nav).toBeVisible();
+  await expect(page.getByTestId('workspace-pillar-signals')).toBeHidden();
+  await expect(main.locator('time').first()).toHaveText('2026-11-01 13:28:05 UTC+7');
+  await main.getByRole('button', { name: 'Quét Fibo' }).click();
+  await expect(page.getByTestId('admin-login-modal')).toBeVisible();
+  await page.getByTestId('admin-login-close').click();
+
+  await nav.getByRole('button', { name: 'Shadow Live' }).click();
+  await expect(main.getByText('NOT_GRANTED', { exact: true })).toBeInViewport();
+  await expect(main.getByText('Cho phép đặt lệnh · Không')).toBeInViewport();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await nav.getByRole('button', { name: 'Thực thi' }).click();
+  const dashboard = page.getByTestId('trading-dashboard');
+  await expect(dashboard.getByTestId('execution-admin-login')).toBeInViewport();
+  await expect(dashboard.getByRole('button', { name: 'Dừng mở mới' })).toHaveCount(0);
+  await dashboard.getByTestId('execution-admin-login').click();
+  await expect(page.getByTestId('admin-login-modal')).toBeVisible();
+  expect(protectedPosts).toEqual([]);
+});
+
+test('classic mobile keeps section navigation and the exchange read-only fixture has no execution controls', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem('dao_vang_gui_version', 'v1'));
+  await mockApi(page, { authenticated: true, scannerTriggers: 0 });
+  await page.route('**/api/execution/dashboard?*', route => route.fulfill({
+    json: { ...tradingFixture(), environment: 'live', read_only: true },
+  }));
+  await page.goto('/');
+  await expect(page.getByTestId('mobile-bottom-nav')).toHaveCount(0);
+  await page.getByTestId('workspace-pillar-live').click();
+  await expect(page.getByTestId('trading-environment')).toContainText('CHỈ ĐỌC');
+  await expect(page.getByTestId('readonly-connection')).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Dừng mở mới' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Bật lại mở mới' })).toHaveCount(0);
+});
+
+for (const [language, signoff] of [['en', 'Live sign-off'], ['zh', '实盘批准'], ['ko', '실거래 승인']]) {
+  test(`Paper OOS retains incoming safety status after localization in ${language}`, async ({ page }) => {
+    await page.addInitScript(lang => localStorage.setItem('dao_vang_app_language', lang), language);
+    await mockApi(page, { authenticated: false, scannerTriggers: 0 });
+    let pending: Route | undefined;
+    await page.route('**/api/fibo-short/paper-oos', route => { pending = route; });
+    await page.goto('/#paper-oos');
+    const gate = page.getByText(new RegExp(signoff));
+    await expect(gate).toHaveText(signoff + ' · —');
+    await expect.poll(() => Boolean(pending)).toBe(true);
+    const nextPaint = () => page.evaluate(() => new Promise<void>(done => {
+      requestAnimationFrame(() => requestAnimationFrame(() => done()));
+    }));
+    await nextPaint();
+    await pending!.fulfill({ json: {
+      health: { code: 'OBSERVING', headline: 'Paper OOS', orders_allowed: false, live_signoff: 'NOT_GRANTED' },
+    } });
+    await expect(page.getByText('OBSERVING', { exact: true })).toBeVisible();
+    await nextPaint();
+    await expect(gate).toContainText(signoff);
+    await expect(gate.getByText('NOT_GRANTED', { exact: true })).toBeVisible();
+  });
+}
+
+
+const pulseLocaleCases = [
+  { code: 'en', html: 'en', badge: 'EN', system: 'System', settings: 'Settings', admin: 'Administrator Area', fibo: 'A · Fibo Short (Top-50)', guide: 'Select a trading pair on the left', armed: '2 armed', help: '1. Purpose', close: 'Close', pump: 'B · Pump-Dump', paper: 'Open positions by account', exec: 'New entries:', paperFields: ['Entry:', 'Remaining quantity:', 'Fees + slippage:'], units: ['12.0/28 days', '42/100 signals', '0.0 h'], empty: 'Simulation needs no API key' },
+  { code: 'zh', html: 'zh-CN', badge: 'ZH-CN', system: '系统', settings: '设置', admin: '管理员专区', fibo: 'A · Fibo 做空 (Top-50)', guide: '选择左侧交易对', armed: '2 待命', help: '1. 用途', close: '关闭', pump: 'B · 小市值拉砸', paper: '按账户查看持仓明细', exec: '新开仓：', paperFields: ['入场：', '剩余数量：', '手续费 + 滑点：'], units: ['12.0/28 天', '42/100 个信号', '0.0 小时'], empty: '模拟模式无需 API 密钥' },
+  { code: 'ko', html: 'ko', badge: 'KO', system: '시스템', settings: '설정', admin: '관리자 전용 구역', fibo: 'A · Fibo 숏 (Top-50)', guide: '왼쪽에서 거래 페어를 선택', armed: '2 대기', help: '1. 목적', close: '닫기', pump: 'B · 펌프덤프', paper: '계좌별 미결 포지션', exec: '신규 진입:', paperFields: ['진입:', '남은 수량:', '수수료 + 슬리피지:'], units: ['12.0/28 일', '42/100 개 시그널', '0.0 시간'], empty: '모의 거래에 API 키 불필요' },
+  { code: 'vi', html: 'vi', badge: 'VI', system: 'Hệ thống', settings: 'Cài đặt', admin: 'Khu Vực Quản Trị Viên', fibo: 'A · Fibo Short (Top-50)', guide: 'Chọn một cặp giao dịch bên trái', armed: '2 chờ', help: '1. Mục Đích & Giá Trị Cốt Lõi', close: 'Đóng', pump: 'B · Pump-Dump', paper: 'Sổ Lệnh Chi Tiết Đang Vào Cho Từng Tài Khoản', exec: 'Mở lệnh mới:', paperFields: ['Vào:', 'Khối lượng còn:', 'Phí+Trượt:'], units: ['12.0/28 ngày', '42/100 tín hiệu', '0.0 giờ'], empty: 'Mô phỏng không cần khóa API' },
+];
+
+for (const mobile of [false, true]) {
+  test(`Pulse switches all four locales and retains them across navigation and reload (${mobile ? 'mobile' : 'desktop'})`, async ({ page }, testInfo) => {
+    test.setTimeout(70_000);
+    await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+    await mockApi(page, { authenticated: false, scannerTriggers: 0 });
+    const source = 'Paper OOS v1 đang chạy — Nhịp sập thiếu dứt khoát (fixture)';
+    const account = {
+      account_id: 'reference_m6_fixed__standard_vip6', policy_id: 'reference_m6_fixed',
+      scenario_id: 'standard_vip6', equity: 10000, initial_equity: 10000, net_return_pct: 0,
+      max_dd_pct: 0, open_positions_count: 1, closed_trades_count: 0, fees_pct: 0, slippage_pct: 0, funding_pct: 0,
+    };
+    const position = {
+      account_id: account.account_id, policy_id: account.policy_id, scenario_id: account.scenario_id,
+      id: 'fixture-open', symbol: 'ABCUSDT', tf: '4h', entry_utc: '2026-11-01T06:00:00Z',
+      deadline_utc: '2026-11-02T06:00:00Z', entry_price: 10, execution_price: 10, mark_price: 9.9,
+      price_move_pct: -1, gross_trade_return_pct: 1, remaining_pct: 50, fees_pct: 0.1, slippage_pct: 0.2,
+      nav_pnl_pct: 0.5,
+    };
+    let emptyExecution = false;
+    await page.route('**/api/execution/dashboard?*', route => {
+      const trade = tradingFixture();
+      return route.fulfill({ json: { ...trade, account: emptyExecution ? null : trade.account } });
+    });
+    await page.route('**/api/fibo-short/paper-oos', async route => {
+      await route.fulfill({ json: { health: { code: 'OBSERVING', headline: source, orders_allowed: false, live_signoff: 'NOT_GRANTED' }, accounts: [account], open_positions: [position] } });
+    });
+    const capture = async (code: string, screen: string) => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(mobile ? 390 : 1440);
+      if (process.env.PULSE_LOCALE_SCREENSHOTS) {
+        await page.screenshot({ path: testInfo.outputPath(`${code}-${screen}.png`), animations: 'disabled' });
+      }
+    };
+
+    const pillar = (id: string) => page.getByTestId(
+      mobile ? `mobile-pillar-${id}` : id === 'system' ? 'workspace-system-menu' : `workspace-pillar-${id}`,
+    );
+    const selector = page.getByTestId('locale-selector').filter({ visible: true });
+    const settings = page.getByTestId('workspace-tab-settings');
+    await page.goto('/');
+    await pillar('system').click();
+    await settings.click();
+
+    for (const c of pulseLocaleCases) {
+      await selector.click();
+      await page.getByTestId(`locale-option-${c.code}`).filter({ visible: true }).click();
+      await expect(selector).toHaveAttribute('data-locale', c.html);
+      await expect(selector).toContainText(c.badge);
+      await expect(page.locator('html')).toHaveAttribute('lang', c.html);
+      await expect(pillar('system')).toContainText(c.system);
+      await expect(settings).toHaveText(c.settings);
+      await expect(page.getByTestId('settings-admin-gate')).toContainText(c.admin);
+      await capture(c.code, 'system');
+
+      await pillar('signals').click();
+      await page.getByTestId('workspace-tab-fibo_short').click();
+      await expect(page.getByTestId('workspace-tab-fibo_short')).toContainText(c.fibo);
+      await expect(page.getByTestId('workspace-tab-fibo_short')).toContainText(c.armed);
+      await expect(page.getByText(c.guide, { exact: false })).toBeVisible();
+      await capture(c.code, 'fibo');
+      if (!mobile) {
+        await page.getByTestId('workspace-help').filter({ visible: true }).click();
+        await expect(page.getByText(c.help, { exact: true })).toBeVisible();
+        const close = page.getByTestId('workspace-guide-close');
+        await expect(close).toHaveAccessibleName(c.close);
+        await close.click();
+      }
+      const pump = page.getByTestId('workspace-tab-radar');
+      await pump.click();
+      await expect(pump).toContainText(c.pump);
+      await expect(page.getByText(/PIT Ledger|PIT 记录|PIT 원장|Sổ PIT/).first()).toBeVisible();
+      await capture(c.code, 'pump');
+
+      await pillar('shadow_live').click();
+      await page.getByTestId('workspace-tab-paper_oos').click();
+      await expect(page.getByText(source, { exact: true })).toBeVisible();
+      await expect(page.getByText('NOT_GRANTED', { exact: true })).toBeVisible();
+      await expect(page.getByText(c.paper, { exact: true })).toBeVisible();
+      const open = page.getByTestId('paper-open');
+      for (const field of c.paperFields) await expect(open).toContainText(field);
+      if (mobile) {
+        for (const id of ['paper-accounts', 'paper-open']) {
+          const region = page.getByTestId(id);
+          await region.focus();
+          await expect(region).toBeFocused();
+          await page.keyboard.press('ArrowRight');
+          await expect.poll(() => region.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+          const edges = await region.evaluate(el => {
+            el.scrollLeft = el.scrollWidth;
+            const bounds = el.getBoundingClientRect();
+            const row = el.querySelector('tbody tr')!;
+            const code = row.querySelector('th[scope="row"]')!.getBoundingClientRect();
+            const last = row.querySelector('td:last-child')!.getBoundingClientRect();
+            return { code: code.left >= bounds.left - 1 && code.right <= bounds.right + 1,
+              last: last.left >= code.right - 1 && last.right <= bounds.right + 1 };
+          });
+          expect(edges).toEqual({ code: true, last: true });
+          await region.evaluate(el => { el.scrollLeft = 0; });
+        }
+        const accountFilter = page.getByTestId('paper-accounts').getByRole('button', { name: 'N1-VIP6' });
+        await accountFilter.focus();
+        await page.keyboard.press('Enter');
+        await expect(accountFilter).toHaveAttribute('aria-pressed', 'true');
+        await page.keyboard.press('Enter');
+        await expect(accountFilter).toHaveAttribute('aria-pressed', 'false');
+      }
+      await capture(c.code, 'paper');
+
+      await pillar('live').click();
+      await page.getByTestId('workspace-tab-live_account').click();
+      await expect(page.getByTestId('trading-dashboard')).toContainText(c.exec);
+      for (const unit of c.units) await expect(page.getByTestId('trading-dashboard')).toContainText(unit);
+      await capture(c.code, 'execution');
+      emptyExecution = true;
+      await page.reload();
+      await pillar('live').click();
+      await page.getByTestId('workspace-tab-live_account').click();
+      await expect(page.getByTestId('trading-empty')).toContainText(c.empty);
+      emptyExecution = false;
+      await expect(selector).toHaveAttribute('data-locale', c.html);
+      await expect(page.locator('html')).toHaveAttribute('lang', c.html);
+      await expect(pillar('system')).toContainText(c.system);
+      await pillar('system').click();
+      await settings.click();
+      await expect(page.getByTestId('settings-admin-gate')).toContainText(c.admin);
+    }
+  });
+}

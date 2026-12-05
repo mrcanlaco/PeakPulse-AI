@@ -53,12 +53,80 @@ interface TabGuideItem {
   playbook: string[];
 }
 
+const localizedCoreGuides = {
+  zh: {
+    FIBO_SHORT: {
+      name: "A · Fibo 做空",
+      purpose: "在 PIT Top-50 内查看斐波那契回撤与 H1 确认，区分已达标、待命和观望的信号。",
+      metrics: [{ label: "H1 确认", desc: "收盘确认与完整入场条件是不同指标。" }],
+      playbook: ["按信号状态或周期筛选，再选择交易对查看四道门槛、入场价、止损和止盈目标。"],
+    },
+    RADAR: {
+      name: "B · 小市值拉砸",
+      purpose: "查看 $10M–$500M 区间内的异动拉升和潜在转弱。",
+      metrics: [{ label: "快照时间", desc: "扫描时间使用 UTC+7。" }],
+      playbook: ["查看 PIT 扫描快照，按市值区间筛选，并展开 VIP6 和压力场景的独立影子账户。"],
+    },
+    PAPER_OOS: {
+      name: "A · Fibo 样本外模拟",
+      purpose: "查看 Fibo 在已锁定协议下的前瞻样本外模拟。",
+      metrics: [{ label: "VIP6 与压力场景", desc: "比较不同成本假设下的模拟结果。" }],
+      playbook: ["先查看实盘批准、下单权限及守护进程状态，再按账户或费率场景查看持仓。"],
+    },
+    LIVE_ACCOUNT: {
+      name: "A · 账户与执行",
+      purpose: "查看账户环境、记录的权益和新开仓权限。",
+      metrics: [{ label: "只读连接", desc: "访客仅可查看。只读交易所连接不会发送或撤销订单。" }],
+      playbook: ["先读账户徽章和新开仓状态，再查看权益曲线、持仓、信号或操作日志。"],
+    },
+    SETTINGS: {
+      name: "系统设置",
+      purpose: "调整界面语言、版本和告警偏好，并查看 AI 设置。",
+      metrics: [{ label: "界面语言", desc: "页面立即应用所选语言；刷新后保留。" }],
+      playbook: ["从顶部语言菜单切换语言。取得管理员权限后可打开受保护的配置。"],
+    },
+  },
+  ko: {
+    FIBO_SHORT: {
+      name: "A · Fibo 숏",
+      purpose: "PIT Top-50에서 피보나치 되돌림과 H1 확인을 살펴보고 진입 가능, 대기 및 관찰 시그널을 구분합니다.",
+      metrics: [{ label: "H1 확인", desc: "종가 확인과 전체 진입 조건 충족은 별도 지표입니다." }],
+      playbook: ["시그널 상태 또는 주기로 필터링한 뒤 거래 페어를 선택해 네 가지 게이트, 진입가, 손절 및 익절 목표를 확인합니다."],
+    },
+    RADAR: {
+      name: "B · 펌프덤프",
+      purpose: "시가총액 $10M–$500M 구간의 급등과 잠재적인 약세 전환을 확인합니다.",
+      metrics: [{ label: "스냅샷 시각", desc: "스캔 시각은 UTC+7로 표시됩니다." }],
+      playbook: ["PIT 스캔 스냅샷을 확인하고 시가총액 범위를 필터링한 뒤 VIP6 및 스트레스 시나리오의 섀도우 계좌를 펼칩니다."],
+    },
+    PAPER_OOS: {
+      name: "A · Fibo 표본 외 모의 거래",
+      purpose: "잠긴 프로토콜에 따라 Fibo의 전향적 표본 외 모의 거래를 확인합니다.",
+      metrics: [{ label: "VIP6 및 스트레스 시나리오", desc: "서로 다른 비용 가정에서 나온 모의 결과를 비교합니다." }],
+      playbook: ["실거래 승인, 주문 권한 및 데몬 상태를 먼저 확인하고 계좌 또는 수수료 시나리오를 기준으로 포지션을 봅니다."],
+    },
+    LIVE_ACCOUNT: {
+      name: "A · 계좌 및 실행",
+      purpose: "계좌 환경, 기록된 자산 및 신규 진입 권한을 확인합니다.",
+      metrics: [{ label: "읽기 전용 연결", desc: "게스트는 조회만 할 수 있습니다. 거래소 읽기 전용 연결은 주문을 제출하거나 취소하지 않습니다." }],
+      playbook: ["계좌 배지와 신규 진입 상태를 먼저 읽은 뒤 자산 추이, 포지션, 시그널 또는 운영 로그를 확인합니다."],
+    },
+    SETTINGS: {
+      name: "시스템 설정",
+      purpose: "UI 언어, 버전 및 알림 설정을 바꾸고 AI 설정을 확인합니다.",
+      metrics: [{ label: "UI 언어", desc: "선택한 언어가 즉시 적용되며 새로고침 후에도 유지됩니다." }],
+      playbook: ["상단 언어 메뉴에서 언어를 변경합니다. 관리자 권한을 얻으면 보호된 설정을 열 수 있습니다."],
+    },
+  },
+} satisfies Record<'zh' | 'ko', Partial<Record<WorkspaceTab, Pick<TabGuideItem, 'name' | 'purpose' | 'metrics' | 'playbook'>>>>;
+
 export const TabHelpModal: React.FC<TabHelpModalProps> = ({
   isOpen,
   onClose,
   activeTab,
 }) => {
   const { language } = useTranslation();
+  const tr = (vi: string, en: string, zh: string, ko: string) => ({ vi, en, zh, ko })[language];
   const [activeSection, setActiveSection] = useState<GuideSection>('TABS');
   const [selectedTab, setSelectedTab] = useState<WorkspaceTab>(activeTab);
   const [searchTerm, setSearchTerm] = useState('');
@@ -950,10 +1018,16 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
 
   if (!isOpen) return null;
 
-  const currentGuide = guides[selectedTab] || guides.DECISION;
+  const coreGuides: Partial<Record<WorkspaceTab, Pick<TabGuideItem, 'name' | 'purpose' | 'metrics' | 'playbook'>>> =
+    language === 'zh' || language === 'ko' ? localizedCoreGuides[language] : {};
+  const sourceGuide = guides[selectedTab] || guides.DECISION;
+  const localizedGuide = coreGuides[sourceGuide.id];
+  const currentGuide = localizedGuide
+    ? { ...sourceGuide, ...localizedGuide, badge: undefined, mechanism: [] }
+    : sourceGuide;
 
   const filteredGuides = Object.values(guides).filter(guide =>
-    guide.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (coreGuides[guide.id]?.name ?? guide.name).toLowerCase().includes(searchTerm.toLowerCase()) ||
     guide.nameEn.toLowerCase().includes(searchTerm.toLowerCase()) ||
     guide.purpose.toLowerCase().includes(searchTerm.toLowerCase())
   );
@@ -988,7 +1062,8 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
           <button
             onClick={onClose}
             className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition"
-            aria-label="Close"
+            aria-label={tr("Đóng", "Close", "关闭", "닫기")}
+            data-testid="workspace-guide-close"
           >
             <X className="h-5 w-5" />
           </button>
@@ -1388,7 +1463,7 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
                     <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-400" />
                     <input
                       type="text"
-                      placeholder="Tìm kiếm Tab hoặc chỉ số..."
+                      placeholder={tr("Tìm kiếm tab hoặc chỉ số…", "Search tabs or metrics…", "搜索标签页或指标…", "탭 또는 지표 검색…")}
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
                       className="w-full bg-slate-900 border border-slate-700/80 rounded-lg pl-7 pr-2 py-1 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-violet-500"
@@ -1417,7 +1492,7 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
                           </div>
                           <div className="truncate">
                             <div className="text-xs font-bold truncate">
-                              {guide.name}
+                              {coreGuides[guide.id]?.name ?? guide.name}
                             </div>
                             <div className="text-[9px] text-slate-400 font-mono">
                               {guide.id}
@@ -1459,7 +1534,7 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
                 <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-1.5">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
                     <Target className="h-3.5 w-3.5 text-violet-400" />
-                    <span>1. Mục Đích & Giá Trị Cốt Lõi</span>
+                    <span>{tr("1. Mục Đích & Giá Trị Cốt Lõi", "1. Purpose", "1. 用途", "1. 목적")}</span>
                   </h4>
                   <p className="text-xs text-slate-300 leading-relaxed pl-4">
                     {currentGuide.purpose}
@@ -1467,10 +1542,10 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
                 </div>
 
                 {/* Section 2: Mechanism */}
-                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-2">
+                {currentGuide.mechanism.length > 0 && <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-2">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
                     <Cpu className="h-3.5 w-3.5 text-amber-400" />
-                    <span>2. Cơ Chế Vận Hành & Thuật Toán Định Lượng</span>
+                    <span>{tr("2. Cơ Chế Vận Hành & Thuật Toán Định Lượng", "2. How it works", "2. 运行机制", "2. 작동 방식")}</span>
                   </h4>
                   <div className="space-y-1.5 pl-4">
                     {currentGuide.mechanism.map((item, idx) => (
@@ -1480,13 +1555,13 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
                       </div>
                     ))}
                   </div>
-                </div>
+                </div>}
 
                 {/* Section 3: Metrics */}
                 <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-2">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
                     <BarChart3 className="h-3.5 w-3.5 text-cyan-400" />
-                    <span>3. Giải Thích Thông Số & Chỉ Số Quan Trọng</span>
+                    <span>{tr("3. Giải Thích Thông Số & Chỉ Số Quan Trọng", "3. Key metrics", "3. 关键指标", "3. 주요 지표")}</span>
                   </h4>
                   <div className="grid gap-2 sm:grid-cols-2 pl-4">
                     {currentGuide.metrics.map((m, idx) => (
@@ -1502,7 +1577,7 @@ export const TabHelpModal: React.FC<TabHelpModalProps> = ({
                 <div className="rounded-xl border border-emerald-900/50 bg-gradient-to-br from-emerald-950/20 via-slate-950 to-slate-950 p-3.5 space-y-2">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
                     <Lightbulb className="h-3.5 w-3.5 text-yellow-400" />
-                    <span>4. Chiến Lược Sử Dụng Thực Chiến Hiệu Quả</span>
+                    <span>{tr("4. Chiến Lược Sử Dụng Thực Chiến Hiệu Quả", "4. How to use this view", "4. 操作指南", "4. 이용 방법")}</span>
                   </h4>
                   <div className="space-y-1.5 pl-4">
                     {currentGuide.playbook.map((step, idx) => (

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
+import React, { createContext, useContext, useState, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { translations, type Language, type TranslationKey } from './translations';
 
 export type { Language, TranslationKey } from './translations';
@@ -28,14 +28,15 @@ const LanguageContext = createContext<LanguageContextType | undefined>(undefined
 
 const STORAGE_KEY = 'dao_vang_app_language';
 
+function readLanguage(): Language {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved === 'zh-CN') return 'zh';
+  return saved === 'en' || saved === 'zh' || saved === 'ko' ? saved : 'vi';
+}
+
 export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [language, setLanguageState] = useState<Language>(() => {
-    const saved = localStorage.getItem(STORAGE_KEY) as Language | null;
-    if (saved && (saved === 'en' || saved === 'vi' || saved === 'zh' || saved === 'ko')) {
-      return saved;
-    }
-    return 'vi';
-  });
+  const [language, setLanguageState] = useState(readLanguage);
+  const localizer = useRef<typeof import('./domLocalizer') | null>(null);
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
@@ -49,49 +50,38 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
     setLanguage(order[nextIndex]);
   };
 
-  useEffect(() => {
-    document.documentElement.lang = language;
-    if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
+  useLayoutEffect(() => {
+    document.documentElement.lang = language === 'zh' ? 'zh-CN' : language;
+    if (language === 'vi') {
+      localizer.current?.applyDomLocalization(document.body, language);
+      return;
+    }
+    if (localizer.current) return localizer.current.observeDomLocalization(language);
+
+    let stop: (() => void) | undefined;
     let cancelled = false;
-    let observer: MutationObserver | null = null;
-    let rafId: number | null = null;
-
-    void import('./domLocalizer').then(({ applyDomLocalization }) => {
+    void import('./domLocalizer').then(module => {
       if (cancelled) return;
-      applyDomLocalization(document.body, language);
-      if (language !== 'vi') {
-        observer = new MutationObserver(() => {
-          if (rafId !== null) return;
-          rafId = window.requestAnimationFrame(() => {
-            rafId = null;
-            if (!cancelled) applyDomLocalization(document.body, language);
-          });
-        });
-        observer.observe(document.body, {
-          childList: true,
-          subtree: true,
-        });
-      }
+      localizer.current = module;
+      stop = module.observeDomLocalization(language);
     });
-
     return () => {
       cancelled = true;
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-      observer?.disconnect();
+      stop?.();
     };
   }, [language]);
 
   const t = (key: TranslationKey | (string & {}), fallback?: string): string => {
     const langDict = (translations[language] || translations.vi) as Record<string, string>;
-    if (key in langDict) {
+    if (Object.hasOwn(langDict, key)) {
       return langDict[key];
     }
     const viDict = translations.vi as Record<string, string>;
-    if (key in viDict) {
+    if (Object.hasOwn(viDict, key)) {
       return viDict[key];
     }
     const enDict = translations.en as Record<string, string>;
-    if (key in enDict) {
+    if (Object.hasOwn(enDict, key)) {
       return enDict[key];
     }
     return fallback ?? key;
