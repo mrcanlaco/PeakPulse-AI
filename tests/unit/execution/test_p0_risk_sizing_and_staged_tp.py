@@ -518,3 +518,119 @@ def test_k3_strong_bear_mode_a2_c1_c2_in_execution_engine(tmp_path: Path) -> Non
     engine.store.trade(t0)
     assert engine._enter(_sig("APTUSDT", ewmac_d1=-2.0, atr_ratio=2.5), broker.account()) == "submitted"
     assert len(engine.store.trades()) == 8
+
+
+def test_fibo_short_signals_candle_source_id_and_h1c_sl25_parity(tmp_path: Path) -> None:
+    """Verifies Fix #1 (LTCUSDT re-evaluation on next H1 candle when funding turns >= 0) & H1c SL<=25%."""
+    import json
+    from datetime import datetime, timezone
+
+    from dao_vang.execution.sources import fibo_short_signals
+
+    engine, broker = _make_engine(tmp_path, risk_based_sizing=True, enable_staged_tp=True)
+    engine.settings.adaptive_regime_sizing = True
+    engine.settings.require_nonnegative_funding = True
+    engine.settings.signal_ttl_seconds = 900
+    engine.app_settings.fibo_trend_short.telegram_allowed_policies = ["sniper_risk", "elite_sniper_risk"]
+
+    snap_dir = tmp_path / "fibo_trend_short"
+    snap_dir.mkdir(parents=True, exist_ok=True)
+    snap_path = snap_dir / "snapshot.json"
+
+    def _write_snap(candle_vn: str, now_utc, *, fr: float, sl_m6: float, sl_within_cap: bool, policies: list[str]) -> None:
+        payload = {
+            "status": "ok",
+            "updated_at": now_utc.isoformat(),
+            "btc_context": {"by_tf": {"1d": {"ewmac_16_64": -4.5, "btc_weak": True}, "4h": {"ewmac_16_64": -3.0, "btc_weak": True}}},
+            "btc_atr_shock": {"atr_ratio": 2.65},
+            "items": [
+                {
+                    "id": "fibo_d60cf96661d3",
+                    "symbol": "LTCUSDT",
+                    "higher_timeframe": "4h",
+                    "stage": "FIRED_CONFIRMED_SHORT",
+                    "score": 68.0,
+                    "signal_time": candle_vn,
+                    "current_price": 100.0,
+                    "eligible_milestones": ["m1_f1a_pump50", "m6_f4_expanded", "m6_f4_sniper", "m6_f4_elite_sniper"],
+                    "matched_policies": policies,
+                    "wave": {
+                        "prior_pump_pct": 0.25,
+                        "impulse_drop_pct": 0.10,
+                        "impulse_ker": 0.70,
+                        "swing_high_time": "2026-12-05 11:00",
+                        "impulse_low_time": "2026-12-05 19:00",
+                        "btc_weak": True,
+                    },
+                    "h1_confirmation": {
+                        "confirmed": True,
+                        "candle_time": candle_vn,
+                        "no_gain_1h": True,
+                        "cond2_break_prev_low": True,
+                        "max_pullback_fibo_ratio": 0.618,
+                    },
+                    "trade_setup": {
+                        "entry_price": 100.0,
+                        "sl_m6": sl_m6,
+                        "tp1": 86.0,
+                        "tp2": 78.0,
+                        "tp3": 70.0,
+                        "atr_1h": 1.8,
+                        "sl_within_cap": sl_within_cap,
+                    },
+                    "alpha_layers": {
+                        "btc_weak": True,
+                        "pit_top50_rank": 25,
+                        "wick_p90_pct": 0.9,
+                        "funding_rate": fr,
+                    },
+                }
+            ],
+        }
+        snap_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    # 1. First H1 candle (11:00 VN -> closes 12:00 VN = 05:00 UTC) has negative funding -> rejected
+    t1 = utc_now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=3)
+    candle1_vn = (t1 - timedelta(hours=1) + timedelta(hours=7)).strftime("%Y-%m-%d %H:%M")
+    _write_snap(candle1_vn, t1 + timedelta(minutes=2), fr=-0.00012, sl_m6=116.0, sl_within_cap=False, policies=[])
+    sigs1 = list(fibo_short_signals(tmp_path, engine.manifest, engine.app_settings, now=t1 + timedelta(minutes=2)))
+    assert len(sigs1) == 1
+    assert sigs1[0].eligible is True  # H1c admitted 16% SL from eligible_milestones
+    engine.store.signal(sigs1[0])
+    # Mark rejected by G2 negative funding (just like live VPS at 05:00 UTC)
+    engine.store.finish_signal(sigs1[0].source_id, "negative_funding_short_squeeze_guard")
+
+    # 2. Next H1 candle (now): funding turned positive -> MUST get a fresh source_id and ENTER!
+    t2 = utc_now()
+    obs2 = t2.replace(minute=0, second=0, microsecond=0)
+    if (t2 - obs2).total_seconds() >= 840:
+        obs2 = t2 - timedelta(seconds=10)
+    candle2_vn = (obs2 - timedelta(hours=1) + timedelta(hours=7)).strftime("%Y-%m-%d %H:%M")
+    # Recompute exact observed_at for candle2_vn
+    obs2_exact = datetime.strptime(candle2_vn, "%Y-%m-%d %H:%M").replace(tzinfo=timezone(timedelta(hours=7))).astimezone(timezone.utc) + timedelta(hours=1)
+    _write_snap(candle2_vn, obs2_exact + timedelta(seconds=30), fr=0.000025, sl_m6=116.0, sl_within_cap=False, policies=[])
+    sigs2 = list(fibo_short_signals(tmp_path, engine.manifest, engine.app_settings, now=obs2_exact + timedelta(seconds=30)))
+    assert len(sigs2) == 1
+    assert sigs2[0].source_id != sigs1[0].source_id
+    assert sigs2[0].event_id == sigs1[0].event_id == "fibo_d60cf96661d3"
+    engine.store.signal(sigs2[0])
+    pending = engine.store.pending()
+    assert len(pending) == 1
+
+    # Verify ExecutionEngine scales notional down for 16% SL (~$50 / 16.1% ~= $310)
+    sig2_live = TradeSignal.model_validate(
+        {**pending[0], "observed_at": (utc_now() - timedelta(seconds=5)).isoformat(), "expires_at": (utc_now() + timedelta(minutes=5)).isoformat()}
+    )
+    assert engine._enter(sig2_live, broker.account()) == "submitted"
+    tr = engine.store.trades()[0]
+    assert tr["requested_qty"] * 100.0 < 350.0  # Risk-sized down to ~$310 so 16% SL = ~$50 (0.5% NAV)
+
+    # 3. Same wave on a 3rd H1 candle MUST be blocked by event_already_attempted (never enters twice!)
+    sig3_live = sig2_live.model_copy(update={"source_id": f"{sig2_live.event_id}:9999999999"})
+    assert engine._enter(sig3_live, broker.account()) == "event_already_attempted"
+
+    # 4. Extreme SL = 28% (> 25% cap) MUST remain ineligible
+    _write_snap(candle2_vn, obs2_exact + timedelta(seconds=30), fr=0.0001, sl_m6=128.0, sl_within_cap=False, policies=[])
+    sigs_28 = list(fibo_short_signals(tmp_path, engine.manifest, engine.app_settings, now=obs2_exact + timedelta(seconds=30)))
+    assert len(sigs_28) == 1 and sigs_28[0].eligible is False
+    assert "invalid_sl_tp_ladder" in sigs_28[0].reasons

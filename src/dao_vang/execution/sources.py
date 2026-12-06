@@ -292,13 +292,37 @@ def fibo_short_signals(
         tp1 = float(ts.get("tp1") or 0.0)
         tp2 = float(ts.get("tp2") or 0.0)
         tp3 = float(ts.get("tp3") or 0.0)
-        if not (
-            sl_m6 > entry_px > tp1 > tp2 > tp3 > 0
-            and bool(ts.get("sl_within_cap", True))
-        ):
+        use_h1c_sl_parity = bool(
+            getattr(exec_cfg, "risk_based_sizing", False)
+            and getattr(exec_cfg, "adaptive_regime_sizing", False)
+        )
+        if use_h1c_sl_parity:
+            from dao_vang.fibo_short.adaptive_policy_v427 import (
+                AdaptivePolicyConfig,
+                resolve_risk_sized_policies,
+            )
+
+            max_sl_pct = AdaptivePolicyConfig().max_sl_pct_risk_sized
+            sl_pct = ((sl_m6 - entry_px) / entry_px * 100.0) if entry_px > 0 else 999.0
+            sl_ok = sl_pct <= max_sl_pct + 1e-9
+            matched = resolve_risk_sized_policies(
+                item.get("matched_policies"),
+                item.get("eligible_milestones"),
+                entry_price=entry_px,
+                stop_loss=sl_m6,
+                max_sl_pct=max_sl_pct,
+            )
+        else:
+            sl_ok = bool(ts.get("sl_within_cap", True))
+            matched = {
+                str(p).strip()
+                for p in (item.get("matched_policies") or [])
+                if str(p).strip()
+            }
+
+        if not (sl_m6 > entry_px > tp1 > tp2 > tp3 > 0 and sl_ok):
             reasons.append("invalid_sl_tp_ladder")
 
-        matched = {str(p).strip() for p in (item.get("matched_policies") or []) if str(p).strip()}
         if allowed_policies and not matched.intersection(allowed_policies):
             reasons.append("policy_not_in_sniper_allowlist")
 
@@ -346,9 +370,14 @@ def fibo_short_signals(
             else sig_id
         )
 
+        # Distinct source_id per closed H1 candle prevents INSERT OR IGNORE from swallowing
+        # a newly valid H1 confirmation (e.g., funding turned >= 0) while event_id stays
+        # pinned to sig_id so a wave that already opened a trade can never enter twice.
+        candle_source_id = f"{sig_id}:{int(observed_at.timestamp())}"
+
         yield TradeSignal(
             event_id=sig_id,
-            source_id=sig_id,
+            source_id=candle_source_id,
             symbol=symbol,
             manifest_id=manifest.identity,
             observed_at=observed_at,

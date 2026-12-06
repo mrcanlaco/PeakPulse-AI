@@ -41,6 +41,36 @@ class AdaptivePolicyConfig:
     btc_atr_shock_cap_strong_bear: float = 3.0
     risk_free_slot_release: bool = True
     strong_bear_extra_slots: int = 2
+    # H1c SL Cap Parity (validated on 6Y PIT 2020-2025: VIP6 +29.60% vs +22.59%, Stress DD 6.93%)
+    max_sl_pct_risk_sized: float = 25.0
+
+
+def resolve_risk_sized_policies(
+    matched_policies: Sequence[str] | None,
+    eligible_milestones: Sequence[str] | None,
+    *,
+    entry_price: float,
+    stop_loss: float,
+    max_sl_pct: float = 25.0,
+) -> set[str]:
+    """Resolve effective v4.0.21 policy names for risk-sized (`0.5% NAV`) Shadow/Paper engines.
+
+    Preserves `sl_within_cap <= 12%` untouched for public `v4.0.21` Telegram alerts while
+    restoring 6-year PIT parity (`H1c`: `SL <= 25%`) for risk-sized Shadow/Paper ledgers
+    where wider stops automatically scale down notional to preserve exact `0.5% NAV` risk.
+    """
+    policies = {str(p).strip() for p in (matched_policies or []) if str(p).strip()}
+    if entry_price <= 0 or stop_loss <= entry_price:
+        return policies
+    sl_pct = (stop_loss - entry_price) / entry_price * 100.0
+    if sl_pct > max_sl_pct + 1e-9:
+        return policies
+    milestones = {str(m).strip() for m in (eligible_milestones or []) if str(m).strip()}
+    if "m6_f4_sniper" in milestones:
+        policies.add("sniper_risk")
+    if "m6_f4_elite_sniper" in milestones:
+        policies.add("elite_sniper_risk")
+    return policies
 
 
 def is_strong_bear_from_btc_context(

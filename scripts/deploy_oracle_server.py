@@ -30,6 +30,7 @@ SYNC_PATHS = (
     "docs/MULTI_STRATEGY_ARCHITECTURE.md",
     "docs/DEV_LIVE_SETUP.md",
     "docs/INDEX.md",
+    "artifacts/fibo_trend_short/post_crash_refinements_20261206/REPORT.md",
     "artifacts/fibo_trend_short/bear_opportunity_20261205/REPORT.md",
     "artifacts/fibo_trend_short/shock_guards_20261203/REPORT.md",
     "artifacts/fibo_trend_short/vps_improvements_20261201/REPORT.md",

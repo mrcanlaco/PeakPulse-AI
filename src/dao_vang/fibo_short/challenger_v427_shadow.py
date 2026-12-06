@@ -27,6 +27,7 @@ from dao_vang.fibo_short.adaptive_policy_v427 import (
     evaluate_adaptive_signal,
     is_strong_bear_from_btc_context,
     priority_sort_key,
+    resolve_risk_sized_policies,
 )
 
 CHALLENGER_SCENARIOS: dict[str, dict[str, float]] = {
@@ -329,14 +330,21 @@ def _admit_candidates(
     atr_shock_blocked = btc_atr_ratio is not None and btc_atr_ratio >= eff_atr_cap
 
     for cand in candidates:
-        matched = {str(p).strip() for p in (cand.matched_policies or []) if str(p).strip()}
-        if "sniper_risk" not in matched and "elite_sniper_risk" not in matched:
-            continue
         ts = cand.trade_setup
         entry = float(ts.entry_price)
         stop = float(ts.sl_m6)
         tp1, tp2, tp3 = float(ts.tp1), float(ts.tp2), float(ts.tp3)
-        if not (stop > entry > tp1 > tp2 > tp3 > 0 and ts.sl_within_cap):
+        matched = resolve_risk_sized_policies(
+            getattr(cand, "matched_policies", None),
+            getattr(cand, "eligible_milestones", None),
+            entry_price=entry,
+            stop_loss=stop,
+            max_sl_pct=cfg.max_sl_pct_risk_sized,
+        )
+        if "sniper_risk" not in matched and "elite_sniper_risk" not in matched:
+            continue
+        sl_pct = ((stop - entry) / entry * 100.0) if entry > 0 else 999.0
+        if not (stop > entry > tp1 > tp2 > tp3 > 0 and sl_pct <= cfg.max_sl_pct_risk_sized + 1e-9):
             rejected["invalid_ladder"] += 1
             continue
 

@@ -105,3 +105,35 @@ def test_challenger_v427_k3_asymmetric_atr_c1_be_release_and_c2_slots(tmp_path: 
     )
     vip_c1 = next(a for a in out_c1["accounts"] if a["scenario_id"] == "standard_vip6")
     assert vip_c1["open_positions_count"] == 8
+
+
+def test_challenger_v427_h1c_sl_parity_admits_16pct_and_rejects_28pct(tmp_path: Path) -> None:
+    now = datetime(2026, 12, 6, 8, 0, tzinfo=timezone.utc)
+    sb_ctx = {"by_tf": {"1d": {"ewmac_16_64": -4.5, "btc_weak": True}, "4h": {"ewmac_16_64": -3.0, "btc_weak": True}}}
+
+    # Wide-SL post-crash setup (SL = 16%): live detector leaves matched_policies=[] (sl_within_cap=False)
+    # while eligible_milestones contains m6_f4_sniper -> H1c MUST admit and scale down notional to 0.5% NAV risk
+    sig_16 = _make_signal("APTUSDT")
+    sig_16.matched_policies = []
+    sig_16.eligible_milestones = ["m1_f1a_pump50", "m6_f4_expanded", "m6_f4_sniper", "m6_f4_elite_sniper"]
+    sig_16.trade_setup = SimpleNamespace(
+        entry_price=100.0, sl_m6=116.0, tp1=86.0, tp2=78.0, tp3=70.0, sl_within_cap=False
+    )
+
+    # Extreme SL = 28% (> 25% cap): MUST still be rejected
+    sig_28 = _make_signal("PEPEUSDT")
+    sig_28.matched_policies = []
+    sig_28.eligible_milestones = ["m1_f1a_pump50", "m6_f4_expanded", "m6_f4_sniper"]
+    sig_28.trade_setup = SimpleNamespace(
+        entry_price=100.0, sl_m6=128.0, tp1=80.0, tp2=70.0, tp3=60.0, sl_within_cap=False
+    )
+
+    out = update_challenger_v427_shadow(
+        tmp_path / "case_h1c", [sig_16, sig_28], {"APTUSDT": 100.0, "PEPEUSDT": 100.0}, now, btc_context=sb_ctx, btc_atr_ratio=2.5
+    )
+    vip = next(a for a in out["accounts"] if a["scenario_id"] == "standard_vip6")
+    assert vip["open_positions_count"] == 1
+    pos = vip["open_positions"][0]
+    assert pos["symbol"] == "APTUSDT"
+    # Notional scaled down: 0.5% of $10,000 = $50 / ~16.25% SL ~= $308 (far below $2,000 max notional cap)
+    assert pos["notional_usd"] < 350.0

@@ -5,13 +5,14 @@ Does NOT modify any Track A scanner, Telegram, or `paper_oos_v1` rule or SQLite 
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from dao_vang.domain.time import SYSTEM_TIMEZONE
 from dao_vang.fibo_short.adaptive_policy_v427 import (
     AdaptivePolicyConfig,
     evaluate_adaptive_signal,
+    resolve_risk_sized_policies,
 )
 from dao_vang.strategies.base import StrategyIntent, TakeProfitLeg
 
@@ -51,8 +52,9 @@ def fibo_snapshot_to_intents(
     *,
     now_utc: datetime,
     policy_cfg: AdaptivePolicyConfig | None = None,
+    max_signal_age_sec: float = 7_200.0,
 ) -> list[StrategyIntent]:
-    """Convert qualified Track A `FIRED_CONFIRMED_SHORT` items into canonical `StrategyIntent`s."""
+    """Convert fresh, qualified Track A `FIRED_CONFIRMED_SHORT` items into canonical `StrategyIntent`s."""
     if not isinstance(snapshot, dict):
         return []
     items = snapshot.get("items") or []
@@ -60,6 +62,7 @@ def fibo_snapshot_to_intents(
         return []
 
     cfg = policy_cfg or AdaptivePolicyConfig()
+    now_aware = now_utc.astimezone(timezone.utc)
     out: list[StrategyIntent] = []
 
     for item in items:
@@ -71,8 +74,16 @@ def fibo_snapshot_to_intents(
         if not h1.get("confirmed", False):
             continue
 
-        matched = [str(p).strip() for p in (item.get("matched_policies") or []) if str(p).strip()]
-        if "sniper_risk" not in matched and "elite_sniper_risk" not in matched:
+        # Enforce H1 signal freshness (aligns Blended with H3 consume_on_atr_pause=True so
+        # stale signals blocked hours earlier by ATR shock cannot late-enter after cooldown).
+        raw_candle = h1.get("candle_time")
+        sig_dt = _parse_utc(item.get("signal_time"), now_aware)
+        observed_dt = (
+            _parse_utc(raw_candle, now_aware) + timedelta(hours=1)
+            if raw_candle
+            else sig_dt
+        )
+        if max_signal_age_sec > 0 and (now_aware - observed_dt).total_seconds() > max_signal_age_sec:
             continue
 
         ts = item.get("trade_setup") or {}
@@ -81,7 +92,20 @@ def fibo_snapshot_to_intents(
         tp1 = float(ts.get("tp1") or 0.0)
         tp2 = float(ts.get("tp2") or 0.0)
         tp3 = float(ts.get("tp3") or 0.0)
-        if not (stop > entry > tp1 > tp2 > tp3 > 0) or ts.get("sl_within_cap") is False:
+        sl_pct = ((stop - entry) / entry * 100.0) if entry > 0 else 999.0
+        if not (stop > entry > tp1 > tp2 > tp3 > 0) or sl_pct > cfg.max_sl_pct_risk_sized + 1e-9:
+            continue
+
+        matched = sorted(
+            resolve_risk_sized_policies(
+                item.get("matched_policies"),
+                item.get("eligible_milestones"),
+                entry_price=entry,
+                stop_loss=stop,
+                max_sl_pct=cfg.max_sl_pct_risk_sized,
+            )
+        )
+        if "sniper_risk" not in matched and "elite_sniper_risk" not in matched:
             continue
 
         al = item.get("alpha_layers") or {}
@@ -102,7 +126,6 @@ def fibo_snapshot_to_intents(
         wave_key = f"{sym}|{tf}|{wave.get('swing_high_time', '')}|{wave.get('impulse_low_time', '')}"
         score = float(item.get("score") or 50.0)
         conviction = max(0.1, min(1.0, score / 100.0))
-        sig_dt = _parse_utc(item.get("signal_time"), now_utc)
         horizon = 120 if tf == "1d" else 72
 
         out.append(

@@ -508,6 +508,17 @@ class ExecutionEngine:
             sl_atr_mult = getattr(self.settings, "sl_atr_multiplier", 3.0)
             stop_loss_pct = getattr(self.settings, "stop_loss_pct", 0.12)
             sig_sl = (trade.get("signal") or {}).get("stop_loss")
+            effective_stop_loss_pct = stop_loss_pct
+            if (
+                sig_sl is not None
+                and float(sig_sl) > entry_price
+                and getattr(self.settings, "risk_based_sizing", False)
+                and getattr(self.settings, "adaptive_regime_sizing", False)
+            ):
+                effective_stop_loss_pct = max(
+                    stop_loss_pct,
+                    min(0.25, (float(sig_sl) - entry_price) / entry_price),
+                )
 
             if (
                 sig_sl is not None
@@ -523,7 +534,7 @@ class ExecutionEngine:
                 exit_reason = f"stop_loss_usdt_{round(current_loss_usdt, 2)}"
             elif atr > 0 and (mark_price - entry_price) >= sl_atr_mult * atr:
                 exit_reason = f"stop_loss_atr_{round((mark_price - entry_price)/atr, 2)}"
-            elif loss_pct >= stop_loss_pct:
+            elif loss_pct >= effective_stop_loss_pct:
                 exit_reason = f"stop_loss_pct_{round(loss_pct * 100, 1)}pct"
 
         # 2. Max Hold Time Check (frees capital and avoids funding drag)
@@ -853,7 +864,15 @@ class ExecutionEngine:
             )
             effective_sl_pct = max(atr_sl_pct, fibo_sl_pct)
             if effective_sl_pct > 0:
-                effective_sl_pct = min(effective_sl_pct, self.settings.stop_loss_pct)
+                sl_sizing_cap = (
+                    max(
+                        self.settings.stop_loss_pct,
+                        adaptive_cfg.max_sl_pct_risk_sized / 100.0,
+                    )
+                    if adaptive_cfg.adaptive_regime_sizing
+                    else self.settings.stop_loss_pct
+                )
+                effective_sl_pct = min(effective_sl_pct, sl_sizing_cap)
                 risk_denom = effective_sl_pct + 2.0 * self.settings.fee_rate
                 budget_usd = min(
                     capped_notional_usd,

@@ -174,6 +174,55 @@ def test_fibo_and_pump_adapters_emit_valid_intents_and_respect_gates() -> None:
     assert fibo_intents[0].symbol == "SOLUSDT"
     assert validate_intent(fibo_intents[0], now_utc=now) == (True, None)
 
+    # Verify Fix #2 (reject stale >2h H1 signals after ATR shock cooldown) & H1c (SL <= 25% parity)
+    fibo_h1c_snap = {
+        "items": [
+            {
+                "symbol": "PUMPUSDT",
+                "higher_timeframe": "4h",
+                "stage": "FIRED_CONFIRMED_SHORT",
+                "score": 72.0,
+                "signal_time": (now - timedelta(hours=11)).isoformat(),
+                "current_price": 0.0022,
+                "matched_policies": ["sniper_risk"],
+                "h1_confirmation": {"confirmed": True, "candle_time": (now - timedelta(hours=12)).isoformat()},
+                "wave": {"swing_high_time": "t1", "impulse_low_time": "t2"},
+                "trade_setup": {"entry_price": 0.0022, "sl_m6": 0.00235, "tp1": 0.0020, "tp2": 0.0019, "tp3": 0.0018, "sl_within_cap": True},
+                "alpha_layers": {"btc_weak": True, "funding_rate": 0.0001},
+            },
+            {
+                "symbol": "APTUSDT",
+                "higher_timeframe": "4h",
+                "stage": "FIRED_CONFIRMED_SHORT",
+                "score": 75.0,
+                "signal_time": (now - timedelta(minutes=20)).isoformat(),
+                "current_price": 100.0,
+                "eligible_milestones": ["m6_f4_sniper", "m6_f4_elite_sniper"],
+                "matched_policies": [],
+                "h1_confirmation": {"confirmed": True, "candle_time": (now - timedelta(hours=1, minutes=15)).isoformat()},
+                "wave": {"swing_high_time": "t1", "impulse_low_time": "t2"},
+                "trade_setup": {"entry_price": 100.0, "sl_m6": 116.0, "tp1": 86.0, "tp2": 78.0, "tp3": 70.0, "sl_within_cap": False},
+                "alpha_layers": {"btc_weak": True, "funding_rate": 0.0001},
+            },
+            {
+                "symbol": "PEPEUSDT",
+                "higher_timeframe": "1d",
+                "stage": "FIRED_CONFIRMED_SHORT",
+                "score": 70.0,
+                "signal_time": (now - timedelta(minutes=20)).isoformat(),
+                "current_price": 100.0,
+                "eligible_milestones": ["m6_f4_sniper"],
+                "matched_policies": [],
+                "h1_confirmation": {"confirmed": True, "candle_time": (now - timedelta(hours=1, minutes=15)).isoformat()},
+                "wave": {"swing_high_time": "t1", "impulse_low_time": "t2"},
+                "trade_setup": {"entry_price": 100.0, "sl_m6": 128.0, "tp1": 80.0, "tp2": 70.0, "tp3": 60.0, "sl_within_cap": False},
+                "alpha_layers": {"btc_weak": True, "funding_rate": 0.0001},
+            },
+        ]
+    }
+    h1c_intents = fibo_snapshot_to_intents(fibo_h1c_snap, now_utc=now)
+    assert [i.symbol for i in h1c_intents] == ["APTUSDT"]
+
     pump_snap = {
         "items": [
             {

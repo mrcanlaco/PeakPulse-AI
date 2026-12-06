@@ -5801,6 +5801,24 @@ class APIHandler(BaseHTTPRequestHandler):
 
             extra_artifact_reports: list[tuple[str, Path, dict[str, Any]]] = [
                 (
+                    "pit_2020_2025_post_crash_refinements_h1c",
+                    REPO_ROOT / "artifacts" / "fibo_trend_short" / "post_crash_refinements_20261206" / "REPORT.md",
+                    {
+                        "id": "pit_2020_2025_post_crash_refinements_h1c",
+                        "code": "RES-2026-1206-01",
+                        "title": "Kiểm Định 6 Năm PIT & 3 Tháng VPS: Chuẩn Hóa Sau Cú Sập (H1c SL ≤ 25% vs H2/H3/H4)",
+                        "title_en": "6Y PIT & 3M VPS Audit: Post-Crash Refinements (H1c SL<=25% Parity vs H2/H3/H4)",
+                        "date": "2026-12-06",
+                        "category": "QUANT_REPORT",
+                        "tags": ["SL_CAP_PARITY_25", "G2_FUNDING_STRICT", "PIT_2020_2025", "TRACK_B_H4"],
+                        "key_metric": "H1c SL<=25%: VIP6 +29.60% (vs +22.59% SL12) · Val +16.22% · Stress +8.52% / DD 6.93%",
+                        "sample_size": "16 biến thể PIT 6 năm (2020–2025, 0% 2026) + 1,085 sự kiện VPS Nhánh B",
+                        "badge": "Áp dụng H1c",
+                        "badge_color": "emerald",
+                        "abstract": "Phát hiện lệch parity trần SL 12% giữa live detector với backtest 6 năm PIT & 12 TK đóng băng. H1c (SL <= 25% cho 3 động cơ Shadow/Paper dùng 0.5% NAV risk-sizing, giữ nguyên Telegram công khai v4.0.21) nâng VIP6 +22.59% -> +29.60% và đưa Stress MaxDD xuống thấp nhất toàn bảng (6.93%). Trung thực bác bỏ nới G2 funding (H2), không tiêu hủy sóng ATR (H3) và chặn ATR trên Nhánh B độc lập (H4).",
+                    },
+                ),
+                (
                     "pit_2020_2025_bear_opportunity_k3",
                     REPO_ROOT / "artifacts" / "fibo_trend_short" / "bear_opportunity_20261205" / "REPORT.md",
                     {
@@ -5926,6 +5944,7 @@ class APIHandler(BaseHTTPRequestHandler):
         try:
             clean_id = Path(report_id).name
             extra_map = {
+                "pit_2020_2025_post_crash_refinements_h1c": REPO_ROOT / "artifacts" / "fibo_trend_short" / "post_crash_refinements_20261206" / "REPORT.md",
                 "pit_2020_2025_bear_opportunity_k3": REPO_ROOT / "artifacts" / "fibo_trend_short" / "bear_opportunity_20261205" / "REPORT.md",
                 "pit_2020_2025_btc_atr_shock_guards": REPO_ROOT / "artifacts" / "fibo_trend_short" / "shock_guards_20261203" / "REPORT.md",
                 "pit_2020_2025_year2023_g2_guard": REPO_ROOT / "artifacts" / "fibo_trend_short" / "year2023_diagnostic_20261201" / "REPORT.md",
