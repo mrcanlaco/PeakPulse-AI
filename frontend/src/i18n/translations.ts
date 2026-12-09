@@ -2,6 +2,11 @@ export type Language = 'vi' | 'en' | 'zh' | 'ko';
 
 export const translations = {
   vi: {
+    "pulse_admin_login": "Đăng nhập Quản trị viên",
+    "pulse_guide": "Hướng dẫn",
+    "nav_execution": "Thực thi",
+    "nav_shadow": "Shadow Live",
+    "snapshot_time": "Bản quét",
     "radar_filter_btn_title": "Bộ Lọc Nâng Cao",
     "radar_filter_active_badge": "tiêu chí",
     "radar_filter_modal_title": "BỘ LỌC TÍN HIỆU NÂNG CAO (PRO FILTERS)",
@@ -1132,6 +1137,11 @@ export const translations = {
     "ws_validity_left": "Hiệu lực còn",
   },
   en: {
+    "pulse_admin_login": "Admin sign-in",
+    "pulse_guide": "Guide",
+    "nav_execution": "Execution",
+    "nav_shadow": "Shadow Live",
+    "snapshot_time": "Snapshot",
     "radar_filter_btn_title": "Advanced Filters",
     "radar_filter_active_badge": "filters",
     "radar_filter_modal_title": "ADVANCED SIGNAL FILTERS (PRO RADAR)",
@@ -2262,6 +2272,11 @@ export const translations = {
     "ws_validity_left": "Validity Left",
   },
   zh: {
+    "pulse_admin_login": "管理员登录",
+    "pulse_guide": "功能说明",
+    "nav_execution": "执行",
+    "nav_shadow": "影子实盘",
+    "snapshot_time": "扫描时间",
     "radar_filter_btn_title": "高级筛选器",
     "radar_filter_active_badge": "项筛选",
     "radar_filter_modal_title": "高级信号雷达筛选器 (PRO RADAR)",
@@ -3392,6 +3407,11 @@ export const translations = {
     "ws_validity_left": "剩余有效期",
   },
   ko: {
+    "pulse_admin_login": "관리자 로그인",
+    "pulse_guide": "도움말",
+    "nav_execution": "실행",
+    "nav_shadow": "섀도우 라이브",
+    "snapshot_time": "스캔 시각",
     "radar_filter_btn_title": "고급 필터",
     "radar_filter_active_badge": "개 필터 적용",
     "radar_filter_modal_title": "고급 시그널 레이더 필터 (PRO RADAR)",

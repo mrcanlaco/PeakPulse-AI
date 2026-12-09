@@ -172,7 +172,7 @@ export const Header: React.FC<HeaderProps> = ({
     .join(' + ');
 
   const langShortLabel =
-    language === 'zh' ? '中文' : language === 'ko' ? '한국어' : currentLangObj.code.toUpperCase();
+    language === 'zh' ? 'ZH-CN' : currentLangObj.code.toUpperCase();
 
   return (
     <header className="sticky top-0 z-50 border-b border-slate-800/80 bg-slate-950/95 px-3 py-1.5 backdrop-blur-md">
@@ -245,14 +245,18 @@ export const Header: React.FC<HeaderProps> = ({
                   onClick={() => setLangDropdownOpen((o) => !o)}
                   className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-amber-500/30 bg-slate-800 px-2 text-xs font-bold text-amber-300 active:scale-95"
                   title={t('language_toggle')}
+                  aria-label={t('language_toggle')}
+                  data-testid="locale-selector"
+                  data-locale={language === 'zh' ? 'zh-CN' : language}
                 >
-                  <span className="text-sm leading-none">{currentLangObj.flag}</span>
+                  <span aria-hidden="true" className="text-sm leading-none">{currentLangObj.flag}</span>
+                  <span className="font-mono">{langShortLabel}</span>
                 </button>
                 {langDropdownOpen && (
                   <>
                     <button
                       type="button"
-                      aria-label="Close language dropdown"
+                      aria-label={t('close')}
                       className="fixed inset-0 z-40 h-full w-full cursor-default"
                       onClick={() => setLangDropdownOpen(false)}
                     />
@@ -261,6 +265,8 @@ export const Header: React.FC<HeaderProps> = ({
                         <button
                           type="button"
                           key={item.code}
+                          data-testid={`locale-option-${item.code}`}
+                          translate="no"
                           onClick={() => {
                             setLanguage(item.code);
                             setLangDropdownOpen(false);
@@ -322,6 +328,9 @@ export const Header: React.FC<HeaderProps> = ({
                   onClick={() => setLangDropdownOpen((o) => !o)}
                   className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-2 text-[11px] font-mono font-semibold text-slate-300 active:scale-95"
                   title={t('language_toggle')}
+                  aria-label={t('language_toggle')}
+                  data-testid="locale-selector"
+                  data-locale={language === 'zh' ? 'zh-CN' : language}
                 >
                   <span>{langShortLabel}</span>
                 </button>
@@ -329,7 +338,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <>
                     <button
                       type="button"
-                      aria-label="Close language dropdown"
+                      aria-label={t('close')}
                       className="fixed inset-0 z-40 h-full w-full cursor-default"
                       onClick={() => setLangDropdownOpen(false)}
                     />
@@ -338,6 +347,8 @@ export const Header: React.FC<HeaderProps> = ({
                         <button
                           type="button"
                           key={item.code}
+                          data-testid={`locale-option-${item.code}`}
+                          translate="no"
                           onClick={() => {
                             setLanguage(item.code);
                             setLangDropdownOpen(false);
@@ -771,6 +782,9 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={() => setLangDropdownOpen((o) => !o)}
                 className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 text-xs font-semibold text-slate-300 transition hover:border-slate-700 hover:bg-slate-800 hover:text-white active:scale-95 cursor-pointer"
                 title={t('language_toggle')}
+                aria-label={t('language_toggle')}
+                data-testid="locale-selector"
+                data-locale={language === 'zh' ? 'zh-CN' : language}
               >
                 <Globe className="h-3.5 w-3.5 text-slate-400" />
                 <span className="font-mono text-[11px] font-semibold">{langShortLabel}</span>
@@ -781,7 +795,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <>
                   <button
                     type="button"
-                    aria-label="Close language dropdown"
+                    aria-label={t('close')}
                     className="fixed inset-0 z-40 h-full w-full cursor-default"
                     onClick={() => setLangDropdownOpen(false)}
                   />
@@ -794,6 +808,8 @@ export const Header: React.FC<HeaderProps> = ({
                       <button
                         type="button"
                         key={item.code}
+                          data-testid={`locale-option-${item.code}`}
+                          translate="no"
                         onClick={() => {
                           setLanguage(item.code);
                           setLangDropdownOpen(false);
@@ -843,7 +859,7 @@ export const Header: React.FC<HeaderProps> = ({
                 data-testid="admin-login-trigger"
                 onClick={onOpenAdminLogin}
                 className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 text-xs font-bold text-amber-300 shadow-sm transition hover:border-amber-400 hover:bg-amber-500/20 active:scale-95 cursor-pointer"
-                title={language === 'en' ? 'Admin Login' : 'Đăng nhập Quản trị (Admin)'}
+                title={t('pulse_admin_login')}
               >
                 <KeyRound className="h-3.5 w-3.5 text-amber-400" />
                 <span className="hidden sm:inline">Admin</span>
