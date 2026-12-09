@@ -223,6 +223,42 @@ def test_fibo_and_pump_adapters_emit_valid_intents_and_respect_gates() -> None:
     h1c_intents = fibo_snapshot_to_intents(fibo_h1c_snap, now_utc=now)
     assert [i.symbol for i in h1c_intents] == ["APTUSDT"]
 
+    # Verify same-symbol 4h + 1d deduplication (P1.1b: keep 1d, never emit duplicate Track A intents)
+    dup_tf_snap = {
+        "items": [
+            {
+                "symbol": "XMRUSDT",
+                "higher_timeframe": "4h",
+                "stage": "FIRED_CONFIRMED_SHORT",
+                "score": 82.0,
+                "signal_time": (now - timedelta(minutes=15)).isoformat(),
+                "current_price": 150.0,
+                "matched_policies": ["sniper_risk", "elite_sniper_risk"],
+                "h1_confirmation": {"confirmed": True, "candle_time": (now - timedelta(hours=1, minutes=10)).isoformat()},
+                "wave": {"swing_high_time": "t1", "impulse_low_time": "t2"},
+                "trade_setup": {"entry_price": 150.0, "sl_m6": 159.0, "tp1": 140.0, "tp2": 135.0, "tp3": 130.0, "sl_within_cap": True},
+                "alpha_layers": {"btc_weak": True, "funding_rate": 0.0001},
+            },
+            {
+                "symbol": "XMRUSDT",
+                "higher_timeframe": "1d",
+                "stage": "FIRED_CONFIRMED_SHORT",
+                "score": 74.0,
+                "signal_time": (now - timedelta(minutes=15)).isoformat(),
+                "current_price": 150.0,
+                "matched_policies": ["sniper_risk", "elite_sniper_risk"],
+                "h1_confirmation": {"confirmed": True, "candle_time": (now - timedelta(hours=1, minutes=10)).isoformat()},
+                "wave": {"swing_high_time": "t1d", "impulse_low_time": "t2d"},
+                "trade_setup": {"entry_price": 150.0, "sl_m6": 162.0, "tp1": 136.0, "tp2": 128.0, "tp3": 120.0, "sl_within_cap": True},
+                "alpha_layers": {"btc_weak": True, "funding_rate": 0.0001},
+            },
+        ]
+    }
+    dedup_intents = fibo_snapshot_to_intents(dup_tf_snap, now_utc=now)
+    assert len(dedup_intents) == 1
+    assert dedup_intents[0].symbol == "XMRUSDT"
+    assert dedup_intents[0].timeframe == "1d"
+
     pump_snap = {
         "items": [
             {

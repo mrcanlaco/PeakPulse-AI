@@ -520,19 +520,23 @@ class ExecutionEngine:
                     min(0.25, (float(sig_sl) - entry_price) / entry_price),
                 )
 
-            if (
+            has_fibo_sl = bool(
                 sig_sl is not None
                 and float(sig_sl) > entry_price
                 and (
                     getattr(self.settings, "enable_staged_tp", False)
                     or getattr(self.settings, "risk_based_sizing", False)
                 )
-                and mark_price >= float(sig_sl)
-            ):
+            )
+            if has_fibo_sl and mark_price >= float(sig_sl):
                 exit_reason = f"stop_loss_fibo_{round(loss_pct * 100, 2)}pct"
             elif current_loss_usdt >= max_loss_usdt:
                 exit_reason = f"stop_loss_usdt_{round(current_loss_usdt, 2)}"
-            elif atr > 0 and (mark_price - entry_price) >= sl_atr_mult * atr:
+            elif (
+                not has_fibo_sl
+                and atr > 0
+                and (mark_price - entry_price) >= sl_atr_mult * atr
+            ):
                 exit_reason = f"stop_loss_atr_{round((mark_price - entry_price)/atr, 2)}"
             elif loss_pct >= effective_stop_loss_pct:
                 exit_reason = f"stop_loss_pct_{round(loss_pct * 100, 1)}pct"

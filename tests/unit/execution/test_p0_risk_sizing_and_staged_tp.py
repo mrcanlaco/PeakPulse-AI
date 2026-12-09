@@ -634,3 +634,30 @@ def test_fibo_short_signals_candle_source_id_and_h1c_sl25_parity(tmp_path: Path)
     sigs_28 = list(fibo_short_signals(tmp_path, engine.manifest, engine.app_settings, now=obs2_exact + timedelta(seconds=30)))
     assert len(sigs_28) == 1 and sigs_28[0].eligible is False
     assert "invalid_sl_tp_ladder" in sigs_28[0].reasons
+
+
+def test_fibo_sl_not_cut_early_by_legacy_atr_stop(tmp_path: Path) -> None:
+    """Fibo trades carrying signal.stop_loss (Fibo 0.886) must not be prematurely cut by legacy 3x 1H ATR."""
+    engine, broker = _make_engine(tmp_path, risk_based_sizing=True, enable_staged_tp=True)
+    base_trade = {
+        "id": "t_fibo_sl_guard",
+        "symbol": "SUIUSDT",
+        "status": "open",
+        "entry_price": 100.0,
+        "entry_time_ms": int(utc_now().timestamp() * 1000),
+        "effective_sl_max_loss_usdt": 50.0,
+        "rules": dict(RULES),
+        "signal": {"atr": 1.0, "stop_loss": 108.0},
+    }
+    # Price moves +3.5% (> 3 * ATR = 3.0) with loss $21 < $50, still well below Fibo SL 108.0 -> MUST stay open
+    assert engine._check_risk_exits(dict(base_trade), {"markPrice": 103.5}, None, 6.0) is False
+
+    # Price crosses Fibo SL 108.0 -> MUST close with stop_loss_fibo_*
+    trade_hit = dict(base_trade)
+    assert engine._check_risk_exits(trade_hit, {"markPrice": 108.1}, None, 6.0) is True
+    assert str(trade_hit.get("auto_close_reason") or "").startswith("stop_loss_fibo_")
+
+    # Legacy trade WITHOUT signal.stop_loss -> fallback 3x ATR stop MUST still trigger at +3.5%
+    legacy_trade = {**base_trade, "id": "t_legacy_atr", "signal": {"atr": 1.0}}
+    assert engine._check_risk_exits(legacy_trade, {"markPrice": 103.5}, None, 6.0) is True
+    assert str(legacy_trade.get("auto_close_reason") or "").startswith("stop_loss_atr_")

@@ -312,3 +312,21 @@ def test_k3_c1_risk_free_slot_release_and_c2_strong_bear_capacity() -> None:
         strong_bear_active=True,
     )
     assert len(res_c2.approved_entries) == 3
+
+
+def test_same_strategy_never_self_stacks_on_duplicate_symbol() -> None:
+    manifest = load_strategies_manifest()
+    now = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
+    i_4h = _make_intent(sid="fibo_short_v421", symbol="XMRUSDT", side="SHORT", action="ENTER", conviction=0.72, now=now)
+    i_1d = _make_intent(sid="fibo_short_v421", symbol="XMRUSDT", side="SHORT", action="ENTER", conviction=0.80, now=now)
+    res = mix_strategy_intents(
+        [i_4h, i_1d],
+        manifest=manifest,
+        current_open_positions={},
+        current_drawdown_pct=0.0,
+        now_utc=now,
+    )
+    assert len(res.approved_entries) == 1
+    assert res.approved_entries[0].conflict_resolution == "single"
+    assert len(res.approved_entries[0].attributions) == 1
+    assert res.conflicts == []

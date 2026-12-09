@@ -286,3 +286,54 @@ def test_blended_daily_loss_circuit_breaker_and_atr_shock_audit(tmp_path: Path) 
     assert s3["market_guards"]["daily_loss_pause_active"] is False
     assert s3["market_guards"]["atr_shock_active"] is False
     assert vip3["open_positions_count"] == 2  # ETHUSDT admitted after cooldown!
+
+
+def test_funding_bleed_ignores_single_historical_outlier_but_flags_systemic_7d_bleed() -> None:
+    now_utc = datetime(2026, 12, 9, 16, 0, tzinfo=timezone.utc)
+    # Case 1: Single outlier trade (MEMEUSDT -0.327%) while open positions earn positive funding -> NO false YELLOW
+    pump_single_outlier = {
+        "updated_at": now_utc.isoformat(),
+        "shadow_paper": {
+            "accounts": [
+                {
+                    "scenario_id": "standard_vip6",
+                    "equity": 10040.0,
+                    "net_return_pct": 0.40,
+                    "max_dd_pct": 4.1,
+                    "funding_pct": -0.28,
+                    "open_positions": [{"symbol": "B2USDT", "funding": 1.07}],
+                    "recent_closed_trades": [
+                        {"symbol": "MEMEUSDT", "funding_pct": -0.327, "exit_utc": (now_utc - timedelta(days=2)).isoformat()},
+                        {"symbol": "ARXUSDT", "funding_pct": 0.022, "exit_utc": (now_utc - timedelta(days=1)).isoformat()},
+                    ],
+                },
+                {"scenario_id": "stress_regular", "equity": 9975.0, "net_return_pct": -0.25},
+            ]
+        },
+    }
+    audit_ok = evaluate_stability_audit(now_utc=now_utc, pump_snapshot=pump_single_outlier)
+    assert "FUNDING_BLEED" not in {a["code"] for a in audit_ok["anomalies"]}
+
+    # Case 2: Systemic funding bleed (>= 2 trades with <= -0.05% each summing <= -0.15% in 7d) -> MUST warn
+    pump_systemic = {
+        "updated_at": now_utc.isoformat(),
+        "shadow_paper": {
+            "accounts": [
+                {
+                    "scenario_id": "standard_vip6",
+                    "equity": 10010.0,
+                    "net_return_pct": 0.10,
+                    "max_dd_pct": 4.1,
+                    "funding_pct": -0.30,
+                    "open_positions": [],
+                    "recent_closed_trades": [
+                        {"symbol": "MEMEUSDT", "funding_pct": -0.12, "exit_utc": (now_utc - timedelta(days=2)).isoformat()},
+                        {"symbol": "RIVERUSDT", "funding_pct": -0.09, "exit_utc": (now_utc - timedelta(days=1)).isoformat()},
+                    ],
+                },
+                {"scenario_id": "stress_regular", "equity": 9950.0, "net_return_pct": -0.50},
+            ]
+        },
+    }
+    audit_warn = evaluate_stability_audit(now_utc=now_utc, pump_snapshot=pump_systemic)
+    assert "FUNDING_BLEED" in {a["code"] for a in audit_warn["anomalies"]}

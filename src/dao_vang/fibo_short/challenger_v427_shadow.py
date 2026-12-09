@@ -322,6 +322,7 @@ def _admit_candidates(
     consumed = set(acc.get("consumed_waves") or [])
     rejected = Counter(acc.get("rejected") or {})
     positions = acc["positions"]
+    open_symbols = {str(p.get("symbol") or "").upper() for p in positions.values()}
     eff_atr_cap = (
         cfg.btc_atr_shock_cap_strong_bear
         if is_strong_bear
@@ -353,6 +354,9 @@ def _admit_candidates(
         cd_key = f"{cand.symbol}|{tf}"
         if wave_key in consumed or now_ms < int(acc["cooldown_until_ms"].get(cd_key, 0)):
             rejected["wave_or_cooldown"] += 1
+            continue
+        if str(cand.symbol).upper() in open_symbols:
+            rejected["duplicate_symbol"] += 1
             continue
 
         al = cand.alpha_layers or {}
@@ -463,6 +467,7 @@ def _admit_candidates(
             "funding_rate_bps": al.get("funding_rate_bps"),
         }
         consumed.add(wave_key)
+        open_symbols.add(str(cand.symbol).upper())
 
     consumed_list = list(consumed)
     if len(consumed_list) > 2000:

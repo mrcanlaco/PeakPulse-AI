@@ -45,6 +45,16 @@ def _merge_same_side_group(
     resolution_override: str | None = None,
     scale_factor: float = 1.0,
 ) -> ApprovedAllocation:
+    # Guardrail: a single strategy_id must never self-stack on the same symbol
+    # (e.g., simultaneous 4h + 1d intents); keep its highest-conviction intent only.
+    dedup_by_strat: dict[str, tuple[StrategyIntent, StrategyRegistration, float, float]] = {}
+    for item in items:
+        sid = item[0].strategy_id
+        prev = dedup_by_strat.get(sid)
+        if prev is None or (item[0].conviction, item[2]) > (prev[0].conviction, prev[2]):
+            dedup_by_strat[sid] = item
+    items = list(dedup_by_strat.values())
+
     raw_risk = sum(r for _, _, r, _ in items) * scale_factor
     raw_notional = sum(n for _, _, _, n in items) * scale_factor
 

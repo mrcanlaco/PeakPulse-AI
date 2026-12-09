@@ -352,10 +352,42 @@ def evaluate_stability_audit(
                 f"Tăng thời gian cooldown sau SL hoặc bổ sung bộ lọc nhiễu râu/thanh khoản cho các mã bị quét lặp ở {track_label}.",
             )
 
-    # 3d. Funding Bleed detector
-    for track_label, acc_data in (("B", tracks["B_pump_shadow"]), ("BLENDED", tracks["BLENDED"])):
+    # 3d. Funding Bleed detector (7-day rolling window with systemic check so a single old outlier trade
+    # does not pin audit status to YELLOW indefinitely while active positions have positive funding)
+    for track_label, acc_data, raw_acc in (
+        ("B", tracks["B_pump_shadow"], pm_vip),
+        ("BLENDED", tracks["BLENDED"], bl_vip),
+    ):
         fr_pct = float(acc_data.get("funding_pct") or 0.0)
-        if fr_pct <= -0.15:
+        closed_hist = raw_acc.get("recent_closed_trades") or []
+        open_hist = raw_acc.get("open_positions") or []
+        if closed_hist or open_hist:
+            fr_7d_pct = 0.0
+            neg_trades_7d = 0
+            for tr in closed_hist:
+                exit_ts = _parse_iso_ts(tr.get("exit_utc"))
+                if exit_ts is not None and (now_ts - exit_ts) <= 7 * 86400:
+                    f_val = float(tr.get("funding_pct") or 0.0)
+                    fr_7d_pct += f_val
+                    if f_val <= -0.05:
+                        neg_trades_7d += 1
+            for pos in open_hist:
+                f_usd = float(pos.get("funding") or 0.0)
+                f_pct = f_usd / 100.0  # $10,000 unified base -> 1% NAV = $100
+                fr_7d_pct += f_pct
+                if f_pct <= -0.05:
+                    neg_trades_7d += 1
+            is_systemic_bleed = (fr_7d_pct <= -0.15 and neg_trades_7d >= 2) or (fr_7d_pct <= -0.50)
+            if is_systemic_bleed:
+                _add_anomaly(
+                    "FUNDING_BLEED",
+                    "WARN",
+                    track_label,
+                    f"Chi phí Funding âm 7 ngày bào mòn lợi nhuận ({track_label})",
+                    f"funding_7d={fr_7d_pct:+.4f}% NAV ({neg_trades_7d} lệnh âm), cumulative={fr_pct:+.4f}%",
+                    f"Nâng chốt chặn min_funding_bps (ví dụ từ -5 bps lên -2 bps hoặc 0 bps) cho nhánh {track_label}.",
+                )
+        elif fr_pct <= -0.15:
             _add_anomaly(
                 "FUNDING_BLEED",
                 "WARN",

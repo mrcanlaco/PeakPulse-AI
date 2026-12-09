@@ -160,4 +160,16 @@ def fibo_snapshot_to_intents(
                 },
             )
         )
-    return out
+    # Deduplicate by symbol within Track A (prioritize 1d over 4h per P1.1b, then higher conviction)
+    # so 4h + 1d confirmations on the same symbol never self-stack inside PortfolioMixer.
+    best_by_symbol: dict[str, StrategyIntent] = {}
+    for intent in out:
+        prev = best_by_symbol.get(intent.symbol)
+        if prev is None:
+            best_by_symbol[intent.symbol] = intent
+            continue
+        cur_rank = (0 if intent.timeframe == "1d" else 1, -intent.conviction)
+        prev_rank = (0 if prev.timeframe == "1d" else 1, -prev.conviction)
+        if cur_rank < prev_rank:
+            best_by_symbol[intent.symbol] = intent
+    return list(best_by_symbol.values())

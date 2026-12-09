@@ -137,3 +137,17 @@ def test_challenger_v427_h1c_sl_parity_admits_16pct_and_rejects_28pct(tmp_path: 
     assert pos["symbol"] == "APTUSDT"
     # Notional scaled down: 0.5% of $10,000 = $50 / ~16.25% SL ~= $308 (far below $2,000 max notional cap)
     assert pos["notional_usd"] < 350.0
+
+
+def test_challenger_v427_blocks_duplicate_symbol_across_4h_and_1d(tmp_path: Path) -> None:
+    now = datetime(2026, 12, 9, 16, 0, tzinfo=timezone.utc)
+    sb_ctx = {"by_tf": {"1d": {"ewmac_16_64": -5.0, "btc_weak": True}, "4h": {"ewmac_16_64": -2.8, "btc_weak": True}}}
+    sig_4h = _make_signal("DASHUSDT", tf="4h", score=82.0)
+    sig_1d = _make_signal("DASHUSDT", tf="1d", score=70.0)
+    out = update_challenger_v427_shadow(
+        tmp_path / "case_dup", [sig_4h, sig_1d], {"DASHUSDT": 100.0}, now, btc_context=sb_ctx, btc_atr_ratio=1.35
+    )
+    vip = next(a for a in out["accounts"] if a["scenario_id"] == "standard_vip6")
+    assert vip["open_positions_count"] == 1
+    assert vip["open_positions"][0]["tf"] == "1d"  # P1.1b prioritizes 1d over 4h
+    assert vip["rejected"].get("duplicate_symbol") == 1
